@@ -449,7 +449,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
         rigName: "openrig",
         nodeId: "node-1",
         logicalId: "build-impl2",
-        runtime: "codex",
+        runtime: "pi",
         sessionName: "build-impl2@openrig",
         nowIso: t1,
         codeMode: 1,
@@ -551,6 +551,8 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
           runtime: "pi",
           tokensDelta: 11000,
           windowHours: 6,
+          evidence: "zero_calls",
+          rolloutCoverage: null,
         },
       ]);
     } finally {
@@ -748,7 +750,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
           { rigId: "openrig", ownerSession: "missing-seat@openrig", rolloutPath: path.join(tmpDir, "nope.jsonl"), allowedRoots: [tmpDir] },
         ],
       });
-      const fullCells = fullReader.listNativeExecCells();
+      const fullCells = fullReader.readNativeExec().cells;
       expect(fullCells.map((c) => [c.ownerSession, c.callId, c.batched, c.nestedCalls])).toEqual([
         ["verify-sec@openrig", "c1", true, 2],
         ["verify-sec@openrig", "c2", false, 1],
@@ -759,7 +761,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
         targets: () => [{ rigId: "openrig", ownerSession: "verify-sec@openrig", rolloutPath, allowedRoots: [tmpDir] }],
         maxBytes: Buffer.byteLength(`${line2}\n`, "utf8") + 10,
       });
-      const tailCells = tailReader.listNativeExecCells();
+      const tailCells = tailReader.readNativeExec().cells;
       expect(tailCells.map((c) => c.callId)).toEqual(["c2"]);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -819,7 +821,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
 
       const { app } = createTestApp(db, {
         appDeps: {
-          codexNativeExecReader: { listNativeExecCells: () => nativeCells },
+          codexNativeExecReader: { readNativeExec: () => ({ cells: nativeCells, coverage: [] }) },
         },
       });
 
@@ -845,7 +847,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
       expect(sumBody["codeModeSessionFlagShare"]).toBe(1);
       expect(sumBody["codeModeShare"]).toBe(0.5);
       expect(sumBody["codeExec"]).toEqual({ calls: 0, errors: 0, bridgeCalls: 0 });
-      expect(sumBody["codexNativeExec"]).toEqual({ cells: 2, batchedCells: 1, singleCells: 1, nestedCalls: 4 });
+      expect(sumBody["codexNativeExec"]).toEqual({ cells: 2, batchedCells: 1, singleCells: 1, nestedUnknownCells: 0, nestedCalls: 4 });
 
       // Health vacuity: verify-sec@openrig (Codex) cleared via native exec cells; build-pi@openrig (Pi) STILL flagged!
       const healthRes = await app.request("/api/health");
@@ -1050,7 +1052,7 @@ describe("workspaces-vf4pb.2 — truthful code_mode_share, real openrig_code_exe
           { rigId: "openrig", ownerSession: "real-seat@openrig", rolloutPath: realFile, allowedRoots: [expected] },
         ],
       });
-      const cells = reader.listNativeExecCells();
+      const cells = reader.readNativeExec().cells;
       expect(cells.map((c) => [c.ownerSession, c.callId])).toEqual([["real-seat@openrig", "inside-call"]]);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1195,7 +1197,7 @@ describe("workspaces-vf4pb.2 — review-262b battery pins (edges the first batte
       const reader = new CodexRolloutExecCellsReader({
         targets: () => [{ rigId: "openrig", ownerSession: "build-impl2@openrig", rolloutPath: rollout, allowedRoots: [seatHome, codexHome] }],
       });
-      expect(reader.listNativeExecCells().map((c) => c.callId)).toEqual(["shared-home-call"]);
+      expect(reader.readNativeExec().cells.map((c) => c.callId)).toEqual(["shared-home-call"]);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

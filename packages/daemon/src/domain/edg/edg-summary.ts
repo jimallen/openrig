@@ -46,21 +46,51 @@ export interface EdgCodeExecInvocationFact {
   readonly createdAt: string;
 }
 
-/** workspaces-vf4pb.2: factual native Codex Code Mode `exec` cell counts (separate from `sessions.code_mode`). */
+/**
+ * workspaces-vf4pb.2: factual native Codex Code Mode `exec` cell counts (separate from `sessions.code_mode`).
+ * review-282 F1: `cells = batchedCells + singleCells + nestedUnknownCells`; a cell whose code could not be lexed counts once,
+ * in `nestedUnknownCells`, and adds nothing to `nestedCalls`.
+ */
 export interface EdgCodexNativeExecCounts {
   readonly cells: number;
   readonly batchedCells: number;
   readonly singleCells: number;
+  readonly nestedUnknownCells: number;
   readonly nestedCalls: number;
 }
 
-/** Structural input for native Codex `exec` cells supplied to `summarizeEdgGraphs`. */
+/** Structural input for native Codex `exec` cells supplied to `summarizeEdgGraphs` (`null`: the cell's code was not lexable). */
 export interface EdgCodexNativeExecCellFact {
   readonly rigId: string | null;
   readonly ownerSession: string | null;
-  readonly batched: boolean;
-  readonly nestedCalls: number;
+  readonly batched: boolean | null;
+  readonly nestedCalls: number | null;
   readonly createdAt: string;
+}
+
+/** review-282 F2: how a live Codex seat's rollout read covers the summary window. */
+export type EdgCodexRolloutStatus = "complete" | "truncated" | "unreadable" | "missing";
+
+export interface EdgCodexRolloutCoverage {
+  readonly status: EdgCodexRolloutStatus;
+  /** Whether the read covers the summary window (decided by the code-mode-exec context's rule and passed in). */
+  readonly windowCovered: boolean;
+}
+
+/** Structural input: one live Codex seat's rollout coverage, supplied to `summarizeEdgGraphs`. */
+export interface EdgCodexRolloutCoverageFact extends EdgCodexRolloutCoverage {
+  readonly ownerSession: string;
+}
+
+/**
+ * review-282 F2: whether `codeModeShare` could be measured for every Code Mode graph. `partial` when some Code Mode graph belongs to
+ * a Codex seat with no real call found and a rollout read that does not cover the window; `codeModeShare` is then `null` (unknown),
+ * never 0, and `verifiedGraphs / graphs` is only a lower bound.
+ */
+export interface EdgCodeModeShareCoverage {
+  readonly status: "complete" | "partial";
+  readonly verifiedGraphs: number;
+  readonly unverifiableGraphs: number;
 }
 
 /** workspaces-vf4pb.2: factual graph shape metrics (1-node wrappers vs multi-node graphs). */
@@ -106,6 +136,8 @@ export interface EdgSummaryBucket {
   readonly codeExec: EdgCodeExecCounts;
   /** workspaces-vf4pb.2: native Codex Code Mode `exec` cells for this rig/seat in the window. */
   readonly codexNativeExec: EdgCodexNativeExecCounts;
+  /** review-282 F2: this seat's Codex rollout coverage; `null` when the seat's rollout was not read (not a live Codex seat). */
+  readonly codexRolloutCoverage: EdgCodexRolloutCoverage | null;
   /** workspaces-vf4pb.2: graph shape for this rig/seat in the window. */
   readonly graphShape: EdgGraphShapeSummary;
 }
@@ -147,6 +179,8 @@ export interface EdgSummaryReport {
    *  also recorded >= 1 real `openrig_code_exec` call or >= 1 native Codex `exec` cell in the window.
    *  Never 1.0 when both `codeExec.calls === 0` and `codexNativeExec.cells === 0`. */
   readonly codeModeShare: number | null;
+  /** review-282 F2: whether codeModeShare was measurable for every Code Mode graph (see EdgCodeModeShareCoverage). */
+  readonly codeModeShareCoverage: EdgCodeModeShareCoverage;
   /** workspaces-vf4pb.2: real `openrig_code_exec` invocation counts, separate from `sessions.code_mode`. */
   readonly codeExec: EdgCodeExecCounts;
   /** workspaces-vf4pb.2: native Codex Code Mode `exec` cell counts, separate from `sessions.code_mode`. */
@@ -414,6 +448,7 @@ interface MutableBucket {
   codexNativeExecCells: number;
   codexNativeExecBatchedCells: number;
   codexNativeExecSingleCells: number;
+  codexNativeExecNestedUnknownCells: number;
   codexNativeExecNestedCalls: number;
   readonly shape: MutableShape;
 }
@@ -488,6 +523,7 @@ function emptyRigSeatBucket(rigId: string | null, ownerSession: string | null): 
     codexNativeExecCells: 0,
     codexNativeExecBatchedCells: 0,
     codexNativeExecSingleCells: 0,
+    codexNativeExecNestedUnknownCells: 0,
     codexNativeExecNestedCalls: 0,
     shape: emptyShape(),
   };
@@ -499,6 +535,7 @@ export function summarizeEdgGraphs(
   filter: EdgSummaryFilter,
   codeExecInvocations: readonly EdgCodeExecInvocationFact[] = [],
   codexNativeExecCells: readonly EdgCodexNativeExecCellFact[] = [],
+  codexRolloutCoverage: readonly EdgCodexRolloutCoverageFact[] = [],
 ): EdgSummaryReport {
   let graphs = 0;
   let executions = 0;
@@ -515,7 +552,10 @@ export function summarizeEdgGraphs(
   let codexNativeCells = 0;
   let codexNativeBatchedCells = 0;
   let codexNativeSingleCells = 0;
+  let codexNativeNestedUnknownCells = 0;
   let codexNativeNestedCalls = 0;
+  const rolloutBySeat: Map<string, EdgCodexRolloutCoverage> = new Map();
+  for (const fact of codexRolloutCoverage) rolloutBySeat.set(fact.ownerSession, { status: fact.status, windowCovered: fact.windowCovered });
   const totalShape = emptyShape();
   const codeModeFilter = filter.codeMode ?? null;
   const totalBoundaries: Map<string, number> = new Map();
@@ -569,6 +609,11 @@ export function summarizeEdgGraphs(
       }
       codexNativeCells += 1;
       bucket.codexNativeExecCells += 1;
+      if (cell.batched === null || cell.nestedCalls === null) {
+        codexNativeNestedUnknownCells += 1;
+        bucket.codexNativeExecNestedUnknownCells += 1;
+        continue;
+      }
       if (cell.batched) {
         codexNativeBatchedCells += 1;
         bucket.codexNativeExecBatchedCells += 1;
@@ -584,6 +629,7 @@ export function summarizeEdgGraphs(
 
   let codeModeFlagGraphs = 0;
   let verifiedCodeModeGraphs = 0;
+  let unverifiableCodeModeGraphs = 0;
 
   for (const { graph, codeMode: cmKind, executions: matchingExecs, certificates: matchingCerts, updatedInWindow } of selectEdgGraphs(store, filter)) {
     const bucketKey = JSON.stringify([graph.rigId, graph.ownerSession]);
@@ -620,6 +666,8 @@ export function summarizeEdgGraphs(
       codeModeFlagGraphs += 1;
       if (bucket.codeExecCalls > 0 || bucket.codexNativeExecCells > 0) {
         verifiedCodeModeGraphs += 1;
+      } else if (bucket.ownerSession !== null && rolloutBySeat.get(bucket.ownerSession)?.windowCovered === false) {
+        unverifiableCodeModeGraphs += 1;
       }
     }
 
@@ -728,14 +776,24 @@ export function summarizeEdgGraphs(
         cells: b.codexNativeExecCells,
         batchedCells: b.codexNativeExecBatchedCells,
         singleCells: b.codexNativeExecSingleCells,
+        nestedUnknownCells: b.codexNativeExecNestedUnknownCells,
         nestedCalls: b.codexNativeExecNestedCalls,
       },
+      codexRolloutCoverage: b.ownerSession !== null ? (rolloutBySeat.get(b.ownerSession) ?? null) : null,
       graphShape: finishShape(b.shape),
     }));
 
   const codeModeSessionFlagShare = graphs > 0 ? codeModeFlagGraphs / graphs : null;
   const totalVerifiedCodeModeUnits = codeExecCalls + codexNativeCells;
-  const codeModeShare = graphs > 0 ? (totalVerifiedCodeModeUnits > 0 ? verifiedCodeModeGraphs / graphs : 0) : null;
+  // review-282 F2: an unverifiable Code Mode graph makes the share unknown, never 0.
+  const codeModeShare = graphs > 0 && unverifiableCodeModeGraphs === 0
+    ? (totalVerifiedCodeModeUnits > 0 ? verifiedCodeModeGraphs / graphs : 0)
+    : null;
+  const codeModeShareCoverage: EdgCodeModeShareCoverage = {
+    status: unverifiableCodeModeGraphs > 0 ? "partial" : "complete",
+    verifiedGraphs: verifiedCodeModeGraphs,
+    unverifiableGraphs: unverifiableCodeModeGraphs,
+  };
 
   return {
     graphs,
@@ -750,6 +808,7 @@ export function summarizeEdgGraphs(
     jevSelectorTokens: { measured: jevMeasuredTokens, unmeasuredCalls: jevUnmeasuredCalls },
     codeModeSessionFlagShare,
     codeModeShare,
+    codeModeShareCoverage,
     codeExec: {
       calls: codeExecCalls,
       errors: codeExecErrors,
@@ -759,6 +818,7 @@ export function summarizeEdgGraphs(
       cells: codexNativeCells,
       batchedCells: codexNativeBatchedCells,
       singleCells: codexNativeSingleCells,
+      nestedUnknownCells: codexNativeNestedUnknownCells,
       nestedCalls: codexNativeNestedCalls,
     },
     graphShape: finishShape(totalShape),

@@ -188,7 +188,7 @@ describe("workspaces-vf4pb.2 CLI formatting — truthful code_mode_share, openri
       codeModeSessionFlagShare: null,
       codeModeShare: null,
       codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
-      codexNativeExec: { cells: 5, batchedCells: 3, singleCells: 2, nestedCalls: 11 },
+      codexNativeExec: { cells: 5, batchedCells: 3, singleCells: 2, nestedUnknownCells: 0, nestedCalls: 11 },
       graphShape: {
         measuredGraphs: 0,
         unmeasuredGraphs: 0,
@@ -214,7 +214,7 @@ describe("workspaces-vf4pb.2 CLI formatting — truthful code_mode_share, openri
           jevSelectorCalls: 0,
           jevSelectorTokens: { measured: 0, unmeasuredCalls: 0 },
           codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
-          codexNativeExec: { cells: 5, batchedCells: 3, singleCells: 2, nestedCalls: 11 },
+          codexNativeExec: { cells: 5, batchedCells: 3, singleCells: 2, nestedUnknownCells: 0, nestedCalls: 11 },
           graphShape: {
             measuredGraphs: 0,
             unmeasuredGraphs: 0,

@@ -28,7 +28,22 @@ export interface EdgCodexNativeExecCounts {
   readonly cells: number;
   readonly batchedCells: number;
   readonly singleCells: number;
+  /** review-282 F1: cells whose code could not be lexed (nested calls unknown). */
+  readonly nestedUnknownCells?: number;
   readonly nestedCalls: number;
+}
+
+/** review-282 F2: a live Codex seat's rollout read and whether it covers the summary window. */
+export interface EdgCodexRolloutCoverage {
+  readonly status: string;
+  readonly windowCovered: boolean;
+}
+
+/** review-282 F2: whether code_mode_share was measurable for every Code Mode graph; partial makes the share unknown. */
+export interface EdgCodeModeShareCoverage {
+  readonly status: "complete" | "partial";
+  readonly verifiedGraphs: number;
+  readonly unverifiableGraphs: number;
 }
 
 /** workspaces-vf4pb.2: graph shape, single-node wrappers against multi-node graphs (absent from an older daemon). */
@@ -56,6 +71,7 @@ export interface EdgSummaryBucket {
   readonly jevSelectorTokens: EdgSelectorTokenCounts;
   readonly codeExec?: EdgCodeExecCounts;
   readonly codexNativeExec?: EdgCodexNativeExecCounts;
+  readonly codexRolloutCoverage?: EdgCodexRolloutCoverage | null;
   readonly graphShape?: EdgGraphShapeSummary;
 }
 
@@ -90,6 +106,7 @@ export interface EdgSummaryBody {
   /** workspaces-vf4pb.2: honest share (graphs whose seat made a real Code Mode call) and the session-flag share; absent from an older daemon. */
   readonly codeModeShare?: number | null;
   readonly codeModeSessionFlagShare?: number | null;
+  readonly codeModeShareCoverage?: EdgCodeModeShareCoverage;
   readonly codeExec?: EdgCodeExecCounts;
   readonly codexNativeExec?: EdgCodexNativeExecCounts;
   readonly graphShape?: EdgGraphShapeSummary;
@@ -185,7 +202,36 @@ function asCodexNativeExecCounts(v: unknown): EdgCodexNativeExecCounts | null {
   const singleCells = asCount(v["singleCells"]);
   const nestedCalls = asCount(v["nestedCalls"]);
   if (cells === null || batchedCells === null || singleCells === null || nestedCalls === null) return null;
-  return { cells, batchedCells, singleCells, nestedCalls };
+  const rawUnknown = v["nestedUnknownCells"];
+  if (rawUnknown === undefined) return { cells, batchedCells, singleCells, nestedCalls };
+  const nestedUnknownCells = asCount(rawUnknown);
+  if (nestedUnknownCells === null) return null;
+  return { cells, batchedCells, singleCells, nestedUnknownCells, nestedCalls };
+}
+
+function asRolloutCoverage(v: unknown): EdgCodexRolloutCoverage | null {
+  if (!isPlainObj(v)) return null;
+  const status = v["status"];
+  const windowCovered = v["windowCovered"];
+  if (typeof status !== "string" || typeof windowCovered !== "boolean") return null;
+  return { status, windowCovered };
+}
+
+function asShareCoverage(v: unknown): EdgCodeModeShareCoverage | null {
+  if (!isPlainObj(v)) return null;
+  const status = v["status"];
+  const verifiedGraphs = asCount(v["verifiedGraphs"]);
+  const unverifiableGraphs = asCount(v["unverifiableGraphs"]);
+  if ((status !== "complete" && status !== "partial") || verifiedGraphs === null || unverifiableGraphs === null) return null;
+  return { status, verifiedGraphs, unverifiableGraphs };
+}
+
+/** A bucket's rollout coverage: absent from an older daemon, null when the seat was not read, else an object. */
+function optionalRolloutCoverage(v: unknown): Optional<EdgCodexRolloutCoverage | null> {
+  if (v === undefined) return { ok: true, value: undefined };
+  if (v === null) return { ok: true, value: null };
+  const value = asRolloutCoverage(v);
+  return value === null ? { ok: false } : { ok: true, value };
 }
 
 function asGraphShape(v: unknown): EdgGraphShapeSummary | null {
@@ -303,29 +349,33 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
     const counts = parseCounts(entry);
     const exec = optionalField(entry["codeExec"], asCodeExecCounts);
     const native = optionalField(entry["codexNativeExec"], asCodexNativeExecCounts);
+    const rollout = optionalRolloutCoverage(entry["codexRolloutCoverage"]);
     const shape = optionalField(entry["graphShape"], asGraphShape);
-    if (!counts || !exec.ok || !native.ok || !shape.ok) return null;
+    if (!counts || !exec.ok || !native.ok || !rollout.ok || !shape.ok) return null;
     byRigSeat.push({
       rigId,
       ownerSession,
       ...counts,
       ...(exec.value !== undefined ? { codeExec: exec.value } : {}),
       ...(native.value !== undefined ? { codexNativeExec: native.value } : {}),
+      ...(rollout.value !== undefined ? { codexRolloutCoverage: rollout.value } : {}),
       ...(shape.value !== undefined ? { graphShape: shape.value } : {}),
     });
   }
 
   const share = optionalShare(raw["codeModeShare"]);
   const flagShare = optionalShare(raw["codeModeSessionFlagShare"]);
+  const shareCoverage = optionalField(raw["codeModeShareCoverage"], asShareCoverage);
   const exec = optionalField(raw["codeExec"], asCodeExecCounts);
   const native = optionalField(raw["codexNativeExec"], asCodexNativeExecCounts);
   const shape = optionalField(raw["graphShape"], asGraphShape);
-  if (!share.ok || !flagShare.ok || !exec.ok || !native.ok || !shape.ok) return null;
+  if (!share.ok || !flagShare.ok || !shareCoverage.ok || !exec.ok || !native.ok || !shape.ok) return null;
 
   return {
     ...totals,
     ...(share.value !== undefined ? { codeModeShare: share.value } : {}),
     ...(flagShare.value !== undefined ? { codeModeSessionFlagShare: flagShare.value } : {}),
+    ...(shareCoverage.value !== undefined ? { codeModeShareCoverage: shareCoverage.value } : {}),
     ...(exec.value !== undefined ? { codeExec: exec.value } : {}),
     ...(native.value !== undefined ? { codexNativeExec: native.value } : {}),
     ...(shape.value !== undefined ? { graphShape: shape.value } : {}),

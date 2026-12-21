@@ -348,7 +348,7 @@ import type { WorkflowRuntime } from "./domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.js";
 import { SqliteEdgGraphStore, resolveSessionCodeModeForEdg } from "./adapters/sqlite-edg-graph-store.js";
 import { SqliteCodeModeExecStore } from "./adapters/sqlite-code-mode-exec-store.js";
-import { CodexRolloutExecCellsReader } from "./adapters/codex-rollout-exec-cells.js";
+import { CodexRolloutExecCellsReader, codexRolloutTargetsOf } from "./adapters/codex-rollout-exec-cells.js";
 import { CodeModeVacuityHealthSource } from "./domain/code-mode-vacuity-health.js";
 import { composeEdgContinuationService } from "./adapters/sqlite-edg-continuation-composition.js";
 import { NodeWorkflowSpecProvenanceReader } from "./adapters/node-workflow-provenance.js";
@@ -1889,17 +1889,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   const codeModeExecStore = new SqliteCodeModeExecStore(db);
   const codexNativeExecReader = new CodexRolloutExecCellsReader({
-    targets: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory)
-      .filter((entry) => entry.runtime === "codex" && entry.canonicalSessionName !== null)
-      .map((entry) => {
-        const seat = String(entry.canonicalSessionName);
-        return {
-          rigId: entry.rigId,
-          ownerSession: seat,
-          rolloutPath: currentSessionCodexRollout(seat),
-          allowedRoots: [codexSeatHomePath(OPENRIG_HOME, sessionName(seat)), codexHome],
-        };
-      }),
+    targets: () => codexRolloutTargetsOf(inventoryOfLiveRigs(archivedRigFacts, seatInventory), {
+      rolloutPathOf: (seat) => currentSessionCodexRollout(seat),
+      allowedRootsOf: (seat) => [codexSeatHomePath(OPENRIG_HOME, sessionName(seat)), codexHome],
+    }),
   });
   const codeModeVacuityHealth = new CodeModeVacuityHealthSource({
     seats: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory)

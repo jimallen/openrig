@@ -3,8 +3,10 @@ import type {
   CostBody,
   CostRead,
   EdgCodeExecCounts,
+  EdgCodeModeShareCoverage,
   EdgCodeModeSummaryBucket,
   EdgCodexNativeExecCounts,
+  EdgCodexRolloutCoverage,
   EdgGraphShapeSummary,
   EdgSummaryBody,
   EdgSummaryBucket,
@@ -205,7 +207,23 @@ function formatEdgCodeExec(codeExec: EdgCodeExecCounts | undefined): string | nu
 
 function formatEdgCodexNativeExec(nativeExec: EdgCodexNativeExecCounts | undefined): string | null {
   if (!nativeExec) return null;
-  return `codex_exec: cells=${String(nativeExec.cells)} (batched=${String(nativeExec.batchedCells)}, single=${String(nativeExec.singleCells)}, nested=${String(nativeExec.nestedCalls)})`;
+  const unknown = nativeExec.nestedUnknownCells ?? 0;
+  const unknownText = unknown > 0 ? `, nested_unknown=${String(unknown)}` : "";
+  return `codex_exec: cells=${String(nativeExec.cells)} (batched=${String(nativeExec.batchedCells)}, single=${String(nativeExec.singleCells)}, nested=${String(nativeExec.nestedCalls)}${unknownText})`;
+}
+
+// review-282 F2: the same share and rollout text as rig usage edg (formatCodeModeShare, formatCodexRolloutCoverage in CLI usage.ts).
+function formatEdgCodeModeShare(share: number | null | undefined, coverage: EdgCodeModeShareCoverage | undefined, graphs: number): string {
+  if (coverage?.status === "partial") {
+    const lowerBound = graphs > 0 ? coverage.verifiedGraphs / graphs : null;
+    return `code_mode_share=unknown (>= ${formatEdgPercent(lowerBound)}; rollout coverage incomplete for ${String(coverage.unverifiableGraphs)} Code Mode graph(s))`;
+  }
+  return `code_mode_share=${formatEdgPercent(share)}`;
+}
+
+function formatEdgCodexRollout(coverage: EdgCodexRolloutCoverage | null | undefined): string | null {
+  if (!coverage || coverage.windowCovered) return null;
+  return `codex_rollout=${coverage.status} (window not covered)`;
 }
 
 function formatEdgCodeModeLine(bucket: EdgCodeModeSummaryBucket): string {
@@ -227,6 +245,7 @@ function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
   const seat = bucket.ownerSession ?? "(unassigned)";
   const execText = formatEdgCodeExec(bucket.codeExec);
   const nativeText = formatEdgCodexNativeExec(bucket.codexNativeExec);
+  const rolloutText = formatEdgCodexRollout(bucket.codexRolloutCoverage);
   const shapeText = formatEdgGraphShape(bucket.graphShape);
   return [
     `  rig=${rig}`,
@@ -239,6 +258,7 @@ function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
     ...(execText ? [execText] : []),
     ...(nativeText ? [nativeText] : []),
+    ...(rolloutText ? [rolloutText] : []),
     ...(shapeText ? [shapeText] : []),
   ].join("  ");
 }
@@ -272,9 +292,10 @@ export function edgSummaryLines(summary: EdgSummaryBody): string[] {
   if (shapeLine) lines.push(`graph shape: ${shapeLine}`);
   const codeExecLine = formatEdgCodeExec(summary.codeExec);
   const codexNativeLine = formatEdgCodexNativeExec(summary.codexNativeExec);
-  if (codeExecLine || codexNativeLine || summary.codeModeShare !== undefined || summary.codeModeSessionFlagShare !== undefined) {
+  const shareKnown = summary.codeModeShare !== undefined || summary.codeModeShareCoverage !== undefined;
+  if (codeExecLine || codexNativeLine || shareKnown || summary.codeModeSessionFlagShare !== undefined) {
     const cmParts: string[] = [];
-    if (summary.codeModeShare !== undefined) cmParts.push(`code_mode_share=${formatEdgPercent(summary.codeModeShare)}`);
+    if (shareKnown) cmParts.push(formatEdgCodeModeShare(summary.codeModeShare, summary.codeModeShareCoverage, summary.graphs));
     if (summary.codeModeSessionFlagShare !== undefined) cmParts.push(`session_flag_share=${formatEdgPercent(summary.codeModeSessionFlagShare)}`);
     if (codeExecLine) cmParts.push(codeExecLine);
     if (codexNativeLine) cmParts.push(codexNativeLine);

@@ -12,6 +12,7 @@ import {
   CodeModeExecInputError,
   parseCodeModeExecInvocationInput,
   type CodeModeExecStore,
+  rolloutCoversWindow,
   type CodexNativeExecReader,
 } from "../domain/code-mode-exec/ports.js";
 import type { Clock } from "../domain/time-values.js";
@@ -133,8 +134,14 @@ export function graphRoutes(
     }
     try {
       const invocations = codeExecStore ? codeExecStore.listInvocations() : [];
-      const nativeCodexCells = codexNativeExecReader ? codexNativeExecReader.listNativeExecCells() : [];
-      return c.json(summarizeEdgGraphs(store, filter, invocations, nativeCodexCells));
+      const nativeRead = codexNativeExecReader ? codexNativeExecReader.readNativeExec() : { cells: [], coverage: [] };
+      // review-282 F2: each live Codex seat's rollout coverage, judged against this summary's window by the code-mode-exec rule.
+      const rolloutCoverage = nativeRead.coverage.map((entry) => ({
+        ownerSession: entry.ownerSession,
+        status: entry.status,
+        windowCovered: rolloutCoversWindow(entry, filter.sinceIso),
+      }));
+      return c.json(summarizeEdgGraphs(store, filter, invocations, nativeRead.cells, rolloutCoverage));
     } catch { return c.json({ code: "graphs_unavailable", error: "Graph records could not be read." }, 503); }
   });
   // workspaces-q082e: read-only listing of the graphs the summary counts (same query keys, same window rule), so a census of

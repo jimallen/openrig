@@ -218,11 +218,36 @@ function formatCodexNativeExecCounts(
     readonly cells: number;
     readonly batchedCells: number;
     readonly singleCells: number;
+    readonly nestedUnknownCells?: number;
     readonly nestedCalls: number;
   } | undefined,
 ): string | null {
   if (!nativeExec) return null;
-  return `codex_exec: cells=${String(nativeExec.cells)} (batched=${String(nativeExec.batchedCells)}, single=${String(nativeExec.singleCells)}, nested=${String(nativeExec.nestedCalls)})`;
+  // review-282 F1: a cell whose code could not be lexed counts once with its nested calls unknown, never guessed.
+  const unknown = nativeExec.nestedUnknownCells ?? 0;
+  const unknownText = unknown > 0 ? `, nested_unknown=${String(unknown)}` : "";
+  return `codex_exec: cells=${String(nativeExec.cells)} (batched=${String(nativeExec.batchedCells)}, single=${String(nativeExec.singleCells)}, nested=${String(nativeExec.nestedCalls)}${unknownText})`;
+}
+
+/** review-282 F2: the honest share, or "unknown" with its lower bound when some Code Mode graph's Codex rollout did not cover the window. */
+function formatCodeModeShare(
+  share: number | null | undefined,
+  coverage: { readonly status: "complete" | "partial"; readonly verifiedGraphs: number; readonly unverifiableGraphs: number } | undefined,
+  graphs: number,
+): string {
+  if (coverage?.status === "partial") {
+    const lowerBound = graphs > 0 ? coverage.verifiedGraphs / graphs : null;
+    return `code_mode_share=unknown (>= ${formatPercent(lowerBound)}; rollout coverage incomplete for ${String(coverage.unverifiableGraphs)} Code Mode graph(s))`;
+  }
+  return `code_mode_share=${formatPercent(share)}`;
+}
+
+/** review-282 F2: name a Codex seat whose rollout read does not cover the window; nothing when it does or was not read. */
+function formatCodexRolloutCoverage(
+  coverage: { readonly status: string; readonly windowCovered: boolean } | null | undefined,
+): string | null {
+  if (!coverage || coverage.windowCovered) return null;
+  return `codex_rollout=${coverage.status} (window not covered)`;
 }
 
 type FormatEdgCodeModeBucketInput = Omit<EdgCodeModeSummaryBucket, "graphShape"> & Partial<Pick<EdgCodeModeSummaryBucket, "graphShape">>;
@@ -241,14 +266,15 @@ function formatEdgCodeModeLine(bucket: FormatEdgCodeModeBucketInput): string {
   ].join("  ");
 }
 
-type FormatEdgBucketInput = Omit<EdgSummaryBucket, "codeExec" | "codexNativeExec" | "graphShape"> &
-  Partial<Pick<EdgSummaryBucket, "codeExec" | "codexNativeExec" | "graphShape">>;
+type FormatEdgBucketInput = Omit<EdgSummaryBucket, "codeExec" | "codexNativeExec" | "codexRolloutCoverage" | "graphShape"> &
+  Partial<Pick<EdgSummaryBucket, "codeExec" | "codexNativeExec" | "codexRolloutCoverage" | "graphShape">>;
 
 function formatEdgBucketLine(bucket: FormatEdgBucketInput): string {
   const rig = bucket.rigId ?? "(unassigned)";
   const seat = bucket.ownerSession ?? "(unassigned)";
   const execText = formatCodeExecCounts(bucket.codeExec);
   const nativeText = formatCodexNativeExecCounts(bucket.codexNativeExec);
+  const rolloutText = formatCodexRolloutCoverage(bucket.codexRolloutCoverage);
   const shapeText = formatGraphShape(bucket.graphShape);
   return [
     `  rig=${rig}`,
@@ -261,15 +287,16 @@ function formatEdgBucketLine(bucket: FormatEdgBucketInput): string {
     `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
     ...(execText ? [execText] : []),
     ...(nativeText ? [nativeText] : []),
+    ...(rolloutText ? [rolloutText] : []),
     ...(shapeText ? [shapeText] : []),
   ].join("  ");
 }
 
 export type FormatEdgSummaryInput = Omit<
   EdgSummaryReport,
-  "codeModeShare" | "codeModeSessionFlagShare" | "codeExec" | "codexNativeExec" | "graphShape" | "byCodeMode" | "byRigSeat"
+  "codeModeShare" | "codeModeShareCoverage" | "codeModeSessionFlagShare" | "codeExec" | "codexNativeExec" | "graphShape" | "byCodeMode" | "byRigSeat"
 > &
-  Partial<Pick<EdgSummaryReport, "codeModeShare" | "codeModeSessionFlagShare" | "codeExec" | "codexNativeExec" | "graphShape">> & {
+  Partial<Pick<EdgSummaryReport, "codeModeShare" | "codeModeShareCoverage" | "codeModeSessionFlagShare" | "codeExec" | "codexNativeExec" | "graphShape">> & {
     readonly byCodeMode: readonly FormatEdgCodeModeBucketInput[];
     readonly byRigSeat: readonly FormatEdgBucketInput[];
   };
@@ -312,10 +339,11 @@ export function formatEdgSummaryLines(
   }
   const codeExecLine = formatCodeExecCounts(summary.codeExec);
   const codexNativeLine = formatCodexNativeExecCounts(summary.codexNativeExec);
-  if (codeExecLine || codexNativeLine || summary.codeModeShare !== undefined || summary.codeModeSessionFlagShare !== undefined) {
+  const shareKnown = summary.codeModeShare !== undefined || summary.codeModeShareCoverage !== undefined;
+  if (codeExecLine || codexNativeLine || shareKnown || summary.codeModeSessionFlagShare !== undefined) {
     const cmParts: string[] = [];
-    if (summary.codeModeShare !== undefined) {
-      cmParts.push(`code_mode_share=${formatPercent(summary.codeModeShare)}`);
+    if (shareKnown) {
+      cmParts.push(formatCodeModeShare(summary.codeModeShare, summary.codeModeShareCoverage, summary.graphs));
     }
     if (summary.codeModeSessionFlagShare !== undefined) {
       cmParts.push(`session_flag_share=${formatPercent(summary.codeModeSessionFlagShare)}`);

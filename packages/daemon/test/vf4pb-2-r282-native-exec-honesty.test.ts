@@ -1,0 +1,350 @@
+/**
+ * workspaces-vf4pb.2, review-282 fixes:
+ * F1: native Codex nested/batched counts count only real tools.*( calls: text in strings, template text and comments is not a call,
+ *     and an unlexable cell counts once with nested calls unknown.
+ * F2: a truncated, unreadable, missing or unread Codex rollout is never presented as a complete zero: rig health says coverage is
+ *     incomplete instead of "0 real Code Mode calls", and code_mode_share reads unknown, not 0.
+ * F3 (found by owner): native cells are stamped with the rig NAME of their member@rig seat, like graph records, so they verify
+ *     that seat's graphs.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { summarizeEdgGraphs, validateGraph } from "../src/domain/edg/ports.js";
+import { InMemoryEdgGraphStore } from "../src/domain/edg/in-memory-edg-graph-store.js";
+import {
+  InMemoryCodeModeExecStore,
+  parseCodexRolloutExecCells,
+  rolloutCoversWindow,
+  type CodexNativeExecReader,
+  type CodexRolloutCoverage,
+  type NativeCodexExecCell,
+} from "../src/domain/code-mode-exec/ports.js";
+import { CodeModeVacuityHealthSource, evaluateCodeModeVacuity } from "../src/domain/code-mode-vacuity-health.js";
+import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import { CodexRolloutExecCellsReader, codexRolloutTargetsOf } from "../src/adapters/codex-rollout-exec-cells.js";
+import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
+import { SqliteCodeModeExecStore } from "../src/adapters/sqlite-code-mode-exec-store.js";
+import { graphRoutes } from "../src/routes/graphs.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
+
+const SEAT = { rigId: "openrig", ownerSession: "build-impl2@openrig" };
+
+function execLine(callId: string, input: string, timestamp = "2026-11-03T12:00:00.000Z"): string {
+  return JSON.stringify({ timestamp, type: "response_item", payload: { type: "custom_tool_call", call_id: callId, name: "exec", input } });
+}
+
+function countsOf(input: string): [number | null, boolean | null] {
+  const cells = parseCodexRolloutExecCells([execLine("c", input)], SEAT);
+  const cell = cells[0];
+  if (!cell) throw new Error("no exec cell parsed");
+  return [cell.nestedCalls, cell.batched];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A reader fake that answers through both the old and the new port, so the same fixture runs against either revision. */
+function fakeReader(cells: readonly NativeCodexExecCell[], coverage: readonly CodexRolloutCoverage[]): CodexNativeExecReader & { listNativeExecCells: () => readonly NativeCodexExecCell[] } {
+  return { readNativeExec: () => ({ cells, coverage }), listNativeExecCells: () => cells };
+}
+
+describe("review-282 F1: native Codex nested calls count only real calls", () => {
+  it("text in a string literal, template text, a line or block comment, or a regex literal is not a tools.* call", () => {
+    expect(countsOf('text("tools.fake() tools.other()")')).toEqual([0, false]);
+    expect(countsOf("// tools.a()\nawait tools.b();")).toEqual([1, false]);
+    expect(countsOf("/* tools.a(); tools.b(); */ await tools.c();")).toEqual([1, false]);
+    expect(countsOf("'tools.a()'; await tools.b();")).toEqual([1, false]);
+    expect(countsOf("const s = `tools.a() ${await tools.b()} tools.c()`;")).toEqual([1, false]);
+    expect(countsOf("/tools\\.a\\(/.test(x); await tools.b();")).toEqual([1, false]);
+    expect(countsOf('log("Promise.all("); await tools.a();')).toEqual([1, false]);
+  });
+
+  it("real calls still count: two awaited calls, Promise.all, a call inside a template expression, and around divisions", () => {
+    expect(countsOf("await tools.a(); await tools.b()")).toEqual([2, true]);
+    expect(countsOf("await Promise.all([tools.a(), tools.b()])")).toEqual([2, true]);
+    expect(countsOf("await Promise.allSettled([tools.a()])")).toEqual([1, true]);
+    expect(countsOf("const t = `${`${await tools.a()}`}`;")).toEqual([1, false]);
+    expect(countsOf("const r = a / b; await tools.x(); const s = c / d;")).toEqual([1, false]);
+    expect(countsOf("return /x/.test(await tools.y());")).toEqual([1, false]);
+  });
+
+  it("a cell whose code cannot be lexed counts once with its nested calls unknown, never a guess", () => {
+    expect(countsOf('await tools.a(); "unterminated')).toEqual([null, null]);
+    expect(countsOf("await tools.a(); /* open comment")).toEqual([null, null]);
+    expect(countsOf("await tools.a(); }")).toEqual([null, null]);
+    const cells = parseCodexRolloutExecCells([
+      execLine("lexed-batched", "await tools.a(); await tools.b()"),
+      execLine("lexed-single", "await tools.a()"),
+      execLine("unlexable", 'await tools.a(); await tools.b(); "oops'),
+    ], SEAT);
+    const report = summarizeEdgGraphs(new InMemoryEdgGraphStore(), { rig: null, seat: null, sinceIso: null, untilIso: null, windowHours: null }, [], cells);
+    expect(report.codexNativeExec).toEqual({ cells: 3, batchedCells: 1, singleCells: 1, nestedUnknownCells: 1, nestedCalls: 3 });
+  });
+});
+
+describe("review-282 F2: a partial rollout read is never a complete zero", () => {
+  it("the reader says per seat whether it read the whole rollout, a bounded tail, nothing (missing) or failed (unreadable)", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "r282-coverage-"));
+    try {
+      const rollout = path.join(tmpDir, "rollout.jsonl");
+      const first = execLine("early", "await tools.a()", "2026-11-03T10:00:00.000Z");
+      const second = execLine("late", "await tools.b()", "2026-11-03T11:00:00.000Z");
+      fs.writeFileSync(rollout, `${first}\n${second}\n`, "utf8");
+      fs.symlinkSync(rollout, path.join(tmpDir, "link.jsonl"));
+      fs.writeFileSync(path.join(tmpDir, "auth.json"), "{}", "utf8");
+      const outside = fs.mkdtempSync(path.join(os.tmpdir(), "r282-outside-"));
+      fs.writeFileSync(path.join(outside, "rollout.jsonl"), `${first}\n`, "utf8");
+      try {
+        const target = (seat: string, rolloutPath: string | null) => ({ rigId: "openrig", ownerSession: seat, rolloutPath, allowedRoots: [tmpDir] });
+        const whole = new CodexRolloutExecCellsReader({
+          targets: () => [
+            target("complete@openrig", rollout),
+            target("missing@openrig", path.join(tmpDir, "nope.jsonl")),
+            target("no-path@openrig", null),
+            target("symlink@openrig", path.join(tmpDir, "link.jsonl")),
+            target("not-jsonl@openrig", path.join(tmpDir, "auth.json")),
+            target("outside@openrig", path.join(outside, "rollout.jsonl")),
+          ],
+        }).readNativeExec();
+        expect(whole.coverage.map((c) => [c.ownerSession, c.status, c.coveredSince])).toEqual([
+          ["complete@openrig", "complete", "2026-11-03T10:00:00.000Z"],
+          ["missing@openrig", "missing", null],
+          ["no-path@openrig", "missing", null],
+          ["symlink@openrig", "unreadable", null],
+          ["not-jsonl@openrig", "unreadable", null],
+          ["outside@openrig", "unreadable", null],
+        ]);
+        expect(whole.cells.map((c) => c.callId)).toEqual(["early", "late"]);
+
+        const tail = new CodexRolloutExecCellsReader({
+          targets: () => [target("truncated@openrig", rollout)],
+          maxBytes: Buffer.byteLength(`${second}\n`, "utf8") + 10,
+        }).readNativeExec();
+        expect(tail.coverage.map((c) => [c.status, c.coveredSince])).toEqual([["truncated", "2026-11-03T11:00:00.000Z"]]);
+        expect(tail.cells.map((c) => c.callId)).toEqual(["late"]);
+      } finally {
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a rollout over the 16 MiB cap with its only exec cell at the start reads as truncated, not as complete with zero cells", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "r282-big-"));
+    try {
+      const rollout = path.join(tmpDir, "rollout.jsonl");
+      const padding = JSON.stringify({ timestamp: "2026-11-03T12:00:01.000Z", type: "event_msg", payload: { text: "x".repeat(4000) } });
+      const lines = [execLine("only-call", "await tools.a()")];
+      while (lines.length * padding.length < 17_500_000) lines.push(padding);
+      fs.writeFileSync(rollout, `${lines.join("\n")}\n`, "utf8");
+      const read = new CodexRolloutExecCellsReader({
+        targets: () => [{ rigId: "openrig", ownerSession: "big@openrig", rolloutPath: rollout, allowedRoots: [tmpDir] }],
+      }).readNativeExec();
+      expect(read.cells).toEqual([]);
+      expect(read.coverage.map((c) => [c.status, c.coveredSince])).toEqual([["truncated", "2026-11-03T12:00:01.000Z"]]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a read covers a window only when complete, or truncated with its earliest record at or before the window start", () => {
+    const since = "2026-11-03T10:00:00.000Z";
+    expect(rolloutCoversWindow({ status: "complete", coveredSince: timeTextOf("2026-11-03T11:00:00.000Z") }, since)).toBe(true);
+    expect(rolloutCoversWindow({ status: "truncated", coveredSince: timeTextOf("2026-11-03T10:00:00.000Z") }, since)).toBe(true);
+    expect(rolloutCoversWindow({ status: "truncated", coveredSince: timeTextOf("2026-11-03T10:00:00.001Z") }, since)).toBe(false);
+    expect(rolloutCoversWindow({ status: "truncated", coveredSince: timeTextOf("2026-11-03T09:00:00.000Z") }, null)).toBe(false);
+    expect(rolloutCoversWindow({ status: "truncated", coveredSince: null }, since)).toBe(false);
+    expect(rolloutCoversWindow({ status: "unreadable", coveredSince: null }, since)).toBe(false);
+    expect(rolloutCoversWindow({ status: "missing", coveredSince: null }, since)).toBe(false);
+  });
+
+  it("rig health claims 0 real Code Mode calls only for seats whose calls were fully read; the rest say coverage is incomplete", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const nowIso = "2026-11-03T16:00:00.000Z";
+      const seats = ["complete", "early-tail", "late-tail", "missing", "unreadable", "unread"].map((s) => `${s}@openrig`);
+      for (const seat of seats) {
+        db.prepare("INSERT INTO usage_samples (seat_session, node_id, lane, total_input_tokens, total_output_tokens, used_percentage, captured_at) VALUES (?, 'n', 'context', 1000, 0, 5, '2026-11-03T14:00:00.000Z')").run(seat);
+        db.prepare("INSERT INTO usage_samples (seat_session, node_id, lane, total_input_tokens, total_output_tokens, used_percentage, captured_at) VALUES (?, 'n', 'context', 6000, 0, 9, '2026-11-03T15:30:00.000Z')").run(seat);
+      }
+      const coverage: CodexRolloutCoverage[] = [
+        { rigId: "openrig", ownerSession: "complete@openrig", status: "complete", coveredSince: timeTextOf("2026-11-03T15:00:00.000Z") },
+        { rigId: "openrig", ownerSession: "early-tail@openrig", status: "truncated", coveredSince: timeTextOf("2026-11-03T09:00:00.000Z") },
+        { rigId: "openrig", ownerSession: "late-tail@openrig", status: "truncated", coveredSince: timeTextOf("2026-11-03T15:00:00.000Z") },
+        { rigId: "openrig", ownerSession: "missing@openrig", status: "missing", coveredSince: null },
+        { rigId: "openrig", ownerSession: "unreadable@openrig", status: "unreadable", coveredSince: null },
+      ];
+      const seatRows = seats.map((sessionName) => ({ sessionName, runtime: "codex", sessionStatus: "running", sessionCodeMode: true }));
+      const entries = evaluateCodeModeVacuity({
+        seats: seatRows,
+        usageSamples: new SqliteUsageSamples(db),
+        codeExecStore: new InMemoryCodeModeExecStore(),
+        codexNativeExec: { cells: [], coverage },
+        nowIso,
+        windowHours: 6,
+      });
+      expect(entries.map((e) => [e.sessionName, e.evidence, e.rolloutCoverage])).toEqual([
+        ["complete@openrig", "zero_calls", "complete"],
+        ["early-tail@openrig", "zero_calls", "truncated"],
+        ["late-tail@openrig", "coverage_incomplete", "truncated"],
+        ["missing@openrig", "coverage_incomplete", "missing"],
+        ["unread@openrig", "coverage_incomplete", "unknown"],
+        ["unreadable@openrig", "coverage_incomplete", "unreadable"],
+      ]);
+
+      const source = new CodeModeVacuityHealthSource({
+        seats: () => seatRows,
+        usageSamples: () => new SqliteUsageSamples(db),
+        codeExecStore: new InMemoryCodeModeExecStore(),
+        codexNativeExecReader: fakeReader([], coverage),
+        clock: { now: () => parseInstant(nowIso) },
+      });
+      const notices = source.coverage();
+      expect(notices).toHaveLength(1);
+      const notice = notices[0];
+      const reason = notice !== undefined && "reason" in notice ? notice.reason : "";
+      const [zeroPart = "", incompletePart = ""] = reason.split("coverage incomplete");
+      expect(zeroPart).toContain("2 running Code Mode seat(s) burned tokens over the last 6h with 0 real Code Mode calls");
+      expect(zeroPart).toContain("complete@openrig (codex");
+      expect(zeroPart).toContain("early-tail@openrig (codex");
+      for (const seat of ["late-tail@openrig", "missing@openrig", "unreadable@openrig", "unread@openrig"]) {
+        expect(zeroPart).not.toContain(seat);
+        expect(incompletePart).toContain(seat);
+      }
+      expect(incompletePart).toContain("so 0 calls is not claimed");
+      expect(incompletePart).toContain("late-tail@openrig (codex, rollout truncated");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("code_mode_share reads unknown, not 0, when a Code Mode graph's Codex seat has no call found and a rollout read that misses the window", async () => {
+    const summaryFor = async (coverage: CodexRolloutCoverage[]): Promise<Record<string, unknown>> => {
+      const db = createFullTestDb();
+      try {
+        const app = new Hono();
+        app.route("/api/graphs", graphRoutes(new SqliteEdgGraphStore(db), {
+          clock: { now: () => parseInstant("2026-11-03T16:00:00.000Z") },
+          codeExecStore: new SqliteCodeModeExecStore(db),
+          codexNativeExecReader: fakeReader([], coverage),
+        }));
+        const nodes = [{ id: "s1", kind: "exec" as const, argv: ["echo", "1"] }];
+        const raw = { version: 1, graph_id: "g-codex", nodes };
+        const checked = validateGraph(raw);
+        if (!checked.ok) throw new Error("bad fixture graph");
+        const rec = await app.request("/api/graphs/record", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            graph: { graphId: "g-codex", graphHash: checked.spec.graphHash, scope: "in_seat", rigId: null, ownerSession: "build-impl2@openrig",
+              workflowInstanceId: null, rootQitemId: null, specJson: JSON.stringify(raw), status: "completed", codeMode: true,
+              createdAt: "2026-11-03T15:00:00.000Z", updatedAt: "2026-11-03T15:00:00.000Z" },
+            executions: [],
+            certificates: [],
+          }),
+        });
+        expect(rec.status).toBe(200);
+        const res = await app.request("/api/graphs/summary?window_hours=6");
+        expect(res.status).toBe(200);
+        const body: unknown = await res.json();
+        if (!isRecord(body)) throw new Error("summary is not an object");
+        return body;
+      } finally {
+        db.close();
+      }
+    };
+    const seatCoverage = (status: CodexRolloutCoverage["status"], coveredSince: string | null): CodexRolloutCoverage[] => [
+      { rigId: "openrig", ownerSession: "build-impl2@openrig", status, coveredSince: coveredSince === null ? null : timeTextOf(coveredSince) },
+    ];
+
+    const truncated = await summaryFor(seatCoverage("truncated", "2026-11-03T14:00:00.000Z"));
+    expect(truncated["codeModeShare"]).toBeNull();
+    expect(truncated["codeModeShareCoverage"]).toEqual({ status: "partial", verifiedGraphs: 0, unverifiableGraphs: 1 });
+    const truncatedBuckets: unknown[] = Array.isArray(truncated["byRigSeat"]) ? truncated["byRigSeat"] : [];
+    const bucket = truncatedBuckets[0];
+    expect(isRecord(bucket) ? bucket["codexRolloutCoverage"] : undefined).toEqual({ status: "truncated", windowCovered: false });
+
+    for (const status of ["missing", "unreadable"] as const) {
+      const partial = await summaryFor(seatCoverage(status, null));
+      expect(partial["codeModeShare"]).toBeNull();
+      expect(partial["codeModeShareCoverage"]).toEqual({ status: "partial", verifiedGraphs: 0, unverifiableGraphs: 1 });
+    }
+
+    const complete = await summaryFor(seatCoverage("complete", "2026-11-03T14:00:00.000Z"));
+    expect(complete["codeModeShare"]).toBe(0);
+    expect(complete["codeModeShareCoverage"]).toEqual({ status: "complete", verifiedGraphs: 0, unverifiableGraphs: 0 });
+  });
+});
+
+describe("review-282 F3: native cells carry the rig name of their seat, like graph records", () => {
+  it("a live Codex seat of a rig whose id differs from its name gets a target stamped with the rig name", () => {
+    const targets = codexRolloutTargetsOf(
+      [
+        { rigId: "01RIGTABLEKEY000000000000", runtime: "codex", canonicalSessionName: "build-impl2@openrig" },
+        { rigId: "01RIGTABLEKEY000000000000", runtime: "pi", canonicalSessionName: "build-pi@openrig" },
+        { rigId: "01RIGTABLEKEY000000000000", runtime: "codex", canonicalSessionName: null },
+      ],
+      { rolloutPathOf: (seat) => `/homes/${seat}/rollout.jsonl`, allowedRootsOf: (seat) => [`/homes/${seat}`] },
+    );
+    expect(targets).toEqual([
+      { rigId: "openrig", ownerSession: "build-impl2@openrig", rolloutPath: "/homes/build-impl2@openrig/rollout.jsonl", allowedRoots: ["/homes/build-impl2@openrig"] },
+    ]);
+  });
+
+  it("a real exec cell read through those targets verifies that seat's Code Mode graph in one rig/seat bucket", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "r282-f3-"));
+    const db = createFullTestDb();
+    try {
+      const rollout = path.join(tmpDir, "rollout.jsonl");
+      fs.writeFileSync(rollout, `${execLine("real-call", "await tools.a()", "2026-11-03T15:30:00.000Z")}\n`, "utf8");
+      const reader = new CodexRolloutExecCellsReader({
+        targets: () => codexRolloutTargetsOf(
+          [{ rigId: "01RIGTABLEKEY000000000000", runtime: "codex", canonicalSessionName: "build-impl2@openrig" }],
+          { rolloutPathOf: () => rollout, allowedRootsOf: () => [tmpDir] },
+        ),
+      });
+      const app = new Hono();
+      app.route("/api/graphs", graphRoutes(new SqliteEdgGraphStore(db), {
+        clock: { now: () => parseInstant("2026-11-03T16:00:00.000Z") },
+        codeExecStore: new SqliteCodeModeExecStore(db),
+        codexNativeExecReader: reader,
+      }));
+      const raw = { version: 1, graph_id: "g-f3", nodes: [{ id: "s1", kind: "exec" as const, argv: ["echo", "1"] }] };
+      const checked = validateGraph(raw);
+      if (!checked.ok) throw new Error("bad fixture graph");
+      const rec = await app.request("/api/graphs/record", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          graph: { graphId: "g-f3", graphHash: checked.spec.graphHash, scope: "in_seat", rigId: null, ownerSession: "build-impl2@openrig",
+            workflowInstanceId: null, rootQitemId: null, specJson: JSON.stringify(raw), status: "completed", codeMode: true,
+            createdAt: "2026-11-03T15:00:00.000Z", updatedAt: "2026-11-03T15:00:00.000Z" },
+          executions: [],
+          certificates: [],
+        }),
+      });
+      expect(rec.status).toBe(200);
+      const res = await app.request("/api/graphs/summary?window_hours=6&rig=openrig");
+      const body: unknown = await res.json();
+      if (!isRecord(body)) throw new Error("summary is not an object");
+      expect(body["codeModeShare"]).toBe(1);
+      const buckets: unknown[] = Array.isArray(body["byRigSeat"]) ? body["byRigSeat"] : [];
+      expect(buckets.map((b) => (isRecord(b) ? [b["rigId"], b["ownerSession"], b["graphs"], isRecord(b["codexNativeExec"]) ? b["codexNativeExec"]["cells"] : null] : null))).toEqual([
+        ["openrig", "build-impl2@openrig", 1, 1],
+      ]);
+    } finally {
+      db.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

@@ -46,11 +46,17 @@ export {
   EMPTY_CODEX_NATIVE_EXEC_READER,
   NATIVE_CODEX_EXEC_TOOL_NAME,
   countCodexExecNestedToolCalls,
+  earliestRolloutRecordTime,
+  executableCodeOfScript,
   isBatchedCodexExecScript,
   parseCodexRolloutExecCellLine,
   parseCodexRolloutExecCells,
+  rolloutCoversWindow,
   type CodexNativeExecReader,
+  type CodexRolloutCoverage,
+  type CodexRolloutCoverageStatus,
   type NativeCodexExecCell,
+  type NativeCodexExecRead,
 } from "./native-codex-exec.js";
 
 export interface CodeModeExecRequest {

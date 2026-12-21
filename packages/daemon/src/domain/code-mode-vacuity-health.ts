@@ -12,8 +12,11 @@ import {
   isMeasuredCodeModeRuntime,
   usesNativeCodexCodeMode,
   type CodeModeExecStore,
+  rolloutCoversWindow,
   type CodexNativeExecReader,
-  type NativeCodexExecCell,
+  type CodexRolloutCoverage,
+  type CodexRolloutCoverageStatus,
+  type NativeCodexExecRead,
 } from "./code-mode-exec/ports.js";
 
 export const DEFAULT_CODE_MODE_VACUITY_WINDOW_HOURS = 6;
@@ -25,11 +28,21 @@ export interface CodeModeVacuitySeat {
   readonly sessionCodeMode: boolean;
 }
 
+/**
+ * Why a seat is listed (review-282 F2): `zero_calls` when every source of its real Code Mode calls covered the window and none
+ * was found; `coverage_incomplete` when a Codex seat's rollout read did not cover the window (truncated, unreadable, missing
+ * or not read at all), so no call was found but zero calls is not claimed.
+ */
+export type CodeModeVacuityEvidence = "zero_calls" | "coverage_incomplete";
+
 export interface CodeModeVacuityEntry {
   readonly sessionName: string;
   readonly runtime: string;
   readonly tokensDelta: number;
   readonly windowHours: number;
+  readonly evidence: CodeModeVacuityEvidence;
+  /** The Codex rollout read status (`unknown`: the seat was not read); `null` for runtimes whose calls are all stored. */
+  readonly rolloutCoverage: CodexRolloutCoverageStatus | "unknown" | null;
 }
 
 /**
@@ -41,7 +54,7 @@ export function evaluateCodeModeVacuity(input: {
   readonly seats: readonly CodeModeVacuitySeat[];
   readonly usageSamples: UsageSamples;
   readonly codeExecStore: Pick<CodeModeExecStore, "listInvocations">;
-  readonly codexNativeExecCells?: readonly NativeCodexExecCell[] | undefined;
+  readonly codexNativeExec?: NativeCodexExecRead | undefined;
   readonly nowIso: string;
   readonly windowHours?: number | undefined;
 }): readonly CodeModeVacuityEntry[] {
@@ -75,25 +88,34 @@ export function evaluateCodeModeVacuity(input: {
   }
 
   const nativeCellsBySeat: Map<string, number> = new Map();
-  for (const cell of input.codexNativeExecCells ?? []) {
+  for (const cell of input.codexNativeExec?.cells ?? []) {
     if (!cell.ownerSession) continue;
     const ms = Date.parse(cell.createdAt);
     if (!Number.isFinite(ms) || ms < sinceMs || ms > nowMs) continue;
     nativeCellsBySeat.set(cell.ownerSession, (nativeCellsBySeat.get(cell.ownerSession) ?? 0) + 1);
   }
 
+  const rolloutBySeat: Map<string, CodexRolloutCoverage> = new Map();
+  for (const entry of input.codexNativeExec?.coverage ?? []) rolloutBySeat.set(entry.ownerSession, entry);
+  const sinceIso = new Date(sinceMs).toISOString();
+
   const vacuous: CodeModeVacuityEntry[] = [];
   for (const [sessionName, seat] of eligibleSeats) {
     const tokensDelta = burnBySeat.get(sessionName) ?? 0;
     if (tokensDelta <= 0) continue;
     const openrigCalls = callsBySeat.get(sessionName) ?? 0;
-    const nativeCells = usesNativeCodexCodeMode(seat.runtime) ? (nativeCellsBySeat.get(sessionName) ?? 0) : 0;
+    const codex = usesNativeCodexCodeMode(seat.runtime);
+    const nativeCells = codex ? (nativeCellsBySeat.get(sessionName) ?? 0) : 0;
     if (openrigCalls + nativeCells > 0) continue;
+    const rollout = codex ? rolloutBySeat.get(sessionName) : undefined;
+    const windowCovered = !codex || (rollout !== undefined && rolloutCoversWindow(rollout, sinceIso));
     vacuous.push({
       sessionName,
       runtime: seat.runtime ?? "unknown",
       tokensDelta,
       windowHours,
+      evidence: windowCovered ? "zero_calls" : "coverage_incomplete",
+      rolloutCoverage: codex ? (rollout?.status ?? "unknown") : null,
     });
   }
   return vacuous.sort((a, b) => (a.sessionName < b.sessionName ? -1 : a.sessionName > b.sessionName ? 1 : 0));
@@ -135,17 +157,34 @@ export class CodeModeVacuityHealthSource implements HealthObservationSource {
       seats: this.seats(),
       usageSamples: this.usageSamples(),
       codeExecStore: this.codeExecStore,
-      codexNativeExecCells: this.codexNativeExecReader?.listNativeExecCells(),
+      codexNativeExec: this.codexNativeExecReader?.readNativeExec(),
       nowIso,
       windowHours: this.windowHours,
     });
     if (vacuous.length === 0) return [];
-    const details = vacuous
-      .map((entry) => `${entry.sessionName} (${entry.runtime}, ${entry.tokensDelta.toLocaleString()} tokens)`)
-      .join(", ");
-    const reason =
-      `Code Mode vacuity: ${String(vacuous.length)} running Code Mode seat(s) burned tokens over the last ` +
-      `${String(this.windowHours)}h with 0 real Code Mode calls (openrig_code_exec / native Codex exec): ${details}`;
+    const zero = vacuous.filter((entry) => entry.evidence === "zero_calls");
+    const incomplete = vacuous.filter((entry) => entry.evidence === "coverage_incomplete");
+    const parts: string[] = [];
+    if (zero.length > 0) {
+      const details = zero
+        .map((entry) => `${entry.sessionName} (${entry.runtime}, ${entry.tokensDelta.toLocaleString()} tokens)`)
+        .join(", ");
+      parts.push(
+        `${String(zero.length)} running Code Mode seat(s) burned tokens over the last ${String(this.windowHours)}h with 0 real ` +
+        `Code Mode calls (openrig_code_exec / native Codex exec): ${details}`,
+      );
+    }
+    if (incomplete.length > 0) {
+      const details = incomplete
+        .map((entry) => `${entry.sessionName} (${entry.runtime}, rollout ${entry.rolloutCoverage ?? "unknown"}, ${entry.tokensDelta.toLocaleString()} tokens)`)
+        .join(", ");
+      parts.push(
+        `coverage incomplete for ${String(incomplete.length)} running Code Mode seat(s) that burned tokens over the last ` +
+        `${String(this.windowHours)}h with no real Code Mode call found; the rollout read does not cover the window, so 0 calls is ` +
+        `not claimed: ${details}`,
+      );
+    }
+    const reason = `Code Mode vacuity: ${parts.join("; ")}`;
     return [{ source: this.name, evaluatedAt, status: "notice", partial: false, reason }];
   }
 }

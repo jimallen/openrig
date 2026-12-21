@@ -69,4 +69,13 @@ describe("vf4pb.2 Code Mode telemetry wiring", () => {
     expect(propertyText(source, opts, "codexNativeExecReader")).toBe("deps.codexNativeExecReader");
     expect(propertyText(source, opts, "resolveSeatRuntime")).toBe("(nodeId) => resolveNodeRuntimeForCodeExec(rigDb, nodeId)");
   });
+  it("review-282 F3: the native Codex reader's targets come from codexRolloutTargetsOf over the live inventory", () => {
+    const source = parse("../src/startup.ts");
+    const readers = newExpressionsOf(source, "CodexRolloutExecCellsReader");
+    expect(readers).toHaveLength(1);
+    const deps = readers[0]?.arguments?.[0];
+    if (!deps || !ts.isObjectLiteralExpression(deps)) throw new Error("CodexRolloutExecCellsReader has no dependencies");
+    const targets = propertyText(source, deps, "targets") ?? "";
+    expect(targets.startsWith("() => codexRolloutTargetsOf(inventoryOfLiveRigs(archivedRigFacts, seatInventory),")).toBe(true);
+  });
 });
