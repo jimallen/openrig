@@ -370,6 +370,8 @@ describe("review-282b F1: a slash the grammar cannot place makes the nested coun
     expect(countsOf("const r = (a + b) / 2; const q = f(a) / 3;")).toEqual([0, false]);
     expect(countsOf("const n = (await tools.a()).length / 2;")).toEqual([1, false]);
     expect(countsOf("const m = (await tools.a()) / 2;")).toEqual([null, null]);
+    expect(countsOf("let k = 1; const z = k++ / 2 / 1; await tools.b();")).toEqual([null, null]);
+    expect(countsOf("const y = arr[0] / 2; await tools.b(); const w = 4 / 2;")).toEqual([1, false]);
   });
 
   it("every count the lexer does give equals the tools calls the cell really makes when run", async () => {
@@ -391,12 +393,14 @@ describe("review-282b F1: a slash the grammar cannot place makes the nested coun
       "const r = (a + b) / 2; const q = f(a) / 3;",
       "const n = (await tools.a()).length / 2;",
       "const m = (await tools.a()) / 2;",
+      "let k = 1; const z = k++ / 2 / 1; await tools.b();",
+      "const y = arr[0] / 2; await tools.b(); const w = 4 / 2;",
     ];
     const numeric: string[] = [];
     for (const body of fixtures) {
       let calls = 0;
       const tools = new Proxy({}, { get: () => () => { calls += 1; return Promise.resolve({ length: 4 }); } });
-      const sandbox = { tools, text: (v: string) => v, log: () => undefined, s: "anything", a: 1, b: 2, c: 3, d: 4, f: (v: number) => v };
+      const sandbox = { tools, text: (v: string) => v, log: () => undefined, s: "anything", a: 1, b: 2, c: 3, d: 4, f: (v: number) => v, arr: [8] };
       const run: unknown = new vm.Script(`(async () => { ${body} })()`).runInNewContext(sandbox);
       await run;
       const [nested] = countsOf(body);
@@ -406,7 +410,7 @@ describe("review-282b F1: a slash the grammar cannot place makes the nested coun
       }
     }
     // Positive control: the oracle comparison is not vacuous; these cells keep a count.
-    expect(numeric.length).toBeGreaterThanOrEqual(12);
+    expect(numeric.length).toBeGreaterThanOrEqual(13);
   });
 });
 
@@ -415,13 +419,14 @@ describe("review-282b F2: no rollout evidence for a Code Mode graph's owner is u
     readonly owner: string;
     readonly runtimeOf?: (owner: string) => string | null;
     readonly reader?: CodexNativeExecReader;
+    readonly noStore?: boolean;
   }): Promise<Record<string, unknown>> {
     const db = createFullTestDb();
     try {
       const app = new Hono();
       app.route("/api/graphs", graphRoutes(new SqliteEdgGraphStore(db), {
         clock: { now: () => parseInstant("2026-11-03T16:00:00.000Z") },
-        codeExecStore: new SqliteCodeModeExecStore(db),
+        ...(opts.noStore === true ? {} : { codeExecStore: new SqliteCodeModeExecStore(db) }),
         ...(opts.reader !== undefined ? { codexNativeExecReader: opts.reader } : {}),
         ...(opts.runtimeOf !== undefined ? { resolveSessionRuntime: opts.runtimeOf } : {}),
       }));
@@ -479,6 +484,19 @@ describe("review-282b F2: no rollout evidence for a Code Mode graph's owner is u
     });
     expect(covered["codeModeShare"]).toBe(0);
     expect(covered["codeModeShareCoverage"]).toEqual({ status: "complete", verifiedGraphs: 0, unverifiableGraphs: 0 });
+  });
+
+  it("a pi owner with no invocation store read, and a covered Codex owner whose target list was unreadable, both read unknown", async () => {
+    const noStore = await summaryWith({ owner: "build-pi@openrig", runtimeOf: () => "pi", reader: fakeReader([], []), noStore: true });
+    expect(noStore["codeModeShare"]).toBeNull();
+    expect(noStore["codeModeShareCoverage"]).toEqual(partial);
+    const unreadableList = await summaryWith({
+      owner: "codex@probe",
+      runtimeOf: () => "codex",
+      reader: { readNativeExec: () => ({ cells: [], coverage: [{ rigId: "probe", ownerSession: "codex@probe", status: "complete", coveredSince: timeTextOf("2026-11-03T09:00:00.000Z") }], enumeration: "unreadable" }) },
+    });
+    expect(unreadableList["codeModeShare"]).toBeNull();
+    expect(unreadableList["codeModeShareCoverage"]).toEqual(partial);
   });
 
   it("the seat records give a graph owner's runtime, and an owner with no record gives none", () => {
