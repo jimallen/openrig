@@ -395,6 +395,19 @@ describe.each([
     expect(must(h.reader.seat(dev3)).sessions).toEqual([]);
     expect(must(h.reader.seat(dev3)).binding?.tmuxPane).toBe("%3");
     expect(h.writer.rollbackLaunchAttempt(MISSING_SEAT, { supersedeCurrent: true, priorSessions: [] })).toEqual({ kind: "no-seat" });
+
+    // A prior row that is not the seat's is refused by its own plan and named; the rest of the rollback still lands.
+    const dev4 = seatId(RIG, logicalId("dev-4"));
+    const launched4 = sess(4, "running", { sessionName: NAME });
+    h.seed(seatOf(dev4, [launched4], bindingOf({ tmuxPane: "%9" })));
+    const foreign = "9".repeat(26);
+    const named = h.writer.rollbackLaunchAttempt(dev4, { supersedeCurrent: true, priorSessions: [{ sessionId: foreign, status: "running" }], priorBinding: null });
+    expect(named.kind).toBe("done");
+    if (named.kind !== "done") return;
+    expect(named.sessionRefusals).toHaveLength(1);
+    expect(named.sessionRefusals[0]).toContain("session " + foreign);
+    expect(must(h.reader.seat(dev4)).sessions.map((s) => s.status)).toEqual(["superseded"]);
+    expect(must(h.reader.seat(dev4)).binding).toBeNull();
   });
 
   it("workspaces-bfhvm: a fault in the binding step rolls the supersede and the row restores back too, so the seat is never left on the superseded launch", () => {

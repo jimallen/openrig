@@ -54,6 +54,13 @@ class RecordingSeatWriter extends SqliteSeatWriter {
   readonly replacedBindings: { id: SeatId; binding: SeatBindingExact | null; rollbackOfSessionId?: string }[] = [];
   /** workspaces-bfhvm: the next replaceBinding throws, as a daemon dying or a store fault would. */
   throwOnNextReplaceBinding = false;
+  /** workspaces-bfhvm: restoreSessionRow refuses, as the root does for a row it will not put back. */
+  refuseRestoreSessionRow: string | null = null;
+
+  override restoreSessionRow(...args: Parameters<SqliteSeatWriter["restoreSessionRow"]>): ReturnType<SqliteSeatWriter["restoreSessionRow"]> {
+    if (this.refuseRestoreSessionRow !== null) return { kind: "refused", reason: this.refuseRestoreSessionRow };
+    return super.restoreSessionRow(...args);
+  }
   readonly supersededCurrentSeats: SeatId[] = [];
   readonly detachedSeats: SeatId[] = [];
   refuseNextBind: string | null = null;
@@ -585,6 +592,75 @@ describe("NodeLauncher guards on SEAT-INV-1 and writes bindings through SeatWrit
     const seat = must(reader.seat(seatId(rig.id, logical)));
     // SEAT-INV-2: the binding never names a closed session. Two separate writes left it on the superseded launch.
     expect(seatViolations(seat)).toEqual([]);
+  });
+
+  it("workspaces-bfhvm: a prior row the rollback cannot put back fails the rollback loudly, naming it", async () => {
+    const rig = rigRepo.createRig("inv2-regrown-rig");
+    const logical = mintLogicalId("seat-r");
+    const node = rigRepo.addNode(rig.id, logical, { runtime: "claude-code", cwd: "/tmp" });
+    const derived = deriveSessionName("inv2-regrown-rig", logical);
+
+    // Seed a resumable snapshot with a Claude token first, then simulate a regrown seat
+    // (0 prior session rows, prior binding carrying the derived session name).
+    const snapSession = sessionRegistry.registerSession(node.id, derived);
+    forceSessionStatus(sessionRegistry, snapSession.id, "running");
+    updateResumeToken(sessionRegistry, snapSession.id, "claude_id", "tok-rollback-1", "hook");
+
+    const snapshotRepo = new SqliteSnapshotRepository(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
+    const snapshotCapture = makeSnapshotCapture(snapshotRepo, checkpointStore);
+    const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
+
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: derived, tmuxPane: "%5" });
+
+    const tmux = makeTmux();
+    const nodeLauncher = composeNodeLauncher(composedRigRepo, {
+      db,
+      sessionRegistry,
+      sessionRecords,
+      seatWriter,
+      launchGenerations: testLaunchGenerations(db),
+      eventBus,
+      tmuxAdapter: tmux.adapter,
+      host: fixedHostEnvironment(),
+      credentialFiles: TMP_CREDENTIAL_FILES,
+    });
+    const composed = composeRestoreOrchestrator(withSeatEffortReads({
+      db,
+      composedRigRepo,
+      nodeLauncher,
+      seatHistory: testSeatHistory(db),
+      seatInventoryFacts: testSeatInventoryFacts(db),
+      launchObservations: new SqliteAppliedLaunchObservations(db),
+      nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
+      ...testSeatStartupPorts(db),
+      seatWriter,
+      outboxPorts: testOutboxPorts(db),
+      host: fixedHostEnvironment(),
+      sessionRecords,
+      eventBus,
+      snapshotRepo,
+      snapshotCapture,
+      checkpointStore,
+      tmuxAdapter: tmux.adapter,
+      claudeResume: stubOf<ClaudeSeatResume>({
+        canResume: () => true,
+        resume: () => Promise.resolve({ ok: false, code: "resume_failed", message: "conversation not found" }),
+      }),
+      codexResume: stubOf<CodexSeatResume>({ canResume: () => false }),
+    }));
+
+    // Launch succeeds, then resume concludes failed -> rollbackToZeroSession, whose binding write faults after the supersede.
+    seatWriter.refuseRestoreSessionRow = "injected restore refusal";
+    const outcome = await composed.orchestrator.restore(snap.id);
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const node0 = must(outcome.result.nodes[0]);
+    expect(node0.status).toBe("failed");
+    expect(node0.error).toContain("could not restore prior session status (session ");
+    expect(node0.error).toContain("injected restore refusal");
+    // The rest of the rollback still landed in its one write: the seat is sound.
+    expect(seatViolations(must(reader.seat(seatId(rig.id, logical))))).toEqual([]);
   });
 
   it("composeRestoreOrchestrator refuses a SeatWriter bound to a different database connection", () => {
