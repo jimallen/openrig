@@ -113,6 +113,55 @@ test("parseArgs parses defaults, env OPENRIG_HOME, injected defaultHome, flags, 
   assert.throws(() => parseArgs(["--bogus"], {}, "/srv/example-user"), /unknown argument/);
 });
 
+test("parseArgs and main reject an undefined argv entry fail-closed with EXIT_USAGE and zero moves (review-334)", () => {
+  assert.throws(
+    () => parseArgs(["--openrig-home", "/tmp/or", "--apply", undefined], {}, "/srv/example-user"),
+    /unknown argument: undefined/,
+  );
+  assert.throws(
+    () => parseArgs([undefined], {}, "/srv/example-user"),
+    /unknown argument: undefined/,
+  );
+
+  const base = mkdtempSync(join(tmpdir(), "xdez-undef-argv-"));
+  try {
+    const orHome = join(base, "openrig");
+    const trashDir = join(base, "trash");
+    const retiredSeat = join(orHome, "state", "pi", "retired-seat@openrig");
+    mkdirSync(retiredSeat, { recursive: true });
+    touchWithAge(join(retiredSeat, "state.db"), "bulk", OLD_10D);
+    setDirMtime(retiredSeat, OLD_10D);
+
+    let readerCalls = 0;
+    let trashFactoryCalls = 0;
+    /** @type {string[]} */
+    const out = [];
+    /** @type {string[]} */
+    const errs = [];
+    const rc = main(
+      ["--openrig-home", orHome, "--trash-dir", trashDir, "--apply", undefined],
+      {
+        nowMs: NOW,
+        readLiveSeats: () => { readerCalls += 1; return [{ session: "exec-cos@openrig", runtime: "claude-code" }]; },
+        readActivePaths: () => { readerCalls += 1; return []; },
+        readLiveDeployInfo: () => { readerCalls += 1; return { liveInstallCommit: null, protectedDeployNames: [], protectedDeployPaths: [] }; },
+        trashAdapterFactory: () => { trashFactoryCalls += 1; return () => {}; },
+        log: (s) => out.push(s),
+        logErr: (s) => errs.push(s),
+      },
+    );
+    assert.equal(rc, EXIT_USAGE, `expected EXIT_USAGE, got ${rc} (stdout: ${out.join("\n")})`);
+    assert.equal(out.length, 0, "must not print APPLY or a retention plan on malformed argv");
+    assert.ok(errs.some((line) => line.includes("unknown argument: undefined")), errs.join("\n"));
+    assert.equal(readerCalls, 0, "must fail before inspecting seats, processes, or deploys");
+    assert.equal(trashFactoryCalls, 0, "must not construct trash adapter on usage error");
+    assert.equal(existsSync(join(retiredSeat, "state.db")), true, "expired candidate must remain untouched");
+    assert.equal(existsSync(trashDir), false, "trashDir must not be created");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test("sanitizeSessionForPath mirrors daemon codex-seat-home hashing for long and special session names (F3)", async () => {
   const cases = [
     ["short@rig", "short@rig"],

@@ -324,7 +324,7 @@ export function sanitizeSessionForPath(sessionName) {
 
 /**
  * Parse CLI flags purely from argv + env + injected defaultHome (zero I/O, HEX-005).
- * @param {readonly string[]} argv
+ * @param {readonly (string | undefined)[]} argv
  * @param {Record<string, string | undefined>} [env]
  * @param {string} [defaultHome]
  * @returns {RetentionOptionsResult}
@@ -372,7 +372,6 @@ export function parseArgs(argv, env = {}, defaultHome = "") {
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === undefined) continue;
     if (arg === "--openrig-home") { openrigHome = nextVal(arg, i); i += 1; }
     else if (arg === "--workspaces-dir") { workspacesDir = nextVal(arg, i); i += 1; }
     else if (arg === "--keep-deploys") { keepDeploys = parseNonNegInt(arg, nextVal(arg, i), 1); i += 1; }
@@ -855,9 +854,7 @@ export function classifyDeployEntries(entries, {
   // Sort newest first by subtree mtime, tie-break by name descending for determinism.
   eligible.sort((a, b) => (b.mtimeMs - a.mtimeMs) || b.name.localeCompare(a.name));
 
-  for (let idx = 0; idx < eligible.length; idx += 1) {
-    const e = eligible[idx];
-    if (!e) continue;
+  for (const [idx, e] of eligible.entries()) {
     const ageMs = nowMs - e.mtimeMs;
     if (idx < keepCount) {
       kept.push({ ...e, category, reason: `keep-newest-${keepCount}` });
@@ -1061,9 +1058,7 @@ export function classifyGateEntries(entries, { keepGates, minAgeMs, nowMs, activ
 
   eligible.sort((a, b) => (b.mtimeMs - a.mtimeMs) || b.name.localeCompare(a.name));
 
-  for (let idx = 0; idx < eligible.length; idx += 1) {
-    const e = eligible[idx];
-    if (!e) continue;
+  for (const [idx, e] of eligible.entries()) {
     if (idx < keepGates) {
       kept.push({ ...e, category: "cos-gates", reason: `keep-newest-${keepGates}` });
       continue;
@@ -1361,9 +1356,7 @@ export function formatHumanPlan(plan, { apply, verbose = false, results = null }
     lines.push(verbose ? "All candidates (--verbose):" : "Other candidates:");
   }
   const limit = verbose ? ordered.length : Math.min(ordered.length, DEFAULT_HUMAN_CANDIDATE_LIMIT);
-  for (let i = 0; i < limit; i += 1) {
-    const c = ordered[i];
-    if (!c) continue;
+  for (const c of ordered.slice(0, limit)) {
     lines.push(`  [${c.category}] ${formatBytes(c.sizeBytes).padStart(10)}  ${String(c.ageDays).padStart(3)}d  ${c.path}`);
   }
   if (ordered.length > limit) {
@@ -1517,9 +1510,7 @@ function measureNoFollow(targetPath) {
   /** @type {UnreadablePath[]} */
   const unreadable = [];
   const stack = [targetPath];
-  while (stack.length > 0) {
-    const dir = stack.pop();
-    if (dir === undefined) continue;
+  for (let dir = stack.pop(); dir !== undefined; dir = stack.pop()) {
     let entries;
     try {
       entries = readdirSync(dir);
@@ -2028,7 +2019,7 @@ function makeTrashAdapter(trashDir, nowMs) {
 }
 
 /**
- * @param {readonly string[]} argv
+ * @param {readonly (string | undefined)[]} argv
  * @param {{
  *   env?: NodeJS.ProcessEnv | Record<string, string | undefined> | undefined,
  *   defaultHome?: string | undefined,
