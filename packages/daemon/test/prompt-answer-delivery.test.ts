@@ -284,7 +284,7 @@ describe("explicit prompt answer delivery", () => {
       expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(1);
       expect(f.state.submitted).toEqual(["green please", ""]);
       // This fixture deliberately holds the staged render after both Enters.
-      expect(r.exit).toBe(1);
+      expect(r.exit).toBe(76);
       expect(r.logs.join("\n")).toContain("staged-not-consumed");
     });
 
