@@ -28,7 +28,7 @@
 import { readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runScenarioFile } from "../test/helpers/scenario-pipeline.ts";
+import { runScenarioFile, ScenarioTeardownError } from "../test/helpers/scenario-pipeline.ts";
 import { exitCode, outcomeLines, summaryLine, tally } from "../test/helpers/scenario-report.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -55,18 +55,21 @@ const files = argv.length > 0
   ? argv.map((a) => resolve(a))
   : readdirSync(FIXTURES).filter((f) => /^scenario-.*\.ya?ml$/.test(f)).sort().map((f) => join(FIXTURES, f));
 
-const baseEnv = { HOME: process.env.HOME, PATH: process.env.PATH, TERM: "xterm" };
+const baseEnv = { HOME: process.env["HOME"], PATH: process.env["PATH"], TERM: "xterm" };
 // Used only by a bare `equals` list, which the validator rejects; a declared mapping builds its own normalizer.
+/** @type {import("../test/helpers/scenario-pipeline.ts").RunScenarioFileOptions["deps"]} */
 const deps = { normalizer: (_surface, value) => value };
 
+/** @type {import("../test/helpers/scenario-report.ts").ScenarioOutcome[]} */
 const outcomes = [];
 for (const file of files) {
+  /** @type {import("../test/helpers/scenario-report.ts").ScenarioOutcome} */
   let outcome;
   try {
     outcome = { kind: "result", result: await runScenarioFile(file, { rigBin: RIG_BIN, baseEnv, deps }) };
   } catch (err) {
     // A teardown failure after a returned run carries that run's result (ScenarioTeardownError): show it too.
-    outcome = { kind: "error", file, message: String((err && err.message) || err), ...(err && err.result ? { ran: err.result } : {}) };
+    outcome = { kind: "error", file, message: err instanceof Error && err.message ? err.message : String(err), ...(err instanceof ScenarioTeardownError ? { ran: err.result } : {}) };
   }
   outcomes.push(outcome);
   console.log(outcomeLines(outcome).join("\n"));

@@ -15,17 +15,19 @@ const rootDir = import.meta.dirname;
 const sourcePath = path.join(rootDir, "darwin_held_dir.c");
 const manifestPath = path.join(rootDir, "manifest.json");
 
+/** @param {string} filePath */
 function sha256File(filePath) {
   return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
 }
 
 function findNodeIncludeDir() {
+  const override = process.env["NODE_INCLUDE_DIR"];
   const candidates = [
-    process.env.NODE_INCLUDE_DIR,
+    ...(override ? [override] : []),
     path.resolve(process.execPath, "../../include/node"),
     "/opt/homebrew/include/node",
     "/usr/local/include/node",
-  ].filter(Boolean);
+  ];
   for (const dir of candidates) {
     if (fs.existsSync(path.join(dir, "node_api.h"))) return dir;
   }
@@ -53,6 +55,7 @@ const targets = [
   ...(includeX64 ? [{ key: "darwin-x64", arch: "x86_64", rel: "prebuilt/darwin-x64/darwin_held_dir.node" }] : []),
 ];
 
+/** @type {Record<string, { path: string, sha256: string, bytes: number }>} */
 const binaries = {};
 for (const target of targets) {
   const outPath = path.join(rootDir, target.rel);

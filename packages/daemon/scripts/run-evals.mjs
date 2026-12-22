@@ -45,9 +45,14 @@ if (argv.includes("--paired")) {
 // The temp package is removed on process exit (fail-safe registered inside buildProductionPackage).
 const PRODUCTION_PACKAGE = buildProductionPackage(REPO).dir;
 
+/**
+ * @param {string} name
+ * @param {string | null} def
+ * @returns {string | null}
+ */
 const opt = (name, def) => {
   const i = argv.indexOf(name);
-  return i >= 0 ? argv[i + 1] : def;
+  return i >= 0 ? argv[i + 1] ?? null : def;
 };
 const providerName = opt("--provider", "fake");
 const outPath = opt("--out", null);
@@ -104,11 +109,11 @@ try {
   // Retire the persistent seat exactly once (idempotent; no-op for fake/attach).
   // A teardown failure must NOT destroy the run's results — the grades are the
   // product; a leftover rig is a named warning for manual `rig down`.
-  if (typeof provider.dispose === "function") {
+  if (provider instanceof RigSeatProvider) {
     try {
       await provider.dispose();
     } catch (e) {
-      console.error(`[WARN] seat retirement failed — tear the scratch rig down manually with 'rig down': ${e.message}`);
+      console.error(`[WARN] seat retirement failed — tear the scratch rig down manually with 'rig down': ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 }

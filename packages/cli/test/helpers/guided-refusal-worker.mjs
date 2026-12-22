@@ -1,5 +1,16 @@
 import { pathToFileURL } from "node:url";
 
+/**
+ * @typedef {object} RunMessage
+ * @property {"run"} type
+ * @property {number} id
+ * @property {string[]} args
+ * @property {string} cwd
+ * @property {Record<string, string>} env
+ */
+
+/** @typedef {(error?: Error | null) => void} WriteCallback */
+
 const distIndexPath = process.argv[2];
 const binWrapperPath = process.argv[3];
 if (!distIndexPath || !binWrapperPath) {
@@ -16,15 +27,25 @@ process.once("disconnect", () => {
   origExit(0);
 });
 
+/**
+ * @param {unknown} chunk
+ * @param {BufferEncoding | undefined} encoding
+ */
 function decodeChunk(chunk, encoding) {
   if (typeof chunk === "string") return chunk;
   if (chunk instanceof Uint8Array) {
-    return Buffer.from(chunk).toString(typeof encoding === "string" ? encoding : "utf8");
+    return Buffer.from(chunk).toString(encoding ?? "utf8");
   }
   return String(chunk);
 }
 
+/** @param {(text: string) => void} append */
 function makeCaptureWrite(append) {
+  /**
+   * @param {string | Uint8Array} chunk
+   * @param {BufferEncoding | WriteCallback} [encodingOrCb]
+   * @param {WriteCallback} [maybeCb]
+   */
   return (chunk, encodingOrCb, maybeCb) => {
     const encoding = typeof encodingOrCb === "string" ? encodingOrCb : undefined;
     const cb = typeof encodingOrCb === "function" ? encodingOrCb : typeof maybeCb === "function" ? maybeCb : undefined;
@@ -34,6 +55,7 @@ function makeCaptureWrite(append) {
   };
 }
 
+/** @param {Record<string, string>} nextEnv */
 function applyEnv(nextEnv) {
   for (const key of Object.keys(process.env)) {
     if (!(key in nextEnv)) {
@@ -45,6 +67,10 @@ function applyEnv(nextEnv) {
   }
 }
 
+/**
+ * @param {object} payload
+ * @param {() => void} [cb]
+ */
 function sendIpc(payload, cb) {
   if (typeof process.send === "function") {
     if (cb) {
@@ -57,12 +83,21 @@ function sendIpc(payload, cb) {
   }
 }
 
+/**
+ * @param {unknown} msg
+ * @returns {msg is RunMessage}
+ */
+function isRunMessage(msg) {
+  return typeof msg === "object" && msg !== null && "type" in msg && msg.type === "run";
+}
+
 process.on("message", async (msg) => {
-  if (!msg || typeof msg !== "object" || msg.type !== "run") return;
+  if (!isRunMessage(msg)) return;
   const { id, args, cwd, env } = msg;
 
   let stdout = "";
   let stderr = "";
+  /** @type {number | undefined} */
   let explicitExit;
   let responded = false;
 
@@ -79,7 +114,8 @@ process.on("message", async (msg) => {
 
   process.stdout.write = makeCaptureWrite((text) => { stdout += text; });
   process.stderr.write = makeCaptureWrite((text) => { stderr += text; });
-  process.exit = (code) => {
+  // The capture returns to its caller once the result is sent, so it is not the never-returning process.exit it stands in for.
+  Reflect.set(process, "exit", (/** @type {string | number | null | undefined} */ code) => {
     const numeric = typeof code === "number"
       ? code
       : typeof process.exitCode === "number"
@@ -94,7 +130,7 @@ process.on("message", async (msg) => {
       return;
     }
     origExit(numeric);
-  };
+  });
 
   try {
     applyEnv(env);
@@ -104,7 +140,7 @@ process.on("message", async (msg) => {
     process.exitCode = undefined;
     const program = cli.createProgram();
     await cli.runProgram(program, argv, {
-      exit: (code) => {
+      exit: (/** @type {number} */ code) => {
         explicitExit = code;
       },
     });

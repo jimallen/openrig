@@ -21,6 +21,10 @@ const style = createStyle("truecolor");
 const cols = 120, rows = 32, nowMs = 0;
 const snap = emptySnapshot();
 const view = createViewState({ instanceId: "crash-cart", getSnapshot: () => snap });
+/**
+ * @param {import("../src/render.js").RenderOptions} opts
+ * @param {import("../src/types.js").FleetSnapshot} [s]
+ */
 const draw = (opts, s = snap) => renderScreen(view.get(), s, { cols, rows, nowMs, ...opts });
 
 const screens = {

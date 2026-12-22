@@ -8,6 +8,12 @@ scrubInheritedGitEnv();
 
 
 // Pure admission controls, not E2E evidence. No process, socket, native addon or DB.
+/**
+ * @template R
+ * @param {string} mode
+ * @param {R} result
+ * @param {import('../packages/test-system/ci/result.mjs').ScenarioReport['fault']} [fault]
+ */
 function report(mode, result, fault = null) {
   return { mode, result, records: [result], fault };
 }
@@ -86,7 +92,8 @@ test('a passing-only case admits only a clean PASS of its own scenario', () => {
     const pass = { mode: 'healthy', caseName, scenarioSha256: 'a'.repeat(64), result, records: [result], fault: null };
     verifyPassingRun(0, pass, caseName);
     const fail = { ...result, verdict: 'FAIL', failedStep: 2 };
-    for (const [exitCode, bad] of [
+    /** @type {[number, import('../packages/test-system/ci/result.mjs').ScenarioReport][]} */
+    const rejected = [
       [1, { ...pass, result: fail, records: [fail] }],
       [1, pass],
       [2, { ...pass, error: 'startup failed' }],
@@ -97,7 +104,8 @@ test('a passing-only case admits only a clean PASS of its own scenario', () => {
       [0, { ...pass, fault: { changedRows: 1 } }],
       [0, { ...pass, records: [] }],
       [0, { ...pass, result: { ...result, scenario: SCENARIO }, records: [{ ...result, scenario: SCENARIO }] }],
-    ]) {
+    ];
+    for (const [exitCode, bad] of rejected) {
       assert.throws(() => verifyPassingRun(exitCode, bad, caseName));
     }
   }
@@ -108,8 +116,8 @@ test('a passing-only case admits only a clean PASS of its own scenario', () => {
 // fails only inside CI. Each case's scenario is a library file whose `scenario:` name is the one result.mjs expects.
 test('the runner script and result.mjs name the same passing cases, each a real library scenario', () => {
   const script = readFileSync(new URL('./run-pr-scenarios.sh', import.meta.url), 'utf8');
-  const listed = /^PASSING_CASES=\(([^)]*)\)$/m.exec(script)?.[1].trim().split(/\s+/) ?? [];
-  const accepted = /^\s*([a-z|-]+)\) CASES=\(\); PASSING_CASES=\("\$2"\);;$/m.exec(script)?.[1].split('|') ?? [];
+  const listed = /^PASSING_CASES=\(([^)]*)\)$/m.exec(script)?.[1]?.trim().split(/\s+/) ?? [];
+  const accepted = /^\s*([a-z|-]+)\) CASES=\(\); PASSING_CASES=\("\$2"\);;$/m.exec(script)?.[1]?.split('|') ?? [];
   assert.deepEqual([...listed].sort(), Object.keys(PASSING_CASES).sort());
   assert.deepEqual([...accepted].sort(), Object.keys(PASSING_CASES).sort());
   for (const { file, scenario } of Object.values(PASSING_CASES)) {

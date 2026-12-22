@@ -14,12 +14,17 @@ import { readFileSync } from "node:fs";
 // (src/node-support.ts) all read it through here; o9o.121 set its values.
 export const SUPPORTED_MAJORS = JSON.parse(readFileSync(new URL("./node-support.json", import.meta.url), "utf8")).supportedMajors;
 
-/** "22, 24 or 26" (joiner "or") / "22, 24 and 26" (joiner "and"). */
+/**
+ * "22, 24 or 26" (joiner "or") / "22, 24 and 26" (joiner "and").
+ * @param {"or" | "and"} joiner
+ * @returns {string}
+ */
 export function supportedMajorsText(joiner) {
   return SUPPORTED_MAJORS.length === 1 ? String(SUPPORTED_MAJORS[0])
     : `${SUPPORTED_MAJORS.slice(0, -1).join(", ")} ${joiner} ${SUPPORTED_MAJORS[SUPPORTED_MAJORS.length - 1]}`;
 }
 
+/** @param {string[]} lines */
 const box = (lines) =>
   [
     "",
@@ -45,7 +50,7 @@ const FIX_INSTALL = [`Fix:  nvm install ${SUPPORTED_MAJORS[0]}, then`, UMASKED_I
 export function checkAbi({ nodeVersion, loadNativeAddon, openNativeDatabase }) {
   // Phase 1: version-range check. Runs before any native code is loaded.
   const match = nodeVersion.match(/^v?(\d+)/);
-  const major = match ? parseInt(match[1], 10) : 0;
+  const major = match?.[1] ? parseInt(match[1], 10) : 0;
 
   if (major < SUPPORTED_MAJORS[0]) {
     return {
@@ -148,6 +153,8 @@ export function checkAbi({ nodeVersion, loadNativeAddon, openNativeDatabase }) {
  * Open an in-memory database in a child process, so a native crash
  * (e.g. SIGSEGV) is observed as a signal instead of killing this script.
  * @param {string} addonPath absolute path resolved from this package
+ * @param {import("./check-abi.d.mts").SpawnSyncLike} spawnSync
+ * @returns {import("./check-abi.d.mts").NativeOpenResult}
  */
 export function openInChildProcess(addonPath, spawnSync) {
   const probe =

@@ -6,23 +6,26 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
-import { defaultHostDaemon, runScenarioFile } from '../../daemon/test/helpers/scenario-pipeline.ts';
+import { defaultHostDaemon, runScenarioFile, ScenarioTeardownError } from '../../daemon/test/helpers/scenario-pipeline.ts';
 import { CASES, PASSING_CASES, RESULT_PREFIX } from './result.mjs';
 
 assert.equal(process.platform, 'linux', 'container execution only');
-assert.notEqual(process.getuid(), 0, 'run as the unprivileged testbed user');
-assert.ok(Object.values(networkInterfaces()).flat().every(address => address.internal),
+assert.notEqual(process.getuid?.(), 0, 'run as the unprivileged testbed user');
+assert.ok(Object.values(networkInterfaces()).flat().every(address => address?.internal),
   'requires --network none');
 const mode = process.argv[2];
-assert.ok(['healthy', 'lost-baton'].includes(mode), 'expected healthy or lost-baton');
+assert.ok(mode !== undefined && ['healthy', 'lost-baton'].includes(mode), 'expected healthy or lost-baton');
 const caseName = process.argv[3] ?? 'fixture';
 const passingOnly = Object.hasOwn(PASSING_CASES, caseName);
-const selected = passingOnly ? PASSING_CASES[caseName] : CASES[caseName];
+const faultCase = passingOnly ? undefined : CASES[caseName];
+const selected = passingOnly ? PASSING_CASES[caseName] : faultCase;
 assert.ok(selected, 'unknown scenario case');
 assert.ok(!passingOnly || mode === 'healthy', 'a passing-only case runs healthy only');
 const rigBin = realpathSync('/usr/local/bin/rig');
 const scenario = join('/opt/openrig-testbed', selected.file);
+/** @type {unknown[]} */
 const records = [];
+/** @type {import('./result.mjs').ScenarioReport} */
 const report = {
   mode, caseName, records, fault: null,
   scenarioSha256: createHash('sha256').update(readFileSync(scenario)).digest('hex'),
@@ -35,7 +38,7 @@ try {
     deps: {
       appendRecord: record => records.push(record),
       seedRegression: async regressionClass => {
-        assert.equal(regressionClass, selected.seed, 'unsupported regression class');
+        assert.equal(regressionClass, faultCase?.seed, 'unsupported regression class');
         assert.equal(report.seed, undefined, 'seed must be armed exactly once');
         report.seed = { class: regressionClass, enabled: mode !== 'healthy' };
         return { code: 0, stdout: JSON.stringify(report.seed), stderr: '' };
@@ -47,11 +50,11 @@ try {
       return {
         ...daemon,
         restart: async () => {
-          if (selected.seed) assert.deepEqual(report.seed, { class: selected.seed, enabled: true },
+          if (faultCase?.seed) assert.deepEqual(report.seed, { class: faultCase.seed, enabled: true },
             'the scenario must arm its fault before restart');
           await daemon.sigterm();
           await assert.rejects(fetch(`${daemon.baseUrl}/healthz`),
-            error => error.cause?.code === 'ECONNREFUSED', 'daemon must be stopped before fault injection');
+            error => error instanceof Error && error.cause instanceof Error && 'code' in error.cause && error.cause.code === 'ECONNREFUSED', 'daemon must be stopped before fault injection');
           // Seed the named durability fault ONLY in this scenario's stopped scratch DB.
           // Observation is still the unchanged shipped `rig queue list` path.
           const Database = createRequire(rigBin)('better-sqlite3');
@@ -59,7 +62,7 @@ try {
           try {
             const before = db.prepare('SELECT state, destination_session FROM queue_items WHERE qitem_id = ?').get('baton-1');
             assert.equal(before?.state, 'in-progress');
-            assert.equal(before.destination_session, selected.destination);
+            assert.equal(before.destination_session, faultCase?.destination);
             const { changes } = db.prepare("UPDATE queue_items SET state = 'pending' WHERE qitem_id = ? AND state = 'in-progress'").run('baton-1');
             assert.equal(changes, 1);
             report.fault = {
@@ -74,9 +77,9 @@ try {
   });
   process.exitCode = report.result.verdict === 'PASS' ? 0 : 1;
 } catch (error) {
-  report.error = String(error?.stack ?? error);
+  report.error = error instanceof Error ? error.stack ?? String(error) : String(error);
   // A teardown failure after a returned run (ScenarioTeardownError) still reports that run's result as evidence.
-  if (error?.result) report.result = error.result;
+  if (error instanceof ScenarioTeardownError) report.result = error.result;
   process.exitCode = 2;
 } finally {
   console.log(RESULT_PREFIX + JSON.stringify(report));
