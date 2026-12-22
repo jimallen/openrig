@@ -816,5 +816,5 @@ describe("workspaces-43k2.76.13 (C12): domain ambient clock/pid/stdio & raw cloc
 
     const formatted = allViolations.map((v) => `${v.file}:${String(v.line)} [${v.kind}] ${v.snippet}`);
     expect(formatted).toEqual([]);
-  });
+  }, 120_000);   // compiles the whole daemon: 7 to 9 s alone, over the 20 s default on a loaded host (workspaces-92b7n)
 });
