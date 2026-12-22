@@ -14,6 +14,7 @@ import {
   validateSelectionPlan,
 } from "./gate-selector-core.mjs";
 
+/** @param {readonly string[]} argv */
 function parseArgs(argv) {
   const [command, ...rest] = argv;
   const opts = {
@@ -25,6 +26,7 @@ function parseArgs(argv) {
     pkg: "",
     baseCmd: "",
     requestedFull: false,
+    /** @type {string | undefined} */
     envReachOnly: undefined,
     sawFull: false,
     sawReachOnly: false,
@@ -47,6 +49,10 @@ function parseArgs(argv) {
   return { command, opts };
 }
 
+/**
+ * @param {readonly string[]} argv
+ * @returns {number} process exit code
+ */
 export function runPlanCli(argv) {
   const { command, opts } = parseArgs(argv);
   if (command === "resolve-mode") {

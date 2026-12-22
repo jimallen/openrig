@@ -4,9 +4,22 @@
 // files always win), import-graph + changed-identifier reachability, and report
 // formatting. Zero FS/process/git I/O — adapters live in scripts/gate-selector.mjs.
 
+/**
+ * @import {
+ *   DerivedRootBatchResult, FileSourceProbe, FileStaticEnv, GateAnalysisCache, GateFileSources,
+ *   GateImportResolver, GatePackage, GatePackagePlan, GatePackageTests, GateRefusal, GateSlowTest,
+ *   NamedImport, NightlyEvaluation, ParsedGateFile, SharedArteryHit
+ * } from "./gate-selector-core.mjs"
+ */
+/** @typedef {[start: number, end: number]} OffsetRange */
+
+/** @type {typeof import("./gate-selector-core.mjs").MAX_NIGHTLY_AGE_MS} */
 export const MAX_NIGHTLY_AGE_MS = 26 * 60 * 60 * 1000;
+/** @type {typeof import("./gate-selector-core.mjs").NIGHTLY_FILENAME_RE} */
 export const NIGHTLY_FILENAME_RE = /^(\d{4}-\d{2}-\d{2})(?:-dryrun)?\.md$/;
+/** @type {typeof import("./gate-selector-core.mjs").SHA40_RE} */
 export const SHA40_RE = /^[0-9a-f]{40}$/;
+/** @type {typeof import("./gate-selector-core.mjs").GATE_PACKAGES} */
 export const GATE_PACKAGES = Object.freeze(["daemon", "cli", "tui"]);
 
 const VERDICT_LINE_RE = /^- \*\*Verdict:\s*(.+?)\*\*\s*$/m;
@@ -15,9 +28,32 @@ const TIMING_LINE_RE =
 const SHA_LINE_RE = /^- release-7:\s*`([0-9a-f]{40})`\s*$/m;
 
 /**
+ * Text of a group that the pattern captures on every match.
+ * @param {RegExpExecArray} match
+ * @param {number} group
+ * @returns {string}
+ */
+function capture(match, group) {
+  const text = match[group];
+  if (text === undefined) throw new Error(`gate-selector: group ${group} is not captured by every match`);
+  return text;
+}
+
+/**
+ * Track one brace opened or closed inside the innermost template-literal expression.
+ * @param {number[]} depths
+ * @param {number} delta
+ */
+function addToInnermostDepth(depths, delta) {
+  const last = depths.length - 1;
+  depths[last] = (depths[last] ?? 0) + delta;
+}
+
+/**
  * Authoritative shared-artery list (workspaces-qlw7 part 3; pinned by
  * scripts/gate-selector.test.mjs). Any diff touching one of these falls back
  * to the full suite.
+ * @type {typeof import("./gate-selector-core.mjs").SHARED_ARTERIES}
  */
 export const SHARED_ARTERIES = Object.freeze([
   Object.freeze({
@@ -80,6 +116,7 @@ export const SHARED_ARTERIES = Object.freeze([
 /**
  * Pure mapper from one workspace `package.json`'s `"bin"` field to candidate
  * TypeScript/JS source entry paths (workspaces-qlw7 F2).
+ * @type {typeof import("./gate-selector-core.mjs").extractPackageBinSources}
  */
 export function extractPackageBinSources(pkgDirName, pkgJson) {
   if (!pkgJson || typeof pkgJson !== "object" || !pkgJson.bin) return [];
@@ -88,7 +125,9 @@ export function extractPackageBinSources(pkgDirName, pkgJson) {
     : typeof pkgJson.bin === "object"
       ? Object.values(pkgJson.bin).filter((v) => typeof v === "string")
       : [];
+  /** @type {string[]} */
   const sources = [];
+  /** @type {Set<string>} */
   const seen = new Set();
   for (const raw of rawTargets) {
     const clean = normalizeRelPath(raw);
@@ -111,13 +150,18 @@ export function extractPackageBinSources(pkgDirName, pkgJson) {
   return sources.sort();
 }
 
+/** @type {typeof import("./gate-selector-core.mjs").normalizeRelPath} */
 export function normalizeRelPath(filePath) {
   return String(filePath).replace(/\\/g, "/").replace(/^\.\//, "");
 }
 
-/** Return every changed file that hits a shared artery (static rules + dynamic package.json bin entries). */
+/**
+ * Return every changed file that hits a shared artery (static rules + dynamic package.json bin entries).
+ * @type {typeof import("./gate-selector-core.mjs").matchSharedArteries}
+ */
 export function matchSharedArteries(changedFiles, { extraEntryFiles = [] } = {}) {
   const extraEntrySet = new Set(extraEntryFiles.map(normalizeRelPath));
+  /** @type {SharedArteryHit[]} */
   const hits = [];
   for (const raw of changedFiles) {
     const file = normalizeRelPath(raw);
@@ -143,13 +187,14 @@ export function matchSharedArteries(changedFiles, { extraEntryFiles = [] } = {})
 /**
  * Parse one `handoffs/nightly/<date>[-dryrun].md` report written by verify-ops's
  * installed nightly-gate.sh.
+ * @type {typeof import("./gate-selector-core.mjs").parseNightlyReport}
  */
 export function parseNightlyReport(filename, content) {
   const nameMatch = NIGHTLY_FILENAME_RE.exec(filename);
   if (!nameMatch) {
     return { ok: false, filename, reason: `filename does not match nightly pattern: ${filename}` };
   }
-  const datePrefix = nameMatch[1];
+  const datePrefix = capture(nameMatch, 1);
   const isDryRun = filename.endsWith("-dryrun.md");
   const verdictMatch = VERDICT_LINE_RE.exec(content);
   const timingMatch = TIMING_LINE_RE.exec(content);
@@ -161,7 +206,7 @@ export function parseNightlyReport(filename, content) {
   if (!timingMatch) {
     return { ok: false, filename, datePrefix, isDryRun, reason: `${filename}: missing Started/ended timestamp line` };
   }
-  const endedAt = timingMatch[1];
+  const endedAt = capture(timingMatch, 1);
   const endedAtMs = Date.parse(endedAt);
   if (!Number.isFinite(endedAtMs)) {
     return { ok: false, filename, datePrefix, isDryRun, reason: `${filename}: invalid ended timestamp ${endedAt}` };
@@ -171,16 +216,17 @@ export function parseNightlyReport(filename, content) {
     filename,
     datePrefix,
     isDryRun,
-    verdict: verdictMatch[1].trim(),
+    verdict: capture(verdictMatch, 1).trim(),
     endedAt,
     endedAtMs,
-    sha: shaMatch ? shaMatch[1] : null,
+    sha: shaMatch ? capture(shaMatch, 1) : null,
   };
 }
 
 /**
  * Evaluate all nightly markdown entries and judge whether the latest nightly is
  * GREEN and <= 26 h old. Fails closed on missing, unparseable, RED, or stale reports.
+ * @type {typeof import("./gate-selector-core.mjs").evaluateNightlyReports}
  */
 export function evaluateNightlyReports(entries, nowMs, maxAgeMs = MAX_NIGHTLY_AGE_MS) {
   const candidates = entries
@@ -216,12 +262,14 @@ export function evaluateNightlyReports(entries, nowMs, maxAgeMs = MAX_NIGHTLY_AG
     };
   }
 
-  onLatestDate.sort((a, b) => {
+  const readable = onLatestDate.filter((c) => c.ok);
+  readable.sort((a, b) => {
     if (b.endedAtMs !== a.endedAtMs) return b.endedAtMs - a.endedAtMs;
     if (a.isDryRun !== b.isDryRun) return a.isDryRun ? 1 : -1;
     return b.filename.localeCompare(a.filename);
   });
-  const latest = onLatestDate[0];
+  const latest = readable[0];
+  if (latest === undefined) throw new Error("nightly: no readable report on the latest date");
 
   if (latest.verdict !== "GREEN") {
     return {
@@ -261,14 +309,20 @@ export function evaluateNightlyReports(entries, nowMs, maxAgeMs = MAX_NIGHTLY_AG
   };
 }
 
-/** Matches any `*census*.test.ts` file (always kept on every gate, even if `*.real.test.ts`). */
+/**
+ * Matches any `*census*.test.ts` file (always kept on every gate, even if `*.real.test.ts`).
+ * @type {typeof import("./gate-selector-core.mjs").isCensusTestFile}
+ */
 export function isCensusTestFile(relPath) {
   const norm = normalizeRelPath(relPath);
   const base = norm.split("/").at(-1) ?? "";
   return base.includes("census") && base.endsWith(".test.ts");
 }
 
-/** Matches slow `*.real.test.ts` / `*.integration.test.ts` files eligible for narrowing (never census files). */
+/**
+ * Matches slow `*.real.test.ts` / `*.integration.test.ts` files eligible for narrowing (never census files).
+ * @type {typeof import("./gate-selector-core.mjs").isSlowTestFile}
+ */
 export function isSlowTestFile(relPath) {
   const norm = normalizeRelPath(relPath);
   if (isCensusTestFile(norm)) return false;
@@ -280,11 +334,14 @@ export function isSlowTestFile(relPath) {
  * literals, template literals (descending into `${...}` expressions to strip
  * nested comments), and exact character offsets (replacing comment characters
  * other than `\n`/`\r` with spaces so offsets in `clean` match raw `source` 1:1).
+ * @param {string} source
+ * @returns {string}
  */
 function stripComments(source) {
   let out = "";
   let i = 0;
   const n = source.length;
+  /** @type {number[]} */
   const templateExprDepths = [];
 
   const copyTemplateText = () => {
@@ -338,7 +395,7 @@ function stripComments(source) {
       continue;
     }
     if (ch === "{" && templateExprDepths.length > 0) {
-      templateExprDepths[templateExprDepths.length - 1] += 1;
+      addToInnermostDepth(templateExprDepths, 1);
       out += ch;
       i += 1;
       continue;
@@ -350,7 +407,7 @@ function stripComments(source) {
         templateExprDepths.pop();
         copyTemplateText();
       } else {
-        templateExprDepths[templateExprDepths.length - 1] -= 1;
+        addToInnermostDepth(templateExprDepths, -1);
       }
       continue;
     }
@@ -383,6 +440,11 @@ function stripComments(source) {
   return out;
 }
 
+/**
+ * @param {string} source
+ * @param {number} offset
+ * @returns {boolean}
+ */
 function isLeadingLineComment(source, offset) {
   let lineStart = offset;
   while (lineStart > 0 && source[lineStart - 1] !== "\n" && source[lineStart - 1] !== "\r") {
@@ -397,12 +459,16 @@ function isLeadingLineComment(source, offset) {
  * bodies (while preserving `${...}` template expressions and exact offsets). Used by
  * identifier-level dynamic-eval rules so string literals like `"eval"` or fish shell
  * templates do not false-positive while `${eval(code)}` and bare `eval(...)` still hit.
+ * @param {string} source
+ * @param {string} [preClean]
+ * @returns {string}
  */
 function stripStringsAndComments(source, preClean) {
   const clean = preClean === undefined ? stripComments(source) : preClean;
   let out = "";
   let i = 0;
   const n = clean.length;
+  /** @type {number[]} */
   const templateExprDepths = [];
 
   const blankTemplateText = () => {
@@ -459,7 +525,7 @@ function stripStringsAndComments(source, preClean) {
       continue;
     }
     if (ch === "{" && templateExprDepths.length > 0) {
-      templateExprDepths[templateExprDepths.length - 1] += 1;
+      addToInnermostDepth(templateExprDepths, 1);
       out += ch;
       i += 1;
       continue;
@@ -471,7 +537,7 @@ function stripStringsAndComments(source, preClean) {
         templateExprDepths.pop();
         blankTemplateText();
       } else {
-        templateExprDepths[templateExprDepths.length - 1] -= 1;
+        addToInnermostDepth(templateExprDepths, -1);
       }
       continue;
     }
@@ -481,6 +547,7 @@ function stripStringsAndComments(source, preClean) {
   return out;
 }
 
+/** @type {typeof import("./gate-selector-core.mjs").SUBPROCESS_TARGET_DIRECTIVE} */
 export const SUBPROCESS_TARGET_DIRECTIVE = "@gate-subprocess-targets";
 const REPO_REL_TARGET_PATH_RE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/;
 
@@ -489,6 +556,7 @@ const REPO_REL_TARGET_PATH_RE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/;
  * declarations from a slow test file (workspaces-qfr4f). Pure and fail-closed: any
  * malformed directive, empty value, mixing `none` with paths, or invalid/escaping path
  * returns `{ present: true, valid: false, error }`.
+ * @type {typeof import("./gate-selector-core.mjs").parseSubprocessTargetDeclaration}
  */
 export function parseSubprocessTargetDeclaration(source) {
   if (!source || !source.includes(SUBPROCESS_TARGET_DIRECTIVE)) {
@@ -497,7 +565,9 @@ export function parseSubprocessTargetDeclaration(source) {
   const lines = source.split(/\r?\n/);
   let present = false;
   let sawNone = false;
+  /** @type {string[]} */
   const targets = [];
+  /** @type {Set<string>} */
   const seen = new Set();
 
   for (const line of lines) {
@@ -513,7 +583,7 @@ export function parseSubprocessTargetDeclaration(source) {
         error: "directive must be a `// @gate-subprocess-targets: <targets|none>` line comment",
       };
     }
-    const rawBody = m[1].trim();
+    const rawBody = capture(m, 1).trim();
     if (!rawBody) {
       return { present: true, valid: false, none: false, targets: [], error: "empty target list" };
     }
@@ -564,23 +634,43 @@ export function parseSubprocessTargetDeclaration(source) {
 const VI_LOADER_METHOD_SET = new Set(["importActual", "importMock", "mock", "doMock"]);
 const VI_UNIQUE_LOADER_METHOD_SET = new Set(["importActual", "importMock", "doMock"]);
 
+/**
+ * @param {string | undefined} ch
+ * @returns {boolean}
+ */
 function isIdentStart(ch) {
+  if (ch === undefined) return false;
   return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_" || ch === "$";
 }
 
+/**
+ * @param {string | undefined} ch
+ * @returns {boolean}
+ */
 function isIdentPart(ch) {
-  return isIdentStart(ch) || (ch >= "0" && ch <= "9");
+  return isIdentStart(ch) || (ch !== undefined && ch >= "0" && ch <= "9");
 }
 
+/**
+ * @param {string} src
+ * @param {number} pos
+ * @returns {number}
+ */
 function skipWs(src, pos) {
   let i = pos;
-  while (i < src.length && /\s/.test(src[i])) i += 1;
+  while (i < src.length && /\s/.test(src[i] ?? "")) i += 1;
   return i;
 }
 
+/**
+ * @param {string} src
+ * @param {number} pos
+ * @returns {number}
+ */
 function skipTemplateLiteral(src, pos) {
   let i = pos + 1;
   const n = src.length;
+  /** @type {number[]} */
   const exprDepths = [];
 
   const scanText = () => {
@@ -616,7 +706,7 @@ function skipTemplateLiteral(src, pos) {
       continue;
     }
     if (c === "{") {
-      exprDepths[exprDepths.length - 1] += 1;
+      addToInnermostDepth(exprDepths, 1);
       i += 1;
       continue;
     }
@@ -626,7 +716,7 @@ function skipTemplateLiteral(src, pos) {
         exprDepths.pop();
         scanText();
       } else {
-        exprDepths[exprDepths.length - 1] -= 1;
+        addToInnermostDepth(exprDepths, -1);
       }
       continue;
     }
@@ -635,6 +725,11 @@ function skipTemplateLiteral(src, pos) {
   return i;
 }
 
+/**
+ * @param {string} src
+ * @param {number} pos
+ * @returns {number}
+ */
 function skipQuotedLiteral(src, pos) {
   const quote = src[pos];
   if (quote === "`") return skipTemplateLiteral(src, pos);
@@ -651,6 +746,11 @@ function skipQuotedLiteral(src, pos) {
   return i;
 }
 
+/**
+ * @param {string} src
+ * @param {number} pos
+ * @returns {number}
+ */
 function skipBalancedGeneric(src, pos) {
   if (src[pos] !== "<") return pos;
   let depth = 0;
@@ -681,6 +781,11 @@ function skipBalancedGeneric(src, pos) {
   return -1;
 }
 
+/**
+ * @param {string} src
+ * @param {number} openParenPos
+ * @returns {{ ok: boolean, rawArg: string, endPos: number }}
+ */
 function readFirstCallArg(src, openParenPos) {
   if (src[openParenPos] !== "(") return { ok: false, rawArg: "", endPos: openParenPos };
   let i = openParenPos + 1;
@@ -711,6 +816,10 @@ function readFirstCallArg(src, openParenPos) {
   return { ok: false, rawArg: "", endPos: i };
 }
 
+/**
+ * @param {string | undefined} expr
+ * @returns {string | null}
+ */
 function parsePlainStringLiteral(expr) {
   if (!expr || expr.length < 2) return null;
   const quote = expr[0];
@@ -731,13 +840,25 @@ function parsePlainStringLiteral(expr) {
   return out.length > 0 ? out : null;
 }
 
+/**
+ * @param {string} clean
+ * @returns {{ viAliases: Set<string>, nsAliases: Set<string>, loaderAliases: Set<string>, loaderDeclRanges: OffsetRange[], loaderDeclOffsets: Map<string, number[]> }}
+ */
 function collectVitestBindings(clean) {
   const viAliases = new Set(["vi", "vitest"]);
+  /** @type {Set<string>} */
   const nsAliases = new Set();
+  /** @type {Set<string>} */
   const loaderAliases = new Set();
+  /** @type {OffsetRange[]} */
   const loaderDeclRanges = [];
+  /** @type {Map<string, number[]>} */
   const loaderDeclOffsets = new Map();
 
+  /**
+   * @param {string} aliasName
+   * @param {number} offset
+   */
   const recordDeclOffset = (aliasName, offset) => {
     const arr = loaderDeclOffsets.get(aliasName);
     if (arr) {
@@ -752,7 +873,7 @@ function collectVitestBindings(clean) {
     /(?:^|[;\n])\s*import\s+(?:[A-Za-z_$][\w$]*\s*,\s*)?\{([^}"';]*)\}\s+from\s+["']vitest["']/gm;
   let m;
   while ((m = namedImportRe.exec(clean)) !== null) {
-    for (const part of m[1].split(",")) {
+    for (const part of capture(m, 1).split(",")) {
       const trimmed = part.trim().replace(/^type\s+/, "");
       const aliasMatch = /^(?:vi|vitest)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(trimmed);
       if (aliasMatch) viAliases.add(aliasMatch[1] ?? (trimmed.startsWith("vitest") ? "vitest" : "vi"));
@@ -760,27 +881,28 @@ function collectVitestBindings(clean) {
   }
   const nsImportRe = /(?:^|[;\n])\s*import\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s+["']vitest["']/gm;
   while ((m = nsImportRe.exec(clean)) !== null) {
-    nsAliases.add(m[1]);
+    nsAliases.add(capture(m, 1));
   }
   const dynNsRe =
     /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:await\s+)?(?:import|require)\s*\(\s*["']vitest["']\s*\)/g;
   while ((m = dynNsRe.exec(clean)) !== null) {
-    nsAliases.add(m[1]);
+    nsAliases.add(capture(m, 1));
   }
   const dynViPropRe =
     /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\(\s*(?:await\s+)?(?:import|require)\s*\(\s*["']vitest["']\s*\)\s*\)\s*\.\s*(?:vi|vitest)\b/g;
   while ((m = dynViPropRe.exec(clean)) !== null) {
-    viAliases.add(m[1]);
+    viAliases.add(capture(m, 1));
   }
   const dynDestructRe =
     /\b(?:const|let|var)\s*\{([^}"';]*)\}\s*=\s*(?:await\s+)?(?:import|require)\s*\(\s*["']vitest["']\s*\)/g;
   while ((m = dynDestructRe.exec(clean)) !== null) {
-    for (const part of m[1].split(",")) {
+    for (const part of capture(m, 1).split(",")) {
       const vm = /^(vi|vitest)(?:\s*:\s*([A-Za-z_$][\w$]*))?(?:\s*=.*)?$/.exec(part.trim());
-      if (vm) viAliases.add(vm[2] ?? vm[1]);
+      if (vm) viAliases.add(vm[2] ?? capture(vm, 1));
     }
   }
 
+  /** @param {string} rhs */
   const isViExpr = (rhs) =>
     viAliases.has(rhs) ||
     rhs === "globalThis.vi" ||
@@ -795,31 +917,31 @@ function collectVitestBindings(clean) {
     const assignRe =
       /(?<![.\w$])(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*(?:\s*\.\s*(?:vi|vitest))?)\b(?!\s*\.)/g;
     while ((m = assignRe.exec(clean)) !== null) {
-      const lhs = m[1];
-      const rhs = m[2].replace(/\s+/g, "");
+      const lhs = capture(m, 1);
+      const rhs = capture(m, 2).replace(/\s+/g, "");
       if (isViExpr(rhs)) viAliases.add(lhs);
     }
 
     const destructRe =
       /\b(?:const|let|var)\s*\{([^}"';]*)\}\s*=\s*([A-Za-z_$][\w$]*(?:\s*\.\s*(?:vi|vitest))?)\b/g;
     while ((m = destructRe.exec(clean)) !== null) {
-      const rhs = m[2].replace(/\s+/g, "");
+      const rhs = capture(m, 2).replace(/\s+/g, "");
       const bodyStart = m.index + m[0].indexOf("{");
-      const bodyEnd = bodyStart + m[1].length + 2;
+      const bodyEnd = bodyStart + capture(m, 1).length + 2;
       if (nsAliases.has(rhs)) {
-        for (const part of m[1].split(",")) {
+        for (const part of capture(m, 1).split(",")) {
           const vm = /^(vi|vitest)(?:\s*:\s*([A-Za-z_$][\w$]*))?(?:\s*=.*)?$/.exec(part.trim());
-          if (vm) viAliases.add(vm[2] ?? vm[1]);
+          if (vm) viAliases.add(vm[2] ?? capture(vm, 1));
         }
       } else if (isViExpr(rhs)) {
         let addedAny = false;
         let partCursor = bodyStart + 1;
-        for (const part of m[1].split(",")) {
+        for (const part of capture(m, 1).split(",")) {
           const leadWs = part.length - part.trimStart().length;
           const trimmed = part.trim();
           const lm = /^(importActual|importMock|mock|doMock)(?:\s*:\s*([A-Za-z_$][\w$]*))?(?:\s*=.*)?$/.exec(trimmed);
           if (lm) {
-            const aliasName = lm[2] ?? lm[1];
+            const aliasName = lm[2] ?? capture(lm, 1);
             loaderAliases.add(aliasName);
             recordDeclOffset(aliasName, partCursor + leadWs);
             addedAny = true;
@@ -836,6 +958,11 @@ function collectVitestBindings(clean) {
   return { viAliases, nsAliases, loaderAliases, loaderDeclRanges, loaderDeclOffsets };
 }
 
+/**
+ * @param {number} pos
+ * @param {readonly OffsetRange[]} ranges
+ * @returns {boolean}
+ */
 function insideAnyRange(pos, ranges) {
   for (const [start, end] of ranges) {
     if (pos >= start && pos < end) return true;
@@ -843,6 +970,11 @@ function insideAnyRange(pos, ranges) {
   return false;
 }
 
+/**
+ * @param {string} src
+ * @param {number} endExclusive
+ * @returns {string}
+ */
 function readIdentEndingAt(src, endExclusive) {
   let start = endExclusive;
   while (start > 0 && isIdentPart(src[start - 1])) start -= 1;
@@ -856,6 +988,7 @@ function readIdentEndingAt(src, endExclusive) {
  * String-literal first arguments are returned as import edges in `literalSpecifiers`;
  * fail-closed accounting ensures any raw-text `vi` loader token not resolved to a literal
  * target forces `hasDynamicTarget = true` so the test RUNS.
+ * @type {typeof import("./gate-selector-core.mjs").extractVitestLoaderCalls}
  */
 export function extractVitestLoaderCalls(source, preClean) {
   if (!source) return { literalSpecifiers: [], hasDynamicTarget: false };
@@ -864,12 +997,21 @@ export function extractVitestLoaderCalls(source, preClean) {
     return { literalSpecifiers: [], hasDynamicTarget: false };
   }
   const { viAliases, nsAliases, loaderAliases, loaderDeclRanges, loaderDeclOffsets } = collectVitestBindings(clean);
+  /** @type {string[]} */
   const literalSpecifiers = [];
+  /** @type {Set<string>} */
   const seen = new Set();
+  /** @type {Set<number>} */
   const accountedOffsets = new Set();
+  /** @type {Set<string>} */
   const resolvedAliasUses = new Set();
   let hasDynamicTarget = false;
 
+  /**
+   * @param {number} afterIdentPos
+   * @param {number} tokenOffset
+   * @param {string | null} [aliasName]
+   */
   const inspectCallSite = (afterIdentPos, tokenOffset, aliasName = null) => {
     let cur = skipWs(clean, afterIdentPos);
     if (clean[cur] === "<") {
@@ -900,6 +1042,7 @@ export function extractVitestLoaderCalls(source, preClean) {
 
   let i = 0;
   const n = clean.length;
+  /** @type {number[]} */
   const templateExprDepths = [];
 
   const skipTemplateText = () => {
@@ -934,7 +1077,7 @@ export function extractVitestLoaderCalls(source, preClean) {
       continue;
     }
     if (ch === "{" && templateExprDepths.length > 0) {
-      templateExprDepths[templateExprDepths.length - 1] += 1;
+      addToInnermostDepth(templateExprDepths, 1);
       i += 1;
       continue;
     }
@@ -944,7 +1087,7 @@ export function extractVitestLoaderCalls(source, preClean) {
         templateExprDepths.pop();
         skipTemplateText();
       } else {
-        templateExprDepths[templateExprDepths.length - 1] -= 1;
+        addToInnermostDepth(templateExprDepths, -1);
       }
       continue;
     }
@@ -958,7 +1101,7 @@ export function extractVitestLoaderCalls(source, preClean) {
     const ident = clean.slice(start, i);
 
     let prev = start - 1;
-    while (prev >= 0 && /\s/.test(clean[prev])) prev -= 1;
+    while (prev >= 0 && /\s/.test(clean[prev] ?? "")) prev -= 1;
     const precededByDot = prev >= 0 && clean[prev] === ".";
 
     // 1. Property access of uniquely-Vitest loader methods on any receiver (`x.importActual`, `x.importMock`, `x.doMock`)
@@ -1041,6 +1184,10 @@ export function extractVitestLoaderCalls(source, preClean) {
     }
   }
   if (!hasDynamicTarget) {
+    /**
+     * @param {string} text
+     * @param {number} pos
+     */
     const hasCallAfter = (text, pos) => {
       let after = skipWs(text, pos);
       if (text[after] === "<") {
@@ -1065,11 +1212,11 @@ export function extractVitestLoaderCalls(source, preClean) {
         break;
       }
       let prev = start - 1;
-      while (prev >= 0 && /\s/.test(source[prev])) prev -= 1;
+      while (prev >= 0 && /\s/.test(source[prev] ?? "")) prev -= 1;
       if (prev >= 0 && source[prev] === ".") {
         let dotPrev = prev - 1;
         if (dotPrev >= 0 && source[dotPrev] === "?") dotPrev -= 1;
-        while (dotPrev >= 0 && /\s/.test(source[dotPrev])) dotPrev -= 1;
+        while (dotPrev >= 0 && /\s/.test(source[dotPrev] ?? "")) dotPrev -= 1;
         const recv = readIdentEndingAt(source, dotPrev + 1);
         if (viAliases.has(recv) || recv === "vi" || recv === "vitest") {
           hasDynamicTarget = true;
@@ -1077,13 +1224,13 @@ export function extractVitestLoaderCalls(source, preClean) {
         }
       } else if (prev >= 0 && (source[prev] === '"' || source[prev] === "'" || source[prev] === "`")) {
         let qPrev = prev - 1;
-        while (qPrev >= 0 && /\s/.test(source[qPrev])) qPrev -= 1;
+        while (qPrev >= 0 && /\s/.test(source[qPrev] ?? "")) qPrev -= 1;
         if (qPrev >= 0 && source[qPrev] === "[") {
           let bPrev = qPrev - 1;
-          while (bPrev >= 0 && /\s/.test(source[bPrev])) bPrev -= 1;
+          while (bPrev >= 0 && /\s/.test(source[bPrev] ?? "")) bPrev -= 1;
           if (bPrev >= 1 && source[bPrev] === "." && source[bPrev - 1] === "?") {
             bPrev -= 2;
-            while (bPrev >= 0 && /\s/.test(source[bPrev])) bPrev -= 1;
+            while (bPrev >= 0 && /\s/.test(source[bPrev] ?? "")) bPrev -= 1;
           }
           const recv = readIdentEndingAt(source, bPrev + 1);
           if (viAliases.has(recv) || nsAliases.has(recv) || recv === "vi" || recv === "vitest") {
@@ -1098,10 +1245,15 @@ export function extractVitestLoaderCalls(source, preClean) {
   return { literalSpecifiers, hasDynamicTarget };
 }
 
-/** Extract static ESM imports/re-exports, dynamic `import(...)`, `require(...)`, and literal Vitest loader specifiers. */
+/**
+ * Extract static ESM imports/re-exports, dynamic `import(...)`, `require(...)`, and literal Vitest loader specifiers.
+ * @type {typeof import("./gate-selector-core.mjs").extractImportSpecifiers}
+ */
 export function extractImportSpecifiers(source, preClean, preVitestCalls) {
   const clean = preClean === undefined ? stripComments(source) : preClean;
+  /** @type {string[]} */
   const specs = [];
+  /** @type {Set<string>} */
   const seen = new Set();
   const patterns = [
     /(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?(?:(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}"';]*\}|[A-Za-z_$][\w$]*(?:\s*,\s*(?:\*\s+as\s+[A-Za-z_$][\w$]*|\{[^}"';]*\}))?)\s+from\s+)?["']([^"'\n\r]+)["']/gm,
@@ -1111,7 +1263,7 @@ export function extractImportSpecifiers(source, preClean, preVitestCalls) {
   for (const re of patterns) {
     let m;
     while ((m = re.exec(clean)) !== null) {
-      const spec = m[1];
+      const spec = capture(m, 1);
       if (!seen.has(spec)) {
         seen.add(spec);
         specs.push(spec);
@@ -1144,6 +1296,10 @@ const IDENTIFIER_STOPWORDS = new Set([
   "unknown", "value", "void", "while",
 ]);
 
+/**
+ * @param {string} filePath
+ * @returns {boolean}
+ */
 function isTestFilePath(filePath) {
   const norm = normalizeRelPath(filePath);
   return /(?:^|\/)test\//.test(norm) || /\.test\.[cm]?[jt]sx?$/.test(norm);
@@ -1152,15 +1308,17 @@ function isTestFilePath(filePath) {
 /**
  * Extract changed identifiers (exported/declared symbols and `/api/...` route literals)
  * from unified git diff hunks of non-test source files.
+ * @type {typeof import("./gate-selector-core.mjs").extractChangedIdentifiers}
  */
 export function extractChangedIdentifiers(diffText) {
+  /** @type {Set<string>} */
   const found = new Set();
   let inTestFile = false;
 
   for (const line of diffText.split("\n")) {
     if (line.startsWith("diff --git ")) {
       const m = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
-      const currentFile = m ? m[2] : null;
+      const currentFile = m ? capture(m, 2) : null;
       inTestFile = currentFile !== null && isTestFilePath(currentFile);
       continue;
     }
@@ -1174,21 +1332,21 @@ export function extractChangedIdentifiers(diffText) {
       /\bexport\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|var|type|interface|enum)\s+([A-Za-z_$][A-Za-z0-9_$]{3,})\b/g;
     let m;
     while ((m = exportDeclRe.exec(body)) !== null) {
-      const name = m[1];
+      const name = capture(m, 1);
       if (!IDENTIFIER_STOPWORDS.has(name.toLowerCase())) found.add(name);
     }
 
     // 2. Non-exported function/class/type/interface/enum declarations (excluding generic local `const`)
     const namedDeclRe = /\b(?:function|class|type|interface|enum)\s+([A-Za-z_$][A-Za-z0-9_$]{4,})\b/g;
     while ((m = namedDeclRe.exec(body)) !== null) {
-      const name = m[1];
+      const name = capture(m, 1);
       if (!IDENTIFIER_STOPWORDS.has(name.toLowerCase())) found.add(name);
     }
 
     // 3. Compound identifiers (camelCase, PascalCase, or snake_case >= 8 chars) from source diffs
     const compoundRe = /\b([A-Za-z][A-Za-z0-9_]{7,})\b/g;
     while ((m = compoundRe.exec(body)) !== null) {
-      const name = m[1];
+      const name = capture(m, 1);
       if (IDENTIFIER_STOPWORDS.has(name.toLowerCase())) continue;
       if (/[A-Z]/.test(name.slice(1)) || name.includes("_")) {
         found.add(name);
@@ -1198,12 +1356,16 @@ export function extractChangedIdentifiers(diffText) {
     // 4. HTTP route paths like `/api/...` (skip generic `/healthz` unless specifically targeted by a non-test route change)
     const routeRe = /["'`](\/api\/[A-Za-z0-9_:/-]+)["'`]/g;
     while ((m = routeRe.exec(body)) !== null) {
-      found.add(m[1]);
+      found.add(capture(m, 1));
     }
   }
   return [...found].sort();
 }
 
+/**
+ * @param {string} s
+ * @returns {string}
+ */
 function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -1216,6 +1378,7 @@ function escapeRegExp(s) {
  * child_process, worker_threads, vm, module, inspector, process, and all third-party
  * packages. Any bare-specifier import outside this allowlist anywhere in a slow test's
  * transitive import closure marks the test uncertain and keeps it SELECTED (never NOT RUN).
+ * @type {typeof import("./gate-selector-core.mjs").SAFE_STATIC_EXTERNAL_IMPORTS}
  */
 export const SAFE_STATIC_EXTERNAL_IMPORTS = Object.freeze([
   // Test runners & assertions
@@ -1262,7 +1425,10 @@ export const SAFE_STATIC_EXTERNAL_IMPORTS = Object.freeze([
 
 const SAFE_STATIC_EXTERNAL_IMPORT_SET = new Set(SAFE_STATIC_EXTERNAL_IMPORTS);
 
-/** Return true only when a bare external specifier is on the explicit static-safe allowlist. */
+/**
+ * Return true only when a bare external specifier is on the explicit static-safe allowlist.
+ * @type {typeof import("./gate-selector-core.mjs").isAllowedExternalImport}
+ */
 export function isAllowedExternalImport(spec) {
   return typeof spec === "string" && SAFE_STATIC_EXTERNAL_IMPORT_SET.has(spec);
 }
@@ -1273,7 +1439,10 @@ const SUBPROCESS_DYNAMIC_INDICATOR_SET = new Set([
   "built-dist-or-cli",
 ]);
 
-/** Return true iff an indicator is a subprocess/dist-exec construct discharged by `@gate-subprocess-targets`. */
+/**
+ * Return true iff an indicator is a subprocess/dist-exec construct discharged by `@gate-subprocess-targets`.
+ * @type {typeof import("./gate-selector-core.mjs").isSubprocessDynamicIndicator}
+ */
 export function isSubprocessDynamicIndicator(kind) {
   return typeof kind === "string" && SUBPROCESS_DYNAMIC_INDICATOR_SET.has(kind);
 }
@@ -1330,6 +1499,7 @@ const HARD_EVAL_CODE_PATTERNS = Object.freeze([
  * resolving `@gate-subprocess-targets` declaration on the slow test file while `hard`
  * (eval, Function, dynamic import/require, process.getBuiltinModule/dlopen/binding,
  * unaccounted Vitest loader) ALWAYS fails closed.
+ * @type {typeof import("./gate-selector-core.mjs").classifyDynamicReachIndicators}
  */
 export function classifyDynamicReachIndicators(source, preClean, preVitestCalls) {
   if (!source) return { subprocess: null, hard: null };
@@ -1344,6 +1514,7 @@ export function classifyDynamicReachIndicators(source, preClean, preVitestCalls)
   }
 
   let hard = null;
+  /** @type {string | null} */
   let codeOnly = null;
   const getCodeOnly = () => {
     if (codeOnly === null) codeOnly = stripStringsAndComments(source, clean);
@@ -1364,7 +1535,7 @@ export function classifyDynamicReachIndicators(source, preClean, preVitestCalls)
     const dynImportRe = /\bimport\s*\(([^)]+)\)/g;
     let m;
     while ((m = dynImportRe.exec(getCodeOnly())) !== null) {
-      if (!/^\s*["'][^"']+["']\s*$/.test(m[1])) {
+      if (!/^\s*["'][^"']+["']\s*$/.test(capture(m, 1))) {
         hard = "dynamic-import";
         break;
       }
@@ -1374,7 +1545,7 @@ export function classifyDynamicReachIndicators(source, preClean, preVitestCalls)
     const dynRequireRe = /\brequire\s*\(([^)]+)\)/g;
     let m;
     while ((m = dynRequireRe.exec(getCodeOnly())) !== null) {
-      if (!/^\s*["'][^"']+["']\s*$/.test(m[1])) {
+      if (!/^\s*["'][^"']+["']\s*$/.test(capture(m, 1))) {
         hard = "dynamic-require";
         break;
       }
@@ -1392,16 +1563,28 @@ export function classifyDynamicReachIndicators(source, preClean, preVitestCalls)
 
 /**
  * Pure detector returning the first dynamic-reach indicator (subprocess or hard) for a file.
+ * @type {typeof import("./gate-selector-core.mjs").detectDynamicReachIndicator}
  */
 export function detectDynamicReachIndicator(source) {
   const { subprocess, hard } = classifyDynamicReachIndicators(source);
   return subprocess ?? hard;
 }
 
+/**
+ * @param {string} spec
+ * @returns {boolean}
+ */
 function isLocalOrWorkspaceSpec(spec) {
   return spec.startsWith(".") || spec.startsWith("@openrig/");
 }
 
+/**
+ * @param {string} fromFile
+ * @param {string} target
+ * @param {GateFileSources} fileSources
+ * @param {GateImportResolver} resolveImport
+ * @returns {string | null}
+ */
 function resolveDeclaredTarget(fromFile, target, fileSources, resolveImport) {
   const viaResolver = resolveImport(fromFile, target);
   if (viaResolver) return normalizeRelPath(viaResolver);
@@ -1426,16 +1609,25 @@ const CHILD_PROCESS_SPAWN_FNS = new Set([
 const REPO_CODE_FILE_RE = /\.(?:[cm]?[jt]sx?|py|sh)$/;
 const INLINE_REPO_REF_RE = /(?:packages\/|\/src\/|\/dist\/|\/assets\/|scripts\/|\.(?:[cm]?[jt]sx?|py|sh)\b)/;
 
+/**
+ * @param {string} p
+ * @returns {string}
+ */
 function posixDirname(p) {
   const norm = normalizeRelPath(p);
   const idx = norm.lastIndexOf("/");
   return idx === -1 ? "" : norm.slice(0, idx);
 }
 
+/**
+ * @param {string | null} p
+ * @returns {string | null}
+ */
 function posixNormalize(p) {
   const raw = String(p).replace(/\\/g, "/");
   if (raw.startsWith("/")) return null;
   const parts = raw.split("/");
+  /** @type {string[]} */
   const stack = [];
   for (const part of parts) {
     if (!part || part === ".") continue;
@@ -1449,25 +1641,40 @@ function posixNormalize(p) {
   return stack.join("/");
 }
 
+/**
+ * @param {...string} parts
+ * @returns {string | null}
+ */
 function posixJoin(...parts) {
   const nonEmpty = parts.filter((p) => typeof p === "string" && p.length > 0);
   if (nonEmpty.length === 0) return "";
   return posixNormalize(nonEmpty.join("/"));
 }
 
+/**
+ * @param {string} relPath
+ * @returns {boolean}
+ */
 function isTestTreeFile(relPath) {
   const norm = normalizeRelPath(relPath);
   return /(?:^|\/)test\//.test(norm) || norm.startsWith("scripts/");
 }
 
+/**
+ * @param {string} fromFile
+ * @param {string | null} rawPath
+ * @param {GateFileSources} fileSources
+ * @param {GateImportResolver} resolveImport
+ * @returns {string | null}
+ */
 function resolveRepoCodePath(fromFile, rawPath, fileSources, resolveImport) {
   const norm = posixNormalize(rawPath);
   if (!norm || norm.startsWith("/") || norm.includes("..")) return null;
   // Map built `packages/<pkg>/dist/<stem>.[cm]?js` back to its TypeScript/JS source entry.
   const distM = /^packages\/([^/]+)\/dist\/(.+)\.[cm]?js$/.exec(norm);
   if (distM) {
-    const pkg = distM[1];
-    const stem = distM[2];
+    const pkg = capture(distM, 1);
+    const stem = capture(distM, 2);
     if (pkg === "cli" && stem === "bin-wrapper") {
       return resolveDeclaredTarget(fromFile, "packages/cli/src/index.ts", fileSources, resolveImport);
     }
@@ -1481,10 +1688,17 @@ function resolveRepoCodePath(fromFile, rawPath, fileSources, resolveImport) {
   return resolveDeclaredTarget(fromFile, norm, fileSources, resolveImport);
 }
 
+/**
+ * @param {string} raw
+ * @param {string} openCh
+ * @param {string} closeCh
+ * @returns {string[] | null}
+ */
 function splitTopLevelItems(raw, openCh, closeCh) {
   const trimmed = raw.trim();
   if (!trimmed.startsWith(openCh) || !trimmed.endsWith(closeCh)) return null;
   const inner = trimmed.slice(1, -1);
+  /** @type {string[]} */
   const items = [];
   let depth = 0;
   let curStart = 0;
@@ -1514,9 +1728,15 @@ function splitTopLevelItems(raw, openCh, closeCh) {
   return items;
 }
 
+/**
+ * @param {string} src
+ * @param {number} openIdx
+ * @returns {{ ok: boolean, args: string[], endIdx: number }}
+ */
 function readBalancedParenArgs(src, openIdx) {
   let j = openIdx + 1;
   let depth = 1;
+  /** @type {string[]} */
   const args = [];
   let curStart = j;
   const n = src.length;
@@ -1637,21 +1857,33 @@ const WORKER_THREADS_NON_SPAWNER_EXPORTS = new Set([
   "WorkerOptions",
 ]);
 
+/**
+ * @param {string} clean
+ * @returns {{ fns: Set<string>, ns: Set<string>, workerFns: Set<string>, workerNs: Set<string>, accountedSpecOffsets: Set<number>, importDeclRanges: OffsetRange[], unprovenImports: string[] }}
+ */
 function extractChildProcessImports(clean) {
+  /** @type {Set<string>} */
   const fns = new Set();
+  /** @type {Set<string>} */
   const ns = new Set();
+  /** @type {Set<string>} */
   const workerFns = new Set();
+  /** @type {Set<string>} */
   const workerNs = new Set();
+  /** @type {Set<number>} */
   const accountedSpecOffsets = new Set();
+  /** @type {OffsetRange[]} */
   const importDeclRanges = [];
+  /** @type {string[]} */
   const unprovenImports = [];
 
+  /** @param {RegExpExecArray} match */
   const recordMatch = (match) => {
     importDeclRanges.push([match.index, match.index + match[0].length]);
     const raw = match[0];
     const qIdx = Math.max(raw.lastIndexOf('"'), raw.lastIndexOf("'"));
     if (qIdx <= 0) return;
-    const q = raw[qIdx];
+    const q = raw.charAt(qIdx);
     const startQ = raw.lastIndexOf(q, qIdx - 1);
     if (startQ >= 0) accountedSpecOffsets.add(match.index + startQ);
   };
@@ -1667,7 +1899,7 @@ function extractChildProcessImports(clean) {
   while ((m = namedRe.exec(clean)) !== null) {
     recordMatch(m);
     if (m[1]) ns.add(m[1]);
-    for (const part of m[2].split(",")) {
+    for (const part of capture(m, 2).split(",")) {
       const trimmed = part.trim();
       if (!trimmed || trimmed.startsWith("type ")) continue;
       const am = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(trimmed);
@@ -1675,11 +1907,11 @@ function extractChildProcessImports(clean) {
         unprovenImports.push(`unparseable-child_process-import(${trimmed})`);
         continue;
       }
-      if (CHILD_PROCESS_SPAWN_FNS.has(am[1])) {
-        fns.add(am[2] ?? am[1]);
+      if (CHILD_PROCESS_SPAWN_FNS.has(capture(am, 1))) {
+        fns.add(am[2] ?? capture(am, 1));
       } else if (am[1] === "default") {
         ns.add(am[2] ?? "default");
-      } else if (!CHILD_PROCESS_TYPE_EXPORTS.has(am[1])) {
+      } else if (!CHILD_PROCESS_TYPE_EXPORTS.has(capture(am, 1))) {
         unprovenImports.push(`unproven-child_process-import(${am[1]})`);
       }
     }
@@ -1687,17 +1919,17 @@ function extractChildProcessImports(clean) {
   const nsRe = /(?:^|[;\n])\s*import\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s+from\s+["'](?:node:)?child_process["']/gm;
   while ((m = nsRe.exec(clean)) !== null) {
     recordMatch(m);
-    ns.add(m[1]);
+    ns.add(capture(m, 1));
   }
   const reqDestructRe = /\b(?:const|let|var)\s*\{([^}"';]*)\}\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)/g;
   while ((m = reqDestructRe.exec(clean)) !== null) {
     recordMatch(m);
-    for (const part of m[1].split(",")) {
+    for (const part of capture(m, 1).split(",")) {
       const trimmed = part.trim();
       if (!trimmed) continue;
       const am = /^([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?$/.exec(trimmed);
-      if (am && CHILD_PROCESS_SPAWN_FNS.has(am[1])) {
-        fns.add(am[2] ?? am[1]);
+      if (am && CHILD_PROCESS_SPAWN_FNS.has(capture(am, 1))) {
+        fns.add(am[2] ?? capture(am, 1));
       } else {
         unprovenImports.push(`unproven-require-child_process(${trimmed})`);
       }
@@ -1706,14 +1938,14 @@ function extractChildProcessImports(clean) {
   const reqNsRe = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)/g;
   while ((m = reqNsRe.exec(clean)) !== null) {
     recordMatch(m);
-    ns.add(m[1]);
+    ns.add(capture(m, 1));
   }
   // Static named, default, and namespace imports from worker_threads.
   const workerNamedRe = /(?:^|[;\n])\s*import\s+(?:([A-Za-z_$][\w$]*)\s*,\s*)?\{([^}"';]*)\}\s+from\s+["'](?:node:)?worker_threads["']/gm;
   while ((m = workerNamedRe.exec(clean)) !== null) {
     recordMatch(m);
     if (m[1]) workerNs.add(m[1]);
-    for (const part of m[2].split(",")) {
+    for (const part of capture(m, 2).split(",")) {
       const trimmed = part.trim();
       if (!trimmed || trimmed.startsWith("type ")) continue;
       const am = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(trimmed);
@@ -1725,7 +1957,7 @@ function extractChildProcessImports(clean) {
         workerFns.add(am[2] ?? "Worker");
       } else if (am[1] === "default") {
         workerNs.add(am[2] ?? "default");
-      } else if (!WORKER_THREADS_NON_SPAWNER_EXPORTS.has(am[1])) {
+      } else if (!WORKER_THREADS_NON_SPAWNER_EXPORTS.has(capture(am, 1))) {
         unprovenImports.push(`unproven-worker_threads-import(${am[1]})`);
       }
     }
@@ -1733,29 +1965,40 @@ function extractChildProcessImports(clean) {
   const workerNsRe = /(?:^|[;\n])\s*import\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s+from\s+["'](?:node:)?worker_threads["']/gm;
   while ((m = workerNsRe.exec(clean)) !== null) {
     recordMatch(m);
-    workerNs.add(m[1]);
+    workerNs.add(capture(m, 1));
   }
   return { fns, ns, workerFns, workerNs, accountedSpecOffsets, importDeclRanges, unprovenImports };
 }
 
+/**
+ * @param {string} clean
+ * @param {string} fromFile
+ * @param {GateImportResolver} resolveImport
+ * @returns {Map<string, NamedImport>}
+ */
 function extractNamedImportMap(clean, fromFile, resolveImport) {
+  /** @type {Map<string, NamedImport>} */
   const map = new Map();
   const re = /(?:^|[;\n])\s*import\s+(?:[A-Za-z_$][\w$]*\s*,\s*)?\{([^}"';]*)\}\s+from\s+["']([^"'\n\r]+)["']/gm;
   let m;
   while ((m = re.exec(clean)) !== null) {
-    const target = resolveImport(fromFile, m[2]);
+    const target = resolveImport(fromFile, capture(m, 2));
     if (!target) continue;
     const normTarget = normalizeRelPath(target);
-    for (const part of m[1].split(",")) {
+    for (const part of capture(m, 1).split(",")) {
       const trimmed = part.trim();
       if (trimmed.startsWith("type ")) continue;
       const am = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(trimmed);
-      if (am) map.set(am[2] ?? am[1], { file: normTarget, exported: am[1] });
+      if (am) map.set(am[2] ?? capture(am, 1), { file: normTarget, exported: capture(am, 1) });
     }
   }
   return map;
 }
 
+/**
+ * @param {string} raw
+ * @returns {string | null}
+ */
 function parsePlainStringOrNoInterpTemplate(raw) {
   const plain = parsePlainStringLiteral(raw);
   if (plain !== null) return plain;
@@ -1767,22 +2010,34 @@ function parsePlainStringOrNoInterpTemplate(raw) {
   return null;
 }
 
+/**
+ * @param {string} filePath
+ * @param {string} source
+ * @param {ReadonlyMap<string, string>} importedPathBindings
+ * @param {ReadonlyMap<string, string>} importedExtBins
+ * @param {GateFileSources} fileSources
+ * @param {GateImportResolver} resolveImport
+ * @param {string} [preClean]
+ * @returns {FileStaticEnv}
+ */
 function extractFileStaticEnv(filePath, source, importedPathBindings, importedExtBins, fileSources, resolveImport, preClean) {
   const clean = preClean === undefined ? stripComments(source) : preClean;
   const dir = posixDirname(filePath);
   const pkgM = /^(packages\/[^/]+)\//.exec(filePath);
-  const pkgRoot = pkgM ? pkgM[1] : "";
+  const pkgRoot = pkgM ? capture(pkgM, 1) : "";
 
   const pathBindings = new Map(importedPathBindings);
   const extBinBindings = new Map(importedExtBins);
+  /** @type {Map<string, string>} */
   const pureStringConsts = new Map();
 
   // Record pure string/no-interp-template constants (used to verify `-e CONST` probes like WATCHDOG_LAUNCHER).
   let m;
+  /** @type {Map<string, OffsetRange>} */
   const pureStringRanges = new Map();
   const constStartRe = /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=;\n]+)?=\s*/g;
   while ((m = constStartRe.exec(clean)) !== null) {
-    const name = m[1];
+    const name = capture(m, 1);
     const rhsStart = skipWs(clean, m.index + m[0].length);
     const ch = clean[rhsStart];
     if (ch === "'" || ch === '"') {
@@ -1808,53 +2063,60 @@ function extractFileStaticEnv(filePath, source, importedPathBindings, importedEx
   // Directory anchors (`here`, `HERE`, `HELPERS_DIR`, etc.).
   const dirAnchorRe =
     /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:(?:path\.)?dirname\s*\(\s*fileURLToPath\s*\(\s*import\.meta\.url\s*\)\s*\)|import\.meta\.dirname|__dirname)\s*;/g;
-  while ((m = dirAnchorRe.exec(clean)) !== null) pathBindings.set(m[1], dir);
+  while ((m = dirAnchorRe.exec(clean)) !== null) pathBindings.set(capture(m, 1), dir);
 
   const urlAnchorRe =
     /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*fileURLToPath\s*\(\s*new\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)\s*\)\s*;/g;
   while ((m = urlAnchorRe.exec(clean)) !== null) {
-    const joined = posixJoin(dir, m[2]);
-    if (joined !== null) pathBindings.set(m[1], joined.replace(/\/$/, ""));
+    const joined = posixJoin(dir, capture(m, 2));
+    if (joined !== null) pathBindings.set(capture(m, 1), joined.replace(/\/$/, ""));
   }
 
   // Known external tool binary bindings (`HC = findHc()`, `spawnSync("sh", ["-c", "command -v hc"])`, ternary lsof, etc.).
   const hcBindRe =
     /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:findHc\s*\(|resolveHcBin\s*\(|(?:spawnSync|execFileSync)\s*\(\s*["'](?:\/bin\/)?sh["']\s*,\s*\[\s*["']-c["']\s*,\s*["']command -v (hc|zsh|git|tmux)["']\s*\])/g;
   while ((m = hcBindRe.exec(clean)) !== null) {
-    extBinBindings.set(m[1], m[2] ?? "hc");
+    extBinBindings.set(capture(m, 1), m[2] ?? "hc");
   }
   const ternaryExtRe =
     /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*[^;\n?]+\?\s*["']([^"']+)["']\s*:\s*["']([^"']+)["']\s*;/g;
   while ((m = ternaryExtRe.exec(clean)) !== null) {
-    if (KNOWN_EXTERNAL_BIN_SET.has(m[2]) && KNOWN_EXTERNAL_BIN_SET.has(m[3])) {
-      extBinBindings.set(m[1], m[3]);
+    if (KNOWN_EXTERNAL_BIN_SET.has(capture(m, 2)) && KNOWN_EXTERNAL_BIN_SET.has(capture(m, 3))) {
+      extBinBindings.set(capture(m, 1), capture(m, 3));
     }
   }
   // Array-of-known-external-bins `.find(...)` (e.g. `const lsof = ["/usr/sbin/lsof", "/usr/bin/lsof"].find(...)`).
   const arrayFindExtRe = /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(\[[^\]]+\])\s*\.\s*find\s*\(/g;
   while ((m = arrayFindExtRe.exec(clean)) !== null) {
-    const items = splitTopLevelItems(m[2], "[", "]");
+    const items = splitTopLevelItems(capture(m, 2), "[", "]");
     if (items && items.length > 0) {
       const lits = items.map(parsePlainStringLiteral);
-      if (lits.every((v) => v !== null && KNOWN_EXTERNAL_BIN_SET.has(v))) {
-        extBinBindings.set(m[1], lits[0]);
+      const [firstLit] = lits;
+      if (typeof firstLit === "string" && lits.every((v) => v !== null && KNOWN_EXTERNAL_BIN_SET.has(v))) {
+        extBinBindings.set(capture(m, 1), firstLit);
       }
     }
   }
   // Class field initialized from a default external-bin parameter (`constructor(..., hc: string = HC) { this.hc = hc; }`).
   const ctorExtDefaultRe = /\bconstructor\s*\([^)]*,\s*([A-Za-z_$][\w$]*)\s*(?::\s*[^=),]+)?=\s*([A-Za-z_$][\w$]*)\s*\)/g;
   while ((m = ctorExtDefaultRe.exec(clean)) !== null) {
-    if (extBinBindings.has(m[2]) && new RegExp(`\\bthis\\.${escapeRegExp(m[1])}\\s*=\\s*${escapeRegExp(m[1])}\\b`).test(clean)) {
-      extBinBindings.set(`this.${m[1]}`, extBinBindings.get(m[2]));
+    const defaultBin = extBinBindings.get(capture(m, 2));
+    if (defaultBin !== undefined && new RegExp(`\\bthis\\.${escapeRegExp(capture(m, 1))}\\s*=\\s*${escapeRegExp(capture(m, 1))}\\b`).test(clean)) {
+      extBinBindings.set(`this.${m[1]}`, defaultBin);
     }
   }
   // Nullish fallback to `findHc(...)`: `const hcBin = options.hcBin ?? findHc(...)` (guarded at call sites in classifySpawnCallsInFile).
   const nullishHcRe = /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*[A-Za-z_$][\w$]*\.([A-Za-z_$][\w$]*)\s*\?\?\s*findHc\s*\(/g;
+  /** @type {Map<string, { optProp: string, bin: string }>} */
   const conditionalExtBins = new Map();
   while ((m = nullishHcRe.exec(clean)) !== null) {
-    conditionalExtBins.set(m[1], { optProp: m[2], bin: "hc" });
+    conditionalExtBins.set(capture(m, 1), { optProp: capture(m, 2), bin: "hc" });
   }
 
+  /**
+   * @param {string} raw
+   * @returns {string | null}
+   */
   const evalPathAtom = (raw) => {
     const t = raw.trim();
     const str = parsePlainStringLiteral(t);
@@ -1863,29 +2125,39 @@ function extractFileStaticEnv(filePath, source, importedPathBindings, importedEx
     if (t === "process.cwd()") return pkgRoot || "";
     if (/^(?:path\.)?dirname\s*\(\s*fileURLToPath\s*\(\s*import\.meta\.url\s*\)\s*\)$/.test(t)) return dir;
     const urlM = /^fileURLToPath\s*\(\s*new\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)\s*\)$/.exec(t);
-    if (urlM) return posixJoin(dir, urlM[1]);
-    if (pathBindings.has(t)) return pathBindings.get(t);
-    return null;
+    if (urlM) return posixJoin(dir, capture(urlM, 1));
+    return pathBindings.get(t) ?? null;
   };
 
+  /**
+   * @param {string} expr
+   * @returns {string | null}
+   */
   const evalPathExpr = (expr) => {
     const direct = evalPathAtom(expr);
     if (direct !== null) return direct;
     const callM = /^(?:path\.)?(resolve|join|dirname)\s*\(([\s\S]+)\)$/.exec(expr.trim());
     if (!callM) return null;
-    const fn = callM[1];
+    const fn = capture(callM, 1);
     const items = splitTopLevelItems(`(${callM[2]})`, "(", ")");
     if (!items || items.length === 0) return null;
-    const parts = items.map(evalPathAtom);
-    if (parts.some((p) => p === null)) return null;
-    if (fn === "dirname" && parts.length === 1) return posixDirname(parts[0]);
-    if (parts.length === 1 && fn === "resolve" && !parts[0].startsWith(".") && !parts[0].startsWith("/") && pkgRoot) {
-      return posixJoin(pkgRoot, parts[0]);
+    /** @type {string[]} */
+    const parts = [];
+    for (const item of items) {
+      const part = evalPathAtom(item);
+      if (part === null) return null;
+      parts.push(part);
+    }
+    const firstPart = parts[0];
+    if (firstPart === undefined) return null;
+    if (fn === "dirname" && parts.length === 1) return posixDirname(firstPart);
+    if (parts.length === 1 && fn === "resolve" && !firstPart.startsWith(".") && !firstPart.startsWith("/") && pkgRoot) {
+      return posixJoin(pkgRoot, firstPart);
     }
     const joined = posixJoin(...parts);
     if (joined !== null) return joined;
     // If process.cwd() was repo root rather than pkgRoot, retry without pkgRoot prefix.
-    if (items[0].trim() === "process.cwd()" && parts.length > 1) {
+    if (items[0]?.trim() === "process.cwd()" && parts.length > 1) {
       return posixJoin(...parts.slice(1));
     }
     return null;
@@ -1895,10 +2167,10 @@ function extractFileStaticEnv(filePath, source, importedPathBindings, importedEx
     let changed = false;
     const pathDeclRe = /\b(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*((?:path\.)?(?:resolve|join|dirname)\s*\([^;=\n]+\))/g;
     while ((m = pathDeclRe.exec(clean)) !== null) {
-      if (pathBindings.has(m[1])) continue;
-      const val = evalPathExpr(m[2]);
+      if (pathBindings.has(capture(m, 1))) continue;
+      const val = evalPathExpr(capture(m, 2));
       if (val !== null) {
-        pathBindings.set(m[1], val);
+        pathBindings.set(capture(m, 1), val);
         changed = true;
       }
     }
@@ -1906,7 +2178,12 @@ function extractFileStaticEnv(filePath, source, importedPathBindings, importedEx
   }
 
   // Collect every resolved repo code file from path bindings and inline path expressions in this file.
+  /** @type {Set<string>} */
   const derivedTargets = new Set();
+  /**
+   * @param {string | null | undefined} rawVal
+   * @returns {string | null}
+   */
   const recordIfRepoFile = (rawVal) => {
     if (!rawVal) return null;
     let hit = resolveRepoCodePath(filePath, rawVal, fileSources, resolveImport);
@@ -1929,15 +2206,15 @@ function extractFileStaticEnv(filePath, source, importedPathBindings, importedEx
       recordIfRepoFile(val);
     } else if (m[1] === "join") {
       // Handle `join(cwd, CHILD)` where CHILD is a relative repo-path binding like `"test/helpers/delivery-daemon.ts"`.
-      const parts = m[2].split(",").map((s) => s.trim());
-      if (parts.length === 2 && pathBindings.has(parts[1])) {
+      const parts = capture(m, 2).split(",").map((s) => s.trim());
+      if (parts.length === 2 && parts[1] !== undefined && pathBindings.has(parts[1])) {
         recordIfRepoFile(pathBindings.get(parts[1]));
       }
     }
   }
   const inlineUrlRe = /fileURLToPath\s*\(\s*new\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)\s*\)/g;
   while ((m = inlineUrlRe.exec(clean)) !== null) {
-    const joined = posixJoin(dir, m[1]);
+    const joined = posixJoin(dir, capture(m, 1));
     if (joined !== null) recordIfRepoFile(joined);
   }
 
@@ -1954,11 +2231,15 @@ function extractFileStaticEnv(filePath, source, importedPathBindings, importedEx
   };
 }
 
+/**
+ * @param {string} arg1Raw
+ * @returns {boolean}
+ */
 function isSafeShCommandV(arg1Raw) {
   const items = splitTopLevelItems(arg1Raw, "[", "]");
   if (!items || items.length !== 2) return false;
   if (parsePlainStringLiteral(items[0]) !== "-c") return false;
-  const cmd = items[1].trim();
+  const cmd = (items[1] ?? "").trim();
   const lit = parsePlainStringLiteral(cmd);
   if (lit !== null) return /^command\s+-v\s+[A-Za-z0-9._-]+$/.test(lit.trim());
   return /^`command\s+-v\s+\$\{[A-Za-z_$][\w$]*\}`$/.test(cmd);
@@ -1974,6 +2255,14 @@ const KNOWN_SAFE_NODE_LOADERS = new Set(["tsx", "tsx/esm"]);
 const CODE_BEARING_EXT_RE = /\.(?:[cm]?[jt]sx?|py|sh)\b/;
 const PATH_CONSTRUCTOR_RE = /(?:path\.)?(?:resolve|join)\s*\(|fileURLToPath\s*\(|new\s+URL\s*\(/;
 
+/**
+ * @param {string} filePath
+ * @param {string} startFile
+ * @param {FileStaticEnv} env
+ * @param {ReadonlyMap<string, FileStaticEnv>} allClosureEnvs
+ * @param {Set<string>} allClosureTargets
+ * @returns {{ underivable: string[], usedClosure: boolean }}
+ */
 function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allClosureTargets) {
   const { clean, pathBindings, extBinBindings, conditionalExtBins, pureStringConsts, evalPathExpr, recordIfRepoFile } = env;
   const {
@@ -1985,6 +2274,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
     importDeclRanges,
     unprovenImports,
   } = extractChildProcessImports(clean);
+  /** @type {string[]} */
   const underivable = [];
   for (const reason of unprovenImports) underivable.push(`${filePath}:${reason}`);
 
@@ -2041,12 +2331,13 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
   }
 
   // Detect helper function parameters (`runRig(..., rigBin)`, `spawnShippedTui(tuiBin)`, `hcServerUntilUp(hc, ...)`).
+  /** @type {Map<string, string[]>} */
   const helperScriptParams = new Map();
   const helperDeclRe = /\b(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/g;
   let hm;
   while ((hm = helperDeclRe.exec(clean)) !== null) {
-    const fnName = hm[1];
-    const params = hm[2].split(",").map((p) => p.trim().split(/[:=?]/)[0].trim()).filter(Boolean);
+    const fnName = capture(hm, 1);
+    const params = capture(hm, 2).split(",").map((p) => p.trim().split(/[:=?]/)[0]?.trim() ?? "").filter(Boolean);
     helperScriptParams.set(fnName, params);
   }
   // If an exported helper's first parameter (e.g. `hcServerUntilUp(hc, ...)`) is ONLY ever called
@@ -2071,11 +2362,12 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
         if (/\bfunction\s+$/.test(before)) continue;
         sawCall = true;
         const parsed = readBalancedParenArgs(otherEnv.clean, cm.index + cm[0].length - 1);
-        if (!parsed.ok || parsed.args.length === 0) {
+        const firstArg = parsed.args[0];
+        if (!parsed.ok || firstArg === undefined) {
           allExt = false;
           break;
         }
-        const a0 = parsed.args[0].trim();
+        const a0 = firstArg.trim();
         const lit = parsePlainStringLiteral(a0);
         const isOtherExt =
           (lit !== null && KNOWN_EXTERNAL_BIN_SET.has(lit)) ||
@@ -2093,14 +2385,17 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
       verifiedExtBins.set(p0, "hc");
     }
   }
+  /** @param {string} paramName */
   const hasHelperParam = (paramName) => {
     for (const params of helperScriptParams.values()) {
       if (params.includes(paramName)) return true;
     }
     return false;
   };
+  /** @param {string} paramName */
   const resolveClosureParamTargets = (paramName) => {
     usedClosure = true;
+    /** @type {Set<string>} */
     const hits = new Set();
     for (const otherEnv of allClosureEnvs.values()) {
       const bound = otherEnv.pathBindings.get(paramName);
@@ -2115,7 +2410,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
     for (const otherEnv of allClosureEnvs.values()) {
       let pm;
       while ((pm = propRe.exec(otherEnv.clean)) !== null) {
-        const bound = otherEnv.pathBindings.get(pm[1]);
+        const bound = otherEnv.pathBindings.get(capture(pm, 1));
         if (bound) {
           const hit = otherEnv.recordIfRepoFile(bound);
           if (hit) hits.add(hit);
@@ -2123,7 +2418,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
       }
       let dm;
       while ((dm = defaultBinRe.exec(otherEnv.clean)) !== null) {
-        const val = otherEnv.evalPathExpr(dm[1]);
+        const val = otherEnv.evalPathExpr(capture(dm, 1));
         if (val !== null) {
           const hit = otherEnv.recordIfRepoFile(val);
           if (hit) hits.add(hit);
@@ -2134,13 +2429,14 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
   };
 
   // Detect `processTable(args, command = "ps")` style default external-bin parameter.
+  /** @type {Map<string, string>} */
   const defaultExternalParams = new Map();
   const defaultParamRe = /\bexport\s+function\s+([A-Za-z_$][\w$]*)\s*\([^)]*,\s*([A-Za-z_$][\w$]*)\s*=\s*["']([^"']+)["']\s*\)/g;
   while ((hm = defaultParamRe.exec(clean)) !== null) {
-    if (KNOWN_EXTERNAL_BIN_SET.has(hm[3])) {
+    if (KNOWN_EXTERNAL_BIN_SET.has(capture(hm, 3))) {
       usedClosure = true;
       // Verify every call in the closure passes at most 1 arg or the same literal external bin.
-      const fnName = hm[1];
+      const fnName = capture(hm, 1);
       let allSafe = true;
       const callRe = new RegExp(`(?<![.\\w$])${escapeRegExp(fnName)}\\s*\\(`, "g");
       for (const [otherPath, otherEnv] of allClosureEnvs.entries()) {
@@ -2162,13 +2458,14 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
         }
         if (!allSafe) break;
       }
-      if (allSafe) defaultExternalParams.set(hm[2], hm[3]);
+      if (allSafe) defaultExternalParams.set(capture(hm, 2), capture(hm, 3));
     }
   }
 
   const n = clean.length;
   let i = 0;
   let line = 1;
+  /** @type {number[]} */
   const templateExprDepths = [];
 
   const skipTemplateText = () => {
@@ -2193,6 +2490,10 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
     }
   };
 
+  /**
+   * @param {string} rawArg
+   * @returns {string | null}
+   */
   const resolveScriptArg = (rawArg) => {
     const expr = rawArg.trim();
     const direct = evalPathExpr(expr);
@@ -2205,8 +2506,8 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
     }
     // `join(cwd, CHILD)` where CHILD is a known relative repo path
     const joinM = /^(?:path\.)?join\s*\(\s*[^,()]+\s*,\s*([A-Za-z_$][\w$]*)\s*\)$/.exec(expr);
-    if (joinM && pathBindings.has(joinM[1])) {
-      const hit = recordIfRepoFile(pathBindings.get(joinM[1]));
+    if (joinM && pathBindings.has(capture(joinM, 1))) {
+      const hit = recordIfRepoFile(pathBindings.get(capture(joinM, 1)));
       if (hit) {
         allClosureTargets.add(hit);
         return hit;
@@ -2215,9 +2516,10 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
     // Helper function parameter (`rigBin`, `tuiBin`) whose call sites in closure statically resolve to repo target(s).
     if (/^[A-Za-z_$][\w$]*$/.test(expr) && hasHelperParam(expr)) {
       const paramHits = resolveClosureParamTargets(expr);
-      if (paramHits.length > 0) {
+      const [firstHit] = paramHits;
+      if (firstHit !== undefined) {
         for (const h of paramHits) allClosureTargets.add(h);
-        return paramHits[0];
+        return firstHit;
       }
     }
     return null;
@@ -2242,7 +2544,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
       continue;
     }
     if (ch === "{" && templateExprDepths.length > 0) {
-      templateExprDepths[templateExprDepths.length - 1] += 1;
+      addToInnermostDepth(templateExprDepths, 1);
       i += 1;
       continue;
     }
@@ -2252,7 +2554,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
         templateExprDepths.pop();
         skipTemplateText();
       } else {
-        templateExprDepths[templateExprDepths.length - 1] -= 1;
+        addToInnermostDepth(templateExprDepths, -1);
       }
       continue;
     }
@@ -2267,8 +2569,9 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
 
     const inImportDecl = insideAnyRange(start, importDeclRanges);
     let prev = start - 1;
-    while (prev >= 0 && /\s/.test(clean[prev])) prev -= 1;
+    while (prev >= 0 && /\s/.test(clean[prev] ?? "")) prev -= 1;
     const precededByDot = prev >= 0 && clean[prev] === ".";
+    /** @param {number} nextIdx */
     const isObjectPropKey = (nextIdx) =>
       clean[nextIdx] === ":" && prev >= 0 && (clean[prev] === "{" || clean[prev] === ",");
     let callName = null;
@@ -2308,7 +2611,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
       }
     } else if (precededByDot && CHILD_PROCESS_SPAWN_FNS.has(ident)) {
       let dotPrev = prev - 1;
-      while (dotPrev >= 0 && /\s/.test(clean[dotPrev])) dotPrev -= 1;
+      while (dotPrev >= 0 && /\s/.test(clean[dotPrev] ?? "")) dotPrev -= 1;
       const recv = readIdentEndingAt(clean, dotPrev + 1);
       const next = skipWs(clean, i);
       if (cpNs.has(recv) && clean[next] === "(") {
@@ -2347,7 +2650,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
       }
     } else if (precededByDot && ident === "Worker") {
       let dotPrev = prev - 1;
-      while (dotPrev >= 0 && /\s/.test(clean[dotPrev])) dotPrev -= 1;
+      while (dotPrev >= 0 && /\s/.test(clean[dotPrev] ?? "")) dotPrev -= 1;
       const recv = readIdentEndingAt(clean, dotPrev + 1);
       const next = skipWs(clean, i);
       if (workerNs.has(recv) && clean[next] === "(") {
@@ -2358,21 +2661,23 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
 
     if (callName === null || openIdx === -1) continue;
     const parsed = readBalancedParenArgs(clean, openIdx);
-    if (!parsed.ok || parsed.args.length === 0) {
+    const firstArg = parsed.args[0];
+    if (!parsed.ok || firstArg === undefined) {
       underivable.push(`${filePath}:${startLine}:${callName}(unparseable)`);
       continue;
     }
 
-    const arg0 = parsed.args[0].trim();
+    const arg0 = firstArg.trim();
     const arg1 = (parsed.args[1] ?? "").trim();
 
     // R2 helper: inline `-e`/`--eval`/`-p`/`--print` code is safe ONLY if statically known,
     // contains no repo path ref, mentions no spawner/loader, and reads neither process.argv nor process.env.
+    /** @param {string} codeExpr */
     const isSafeInlineCode = (codeExpr) => {
       const inlineText =
         parsePlainStringOrNoInterpTemplate(codeExpr) ??
-        (pureStringConsts.has(codeExpr) ? pureStringConsts.get(codeExpr) : null);
-      if (inlineText === null) return false;
+        pureStringConsts.get(codeExpr);
+      if (inlineText === undefined) return false;
       if (INLINE_REPO_REF_RE.test(inlineText)) return false;
       if (INLINE_FORBIDDEN_LOADER_OR_SPAWNER_RE.test(inlineText)) return false;
       if (INLINE_FORBIDDEN_ARGV_OR_ENV_RE.test(inlineText)) return false;
@@ -2381,6 +2686,10 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
 
     // R1 + R3 helper: scan an arbitrary spawn argument expression for ANY statically resolvable
     // repo file path (R1) and fail closed on any unresolved code-bearing argument (R3).
+    /**
+     * @param {string} rawExpr
+     * @param {{ checkUnresolvedCodeArg?: boolean }} [options]
+     */
     const scanArgExprR1AndR3 = (rawExpr, { checkUnresolvedCodeArg = true } = {}) => {
       const expr = rawExpr.trim();
       if (!expr) return false;
@@ -2405,8 +2714,8 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
         const embeddedLitRe = /["']([^"'\n\r]+)["']/g;
         let em;
         while ((em = embeddedLitRe.exec(expr)) !== null) {
-          if (REPO_CODE_FILE_RE.test(em[1])) {
-            const hit = recordIfRepoFile(em[1]);
+          if (REPO_CODE_FILE_RE.test(capture(em, 1))) {
+            const hit = recordIfRepoFile(capture(em, 1));
             if (hit) {
               allClosureTargets.add(hit);
               resolvedAny = true;
@@ -2415,8 +2724,8 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
         }
         const embeddedIdentRe = /\b([A-Za-z_$][\w$]*)\b/g;
         while ((em = embeddedIdentRe.exec(expr)) !== null) {
-          if (pathBindings.has(em[1])) {
-            const hit = recordIfRepoFile(pathBindings.get(em[1]));
+          if (pathBindings.has(capture(em, 1))) {
+            const hit = recordIfRepoFile(pathBindings.get(capture(em, 1)));
             if (hit) {
               allClosureTargets.add(hit);
               resolvedAny = true;
@@ -2442,6 +2751,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
       return resolvedAny;
     };
 
+    /** @param {string} rawVec */
     const scanArgVectorR1AndR3 = (rawVec) => {
       if (!rawVec) return;
       const vecItems = splitTopLevelItems(rawVec, "[", "]");
@@ -2472,7 +2782,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
     // spawn / spawnSync / execFile / execFileSync(cmd, args)
     const cmdLit = parsePlainStringLiteral(arg0);
     const mustUnwrap = /^must\s*\(\s*([A-Za-z_$][\w$]*)\s*\)$/.exec(arg0);
-    const cmdIdent = mustUnwrap ? mustUnwrap[1] : arg0;
+    const cmdIdent = mustUnwrap ? capture(mustUnwrap, 1) : arg0;
 
     // Case 1: Provably external OS/tool binary (literal or bound external-bin variable or default `"ps"` param)
     if (
@@ -2497,17 +2807,18 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
     // Case 3: `python3` / `/usr/bin/python3` — requires static array with statically-resolved repo `.py` target
     if (cmdLit === "python3" || cmdLit === "/usr/bin/python3") {
       const items = splitTopLevelItems(arg1, "[", "]");
-      if (!items || items.length === 0) {
+      const scriptArg = items?.[0];
+      if (!items || scriptArg === undefined) {
         underivable.push(`${filePath}:${startLine}:${callName}(${cmdLit})`);
         continue;
       }
-      const firstLit = parsePlainStringLiteral(items[0]);
+      const firstLit = parsePlainStringLiteral(scriptArg);
       if (firstLit === "--version" || firstLit === "-V") continue;
-      if (firstLit === "-c" || firstLit === "-m" || !resolveScriptArg(items[0])) {
-        underivable.push(`${filePath}:${startLine}:${callName}(${cmdLit}:${items[0].slice(0, 32)})`);
+      if (firstLit === "-c" || firstLit === "-m" || !resolveScriptArg(scriptArg)) {
+        underivable.push(`${filePath}:${startLine}:${callName}(${cmdLit}:${scriptArg.slice(0, 32)})`);
       }
       // R1 + R3: scan every later python3 argument as well.
-      for (let k = 1; k < items.length; k += 1) scanArgExprR1AndR3(items[k]);
+      for (const later of items.slice(1)) scanArgExprR1AndR3(later);
       continue;
     }
 
@@ -2523,7 +2834,7 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
       let failed = false;
       let failDetail = "";
       while (idx < items.length) {
-        const el = items[idx].trim();
+        const el = (items[idx] ?? "").trim();
         if (!resolved) {
           if (el.startsWith("...")) {
             // R3 (Round-5): any spread before the script target can inject code-bearing
@@ -2556,12 +2867,12 @@ function classifySpawnCallsInFile(filePath, startFile, env, allClosureEnvs, allC
           }
           const loaderEqM = elLit ? /^(--import|--loader|--require|-r)=(.+)$/.exec(elLit) : null;
           if (loaderEqM) {
-            const loaderVal = loaderEqM[2];
+            const loaderVal = capture(loaderEqM, 2);
             const hit = KNOWN_SAFE_NODE_LOADERS.has(loaderVal) ? loaderVal : recordIfRepoFile(loaderVal);
             if (hit && !KNOWN_SAFE_NODE_LOADERS.has(loaderVal)) allClosureTargets.add(hit);
             if (!hit) {
               failed = true;
-              failDetail = elLit;
+              failDetail = loaderEqM[0];
               break;
             }
             idx += 1;
@@ -2662,6 +2973,7 @@ const SHELL_DYNAMIC_EXEC_RE = /(?:^|[;&|]\s*)(?:eval\b|exec\s+["']?\$|(?:\/(?:us
  * per-root derived closures validate every file in their closure), so sharing a cache
  * across audit calls with single-file overrides or mutated launchers never returns stale
  * results and never collapses distinct derived roots under one key.
+ * @type {typeof import("./gate-selector-core.mjs").createGateAnalysisCache}
  */
 export function createGateAnalysisCache() {
   return {
@@ -2671,23 +2983,40 @@ export function createGateAnalysisCache() {
   };
 }
 
+/**
+ * Analysis cache built around a bare derived-root Map, so repeated calls with the same Map share it.
+ * @type {WeakMap<Map<string, DerivedRootBatchResult>, GateAnalysisCache>}
+ */
+const analysisCacheByRootMap = new WeakMap();
+
+/**
+ * @param {Map<string, DerivedRootBatchResult> | GateAnalysisCache | null | undefined} cacheOrMap
+ * @returns {GateAnalysisCache}
+ */
 function normalizeAnalysisCache(cacheOrMap) {
   if (cacheOrMap && typeof cacheOrMap === "object" && !(cacheOrMap instanceof Map) && cacheOrMap.derivedRootCache instanceof Map) {
     return cacheOrMap;
   }
   if (cacheOrMap instanceof Map) {
-    if (!cacheOrMap.__analysisCache) {
-      cacheOrMap.__analysisCache = {
+    let analysisCache = analysisCacheByRootMap.get(cacheOrMap);
+    if (!analysisCache) {
+      analysisCache = {
         derivedRootCache: cacheOrMap,
         fileParseCache: new Map(),
         resolveCacheByFn: new WeakMap(),
       };
+      analysisCacheByRootMap.set(cacheOrMap, analysisCache);
     }
-    return cacheOrMap.__analysisCache;
+    return analysisCache;
   }
   return createGateAnalysisCache();
 }
 
+/**
+ * @param {GateAnalysisCache} analysisCache
+ * @param {GateImportResolver} resolveImport
+ * @returns {Map<string, string | null>}
+ */
 function getResolverCache(analysisCache, resolveImport) {
   let map = analysisCache.resolveCacheByFn.get(resolveImport);
   if (!map) {
@@ -2697,15 +3026,31 @@ function getResolverCache(analysisCache, resolveImport) {
   return map;
 }
 
+/**
+ * @param {string} cur
+ * @param {string} spec
+ * @param {GateImportResolver} resolveImport
+ * @param {Map<string, string | null>} resolveCache
+ * @returns {string | null}
+ */
 function resolveImportCached(cur, spec, resolveImport, resolveCache) {
   const key = `${cur}\0${spec}`;
-  if (resolveCache.has(key)) return resolveCache.get(key);
+  const known = resolveCache.get(key);
+  if (known !== undefined) return known;
   const raw = resolveImport(cur, spec);
   const norm = raw ? normalizeRelPath(raw) : null;
   resolveCache.set(key, norm);
   return norm;
 }
 
+/**
+ * @param {string} cur
+ * @param {string} rawSrc
+ * @param {GateImportResolver} resolveImport
+ * @param {GateAnalysisCache} analysisCache
+ * @param {Map<string, string | null>} resolveCache
+ * @returns {ParsedGateFile}
+ */
 function getOrParseFile(cur, rawSrc, resolveImport, analysisCache, resolveCache) {
   const cached = analysisCache.fileParseCache.get(cur);
   if (cached && cached.rawSrc === rawSrc && cached.resolveImport === resolveImport) {
@@ -2715,7 +3060,9 @@ function getOrParseFile(cur, rawSrc, resolveImport, analysisCache, resolveCache)
   const vitestCalls = extractVitestLoaderCalls(rawSrc, clean);
   const indicators = classifyDynamicReachIndicators(rawSrc, clean, vitestCalls);
   const specs = extractImportSpecifiers(rawSrc, clean, vitestCalls);
+  /** @type {{ spec: string, normTarget: string | null }[]} */
   const resolvedSpecs = [];
+  /** @type {string[]} */
   const targets = [];
   let unresolvedLocalSpec = null;
   let unallowedExternalSpec = null;
@@ -2730,6 +3077,7 @@ function getOrParseFile(cur, rawSrc, resolveImport, analysisCache, resolveCache)
       if (unallowedExternalSpec === null) unallowedExternalSpec = spec;
     }
   }
+  /** @type {ParsedGateFile} */
   const entry = {
     rawSrc,
     resolveImport,
@@ -2749,9 +3097,13 @@ function getOrParseFile(cur, rawSrc, resolveImport, analysisCache, resolveCache)
   return entry;
 }
 
+/**
+ * @param {readonly FileSourceProbe[]} probes
+ * @param {GateFileSources} fileSources
+ * @returns {boolean}
+ */
 function probesMatchFileSources(probes, fileSources) {
-  for (let i = 0; i < probes.length; i += 1) {
-    const [p, expectedPresent] = probes[i];
+  for (const [p, expectedPresent] of probes) {
     const src = fileSources.get(p);
     const present = typeof src === "string" && src.length > 0;
     if (present !== expectedPresent) return false;
@@ -2759,20 +3111,31 @@ function probesMatchFileSources(probes, fileSources) {
   return true;
 }
 
+/** @type {typeof import("./gate-selector-core.mjs").deriveSubprocessTargetsForFile} */
 export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveImport, derivedRootCache = null) {
   const normStart = normalizeRelPath(startFile);
   const importedByStart = new Set([normStart]);
+  /** @type {Set<string>} */
   const analyzed = new Set();
+  /** @type {Map<string, FileStaticEnv>} */
   const envs = new Map();
+  /** @type {Map<string, Map<string, NamedImport> | null>} */
   const importMapByFile = new Map();
+  /** @type {Set<string>} */
   const allTargets = new Set();
+  /** @type {string[]} */
   const underivable = [];
   const pendingRoots = [normStart];
   const analysisCache = normalizeAnalysisCache(derivedRootCache);
   const rootCache = derivedRootCache ? analysisCache.derivedRootCache : null;
   const resolveCache = getResolverCache(analysisCache, resolveImport);
+  /** @type {GateImportResolver} */
   const cachedResolve = (from, spec) => resolveImportCached(from, spec, resolveImport, resolveCache);
 
+  /**
+   * @param {string} cur
+   * @param {string} rawSrc
+   */
   const getParsedFile = (cur, rawSrc) => {
     const entry = getOrParseFile(cur, rawSrc, resolveImport, analysisCache, resolveCache);
     if (entry.namedImports === null) {
@@ -2781,10 +3144,16 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
     return entry;
   };
 
+  /**
+   * @param {string} root
+   * @param {boolean} isStartRoot
+   * @returns {DerivedRootBatchResult}
+   */
   const analyzeBatch = (root, isStartRoot) => {
     // Non-JS/TS derived subprocess targets (.py, .sh, etc.) are checked for dynamic exec.
     if (!isStartRoot && !JS_TS_EXT_RE.test(root)) {
       const rawSrc = fileSources.get(root);
+      /** @type {string[]} */
       const localUnderivable = [];
       if (rawSrc === undefined) {
         localUnderivable.push(`${root}:unreadable-subprocess-target`);
@@ -2805,17 +3174,22 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
       };
     }
 
+    /** @type {string[]} */
     const batchOrder = [];
     const batchVisited = new Set([root]);
     const bfsQueue = [root];
+    /** @type {Map<string, FileStaticEnv>} */
     const localEnvs = isStartRoot ? envs : new Map();
+    /** @type {Map<string, Map<string, NamedImport> | null>} */
     const localImportMap = isStartRoot ? importMapByFile : new Map();
+    /** @type {string[]} */
     const localUnderivable = [];
+    /** @type {[string, string | undefined][]} */
     const closureSources = [];
+    /** @type {FileSourceProbe[]} */
     const batchProbes = [];
 
-    while (bfsQueue.length > 0) {
-      const cur = bfsQueue.shift();
+    for (let cur = bfsQueue.shift(); cur !== undefined; cur = bfsQueue.shift()) {
       batchOrder.push(cur);
       const rawSrc = fileSources.get(cur);
       closureSources.push([cur, rawSrc]);
@@ -2853,22 +3227,27 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
 
     // Analyze helpers before dependents (reverse BFS order + 2-pass fixed point for cross-helper imports).
     const revOrder = [...batchOrder].reverse();
+    /** @type {ReadonlyMap<string, string>} */
     const emptyMap = new Map();
     for (let pass = 0; pass < 2; pass += 1) {
       for (const f of revOrder) {
         const src = fileSources.get(f) ?? "";
+        /** @type {Map<string, string>} */
         const importedPaths = new Map();
+        /** @type {Map<string, string>} */
         const importedExts = new Map();
         const impMap = localImportMap.get(f);
         if (impMap) {
           for (const [localName, ref] of impMap.entries()) {
             const srcEnv = localEnvs.get(ref.file);
             if (!srcEnv) continue;
-            if (srcEnv.pathBindings.has(ref.exported)) {
-              importedPaths.set(localName, srcEnv.pathBindings.get(ref.exported));
+            const boundPath = srcEnv.pathBindings.get(ref.exported);
+            if (boundPath !== undefined) {
+              importedPaths.set(localName, boundPath);
             }
-            if (srcEnv.extBinBindings.has(ref.exported)) {
-              importedExts.set(localName, srcEnv.extBinBindings.get(ref.exported));
+            const boundBin = srcEnv.extBinBindings.get(ref.exported);
+            if (boundBin !== undefined) {
+              importedExts.set(localName, boundBin);
             }
           }
         }
@@ -2876,9 +3255,15 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
         const preClean = parsed && parsed.rawSrc === src ? parsed.clean : undefined;
         if (importedPaths.size === 0 && importedExts.size === 0) {
           if (parsed && parsed.rawSrc === src && parsed.resolveImport === resolveImport) {
-            if (!parsed.standaloneEnv || !probesMatchFileSources(parsed.standaloneEnvProbes, fileSources)) {
+            if (
+              !parsed.standaloneEnv ||
+              !parsed.standaloneEnvProbes ||
+              !probesMatchFileSources(parsed.standaloneEnvProbes, fileSources)
+            ) {
+              /** @type {FileSourceProbe[]} */
               const probes = [];
               const trackedSources = {
+                /** @param {string} p */
                 get(p) {
                   const val = fileSources.get(p);
                   probes.push([p, typeof val === "string" && val.length > 0]);
@@ -2898,6 +3283,7 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
         }
         const trackedSources = pass === 1
           ? {
+              /** @param {string} p */
               get(p) {
                 const val = fileSources.get(p);
                 batchProbes.push([p, typeof val === "string" && val.length > 0]);
@@ -2909,6 +3295,7 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
       }
     }
 
+    /** @type {Set<string>} */
     const localTargets = new Set();
     for (const f of batchOrder) {
       const env = localEnvs.get(f);
@@ -2927,6 +3314,7 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
         for (const u of parsed.standaloneClassify.underivable) localUnderivable.push(u);
         continue;
       }
+      /** @type {Set<string>} */
       const addedTargets = new Set();
       const res = classifySpawnCallsInFile(f, root, env, localEnvs, addedTargets);
       for (const t of addedTargets) localTargets.add(t);
@@ -2945,8 +3333,7 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
     };
   };
 
-  while (pendingRoots.length > 0) {
-    const root = pendingRoots.shift();
+  for (let root = pendingRoots.shift(); root !== undefined; root = pendingRoots.shift()) {
     if (analyzed.has(root)) continue;
     analyzed.add(root);
 
@@ -2987,15 +3374,25 @@ export function deriveSubprocessTargetsForFile(startFile, fileSources, resolveIm
   };
 }
 
+/**
+ * @param {ReadonlySet<string>} changedSet
+ * @param {GateFileSources} fileSources
+ * @param {GateImportResolver} resolveImport
+ * @param {GateAnalysisCache | null} [injectedCache]
+ * @returns {(startFile: string) => { kind: "import-graph" | "uncertain-dynamic-reach", detail: string } | null}
+ */
 function makeReachAnalyzer(changedSet, fileSources, resolveImport, injectedCache = null) {
   const analysisCache = injectedCache ? normalizeAnalysisCache(injectedCache) : createGateAnalysisCache();
   const resolveCache = getResolverCache(analysisCache, resolveImport);
   // Separate memos so a declared test's discharged subprocess/external closure NEVER
   // pollutes strict fail-closed analysis for an undeclared slow test, and stay local to
   // each selectGatePlan call because they depend on `changedSet`.
+  /** @type {Set<string>} */
   const strictCleanMemo = new Set();
+  /** @type {Set<string>} */
   const declaredCleanMemo = new Set();
 
+  /** @param {string} file */
   const inspectFile = (file) => {
     const src = fileSources.get(file);
     if (!src) {
@@ -3034,6 +3431,7 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport, injectedCache
     let uncertain = null;
 
     if (hasValidDecl) {
+      /** @type {Set<string>} */
       const resolvedDeclared = new Set();
       for (const declaredTarget of decl.targets) {
         const resolved = resolveDeclaredTarget(startFile, declaredTarget, fileSources, resolveImport);
@@ -3073,8 +3471,7 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport, injectedCache
       return null;
     }
 
-    while (queue.length > 0) {
-      const current = queue.shift();
+    for (let current = queue.shift(); current !== undefined; current = queue.shift()) {
       const info = inspectFile(current);
       if (uncertain === null) {
         if (info.hardIndicator) {
@@ -3107,6 +3504,11 @@ function makeReachAnalyzer(changedSet, fileSources, resolveImport, injectedCache
   };
 }
 
+/**
+ * @param {string} source
+ * @param {readonly { ident: string, re: RegExp }[]} identifierMatchers
+ * @returns {string | null}
+ */
 function findIdentifierMatch(source, identifierMatchers) {
   for (const { ident, re } of identifierMatchers) {
     if (re.test(source)) return ident;
@@ -3114,18 +3516,32 @@ function findIdentifierMatch(source, identifierMatchers) {
   return null;
 }
 
+/**
+ * @param {GatePackage} pkg
+ * @param {string} repoRelPath
+ * @returns {string}
+ */
 function packageRelPath(pkg, repoRelPath) {
   const prefix = `packages/${pkg}/`;
   return repoRelPath.startsWith(prefix) ? repoRelPath.slice(prefix.length) : repoRelPath;
 }
 
+/**
+ * @param {GatePackageTests | null | undefined} packageTests
+ * @param {string} fallbackReason
+ * @returns {Record<GatePackage, GatePackagePlan>}
+ */
 function buildFullFallbackPackages(packageTests, fallbackReason) {
-  const packages = {};
-  for (const pkg of ["daemon", "cli", "tui"]) {
+  /**
+   * @param {GatePackage} pkg
+   * @returns {GatePackagePlan}
+   */
+  const planPackage = (pkg) => {
     const files = [...new Set((packageTests?.[pkg] ?? []).map(normalizeRelPath))].sort();
     let censusCount = 0;
     let fastCount = 0;
     let slowTotal = 0;
+    /** @type {GateSlowTest[]} */
     const selectedSlow = [];
     for (const file of files) {
       if (isCensusTestFile(file)) {
@@ -3143,7 +3559,7 @@ function buildFullFallbackPackages(packageTests, fallbackReason) {
         reason: `full-suite-fallback: ${fallbackReason}`,
       });
     }
-    packages[pkg] = {
+    return {
       total: files.length,
       censusCount,
       fastCount,
@@ -3151,14 +3567,15 @@ function buildFullFallbackPackages(packageTests, fallbackReason) {
       selectedSlow,
       excludedSlow: [],
     };
-  }
-  return packages;
+  };
+  return { daemon: planPackage("daemon"), cli: planPackage("cli"), tui: planPackage("tui") };
 }
 
 /**
  * Pure gate-selection planner (workspaces-qlw7 Parts 2 & 3).
  * Any selector error (throwing resolveImport/fileSources, malformed diffText/inputs)
  * falls back cleanly to a full-suite plan with zero excluded slow files.
+ * @type {typeof import("./gate-selector-core.mjs").selectGatePlan}
  */
 export function selectGatePlan({
   baseRef,
@@ -3174,10 +3591,15 @@ export function selectGatePlan({
   binEntryFiles = [],
   analysisCache = null,
 }) {
+  /** @type {string[]} */
   let normChanged = [];
+  /** @type {SharedArteryHit[]} */
   let arteryHits = [];
+  /** @type {NightlyEvaluation | undefined} */
   let nightly;
+  /** @type {string[]} */
   let changedIdentifiers = [];
+  /** @type {string[]} */
   const fallbackReasons = [];
 
   try {
@@ -3204,7 +3626,8 @@ export function selectGatePlan({
       fallbackReasons.push(nightly.reason);
     }
 
-    if (fallbackReasons.length > 0) {
+    const [firstReason] = fallbackReasons;
+    if (firstReason !== undefined) {
       return {
         mode: "full",
         baseRef,
@@ -3214,7 +3637,7 @@ export function selectGatePlan({
         arteryHits,
         nightly,
         fallbackReasons,
-        packages: buildFullFallbackPackages(packageTests, fallbackReasons[0]),
+        packages: buildFullFallbackPackages(packageTests, firstReason),
       };
     }
 
@@ -3224,13 +3647,19 @@ export function selectGatePlan({
       re: ident.startsWith("/") ? new RegExp(escapeRegExp(ident)) : new RegExp(`\\b${escapeRegExp(ident)}\\b`),
     }));
 
-    const packages = {};
-    for (const pkg of ["daemon", "cli", "tui"]) {
+    const nightlyReason = nightly.reason;
+    /**
+     * @param {GatePackage} pkg
+     * @returns {GatePackagePlan}
+     */
+    const planPackage = (pkg) => {
       const files = [...new Set((packageTests?.[pkg] ?? []).map(normalizeRelPath))].sort();
       let censusCount = 0;
       let fastCount = 0;
       let slowTotal = 0;
+      /** @type {GateSlowTest[]} */
       const selectedSlow = [];
+      /** @type {GateSlowTest[]} */
       const excludedSlow = [];
 
       for (const file of files) {
@@ -3271,11 +3700,11 @@ export function selectGatePlan({
         excludedSlow.push({
           file,
           pkgRel,
-          reason: `does not reach diff via static import graph or changed identifiers (${nightly.reason})`,
+          reason: `does not reach diff via static import graph or changed identifiers (${nightlyReason})`,
         });
       }
 
-      packages[pkg] = {
+      return {
         total: files.length,
         censusCount,
         fastCount,
@@ -3283,7 +3712,7 @@ export function selectGatePlan({
         selectedSlow,
         excludedSlow,
       };
-    }
+    };
 
     return {
       mode: "reach-only",
@@ -3294,7 +3723,7 @@ export function selectGatePlan({
       arteryHits,
       nightly,
       fallbackReasons,
-      packages,
+      packages: { daemon: planPackage("daemon"), cli: planPackage("cli"), tui: planPackage("tui") },
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -3323,7 +3752,10 @@ export function selectGatePlan({
   }
 }
 
-/** Build the vitest CLI argv for one package suite. */
+/**
+ * Build the vitest CLI argv for one package suite.
+ * @type {typeof import("./gate-selector-core.mjs").buildVitestArgs}
+ */
 export function buildVitestArgs(workers, excludedPkgRels) {
   const args = ["vitest", "run", `--maxWorkers=${workers}`];
   for (const rel of excludedPkgRels) {
@@ -3335,6 +3767,7 @@ export function buildVitestArgs(workers, excludedPkgRels) {
 /**
  * Pure mode-resolution policy shared by run-merge-gate.sh and merge-gate-graph.mjs (workspaces-w0jx7).
  * Validates MERGE_GATE_REACH_ONLY before CLI flag overrides so invalid env values always fail closed (exit 2).
+ * @type {typeof import("./gate-selector-core.mjs").resolveGateMode}
  */
 export function resolveGateMode({ envReachOnly, sawFull = false, sawReachOnly = false } = {}) {
   let full = false;
@@ -3354,6 +3787,7 @@ export function resolveGateMode({ envReachOnly, sawFull = false, sawReachOnly = 
 /**
  * Construct a canonical full-suite SelectionPlan with the exact same schema as selectGatePlan().
  * Used for explicit --full runs and fail-closed selector fallbacks.
+ * @type {typeof import("./gate-selector-core.mjs").makeFullSelectionPlan}
  */
 export function makeFullSelectionPlan({
   headRef = null,
@@ -3386,53 +3820,87 @@ export function makeFullSelectionPlan({
 }
 
 /**
- * Pure contract validator for gate-selection.json (workspaces-w0jx7).
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * Pure contract check for gate-selection.json (workspaces-w0jx7). Returns only the parts it has verified, because the
+ * plan is JSON from disk.
  * Fail-closed HEAD-pinning invariant: when mode === "reach-only", BOTH expectedHead AND
  * plan.headRef MUST be valid 40-hex SHAs and strictly equal; empty/missing HEAD fails closed.
+ * @param {unknown} plan
+ * @param {string | null | undefined} expectedHead
+ * @returns {{ ok: true, mode: "full" | "reach-only", excludedPkgRels: Record<GatePackage, string[]>, fallbackReasons: unknown } | GateRefusal}
  */
-export function validateSelectionPlan(plan, expectedHead) {
-  if (!plan || typeof plan !== "object" || Array.isArray(plan)) {
+function checkSelectionPlan(plan, expectedHead) {
+  if (!isRecord(plan) || Array.isArray(plan)) {
     return { ok: false, code: "INVALID_SHAPE", error: "invalid gate-selection.json shape" };
   }
-  if (plan.mode !== "full" && plan.mode !== "reach-only") {
-    return { ok: false, code: "INVALID_SHAPE", error: `invalid gate-selection.json mode: ${String(plan.mode)}` };
+  const mode = plan["mode"];
+  if (mode !== "full" && mode !== "reach-only") {
+    return { ok: false, code: "INVALID_SHAPE", error: `invalid gate-selection.json mode: ${String(mode)}` };
   }
-  if (!plan.packages || typeof plan.packages !== "object" || Array.isArray(plan.packages)) {
+  const packages = plan["packages"];
+  if (!isRecord(packages) || Array.isArray(packages)) {
     return { ok: false, code: "INVALID_SHAPE", error: "missing packages in gate-selection.json" };
   }
-  if (plan.mode === "reach-only") {
+  if (mode === "reach-only") {
+    const headRef = plan["headRef"];
     const validExpected = typeof expectedHead === "string" && SHA40_RE.test(expectedHead);
-    const validPlanHead = typeof plan.headRef === "string" && SHA40_RE.test(plan.headRef);
-    if (!validExpected || !validPlanHead || plan.headRef !== expectedHead) {
+    const validPlanHead = typeof headRef === "string" && SHA40_RE.test(headRef);
+    if (!validExpected || !validPlanHead || headRef !== expectedHead) {
       return {
         ok: false,
         code: "HEAD_DRIFT",
-        error: `HEAD_DRIFT:${validPlanHead ? plan.headRef : "missing"}!=${validExpected ? expectedHead : "missing"}`,
+        error: `HEAD_DRIFT:${validPlanHead ? headRef : "missing"}!=${validExpected ? expectedHead : "missing"}`,
       };
     }
   }
+  /** @type {Record<GatePackage, string[]>} */
+  const excludedPkgRels = { daemon: [], cli: [], tui: [] };
   for (const pkg of GATE_PACKAGES) {
-    const pkgPlan = plan.packages[pkg];
-    if (!pkgPlan || typeof pkgPlan !== "object" || !Array.isArray(pkgPlan.excludedSlow)) {
+    const pkgPlan = packages[pkg];
+    if (!isRecord(pkgPlan) || !Array.isArray(pkgPlan["excludedSlow"])) {
       return {
         ok: false,
         code: "INVALID_SHAPE",
         error: `missing packages.${pkg}.excludedSlow in gate-selection.json`,
       };
     }
-    for (const item of pkgPlan.excludedSlow) {
-      if (!item || typeof item.pkgRel !== "string" || item.pkgRel.length === 0) {
+    /** @type {readonly unknown[]} */
+    const excludedSlow = pkgPlan["excludedSlow"];
+    for (const item of excludedSlow) {
+      const pkgRel = isRecord(item) ? item["pkgRel"] : undefined;
+      if (typeof pkgRel !== "string" || pkgRel.length === 0) {
         return {
           ok: false,
           code: "INVALID_SHAPE",
           error: `invalid excludedSlow item in packages.${pkg}`,
         };
       }
+      excludedPkgRels[pkg].push(pkgRel);
     }
   }
-  return { ok: true, plan };
+  return { ok: true, mode, excludedPkgRels, fallbackReasons: plan["fallbackReasons"] };
 }
 
+/**
+ * Pure contract validator for gate-selection.json (workspaces-w0jx7); see checkSelectionPlan for the rules.
+ * @type {typeof import("./gate-selector-core.mjs").validateSelectionPlan}
+ */
+export function validateSelectionPlan(plan, expectedHead) {
+  const checked = checkSelectionPlan(plan, expectedHead);
+  return checked.ok ? { ok: true, plan } : checked;
+}
+
+/**
+ * @param {string} value
+ * @returns {string}
+ */
 function shellSingleQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
@@ -3440,17 +3908,19 @@ function shellSingleQuote(value) {
 /**
  * Pure helper that validates a selection plan against expectedHead and appends
  * `--exclude '<pkgRel>'` flags to a package's vitest command when mode === "reach-only".
+ * @type {typeof import("./gate-selector-core.mjs").appendExcludedFlagsToCommand}
  */
 export function appendExcludedFlagsToCommand(baseCmd, plan, pkg, expectedHead) {
-  if (!GATE_PACKAGES.includes(pkg)) {
+  const gatePackage = GATE_PACKAGES.find((known) => known === pkg);
+  if (gatePackage === undefined) {
     return { ok: false, code: "INVALID_SHAPE", error: `unknown gate package: ${String(pkg)}` };
   }
-  const validation = validateSelectionPlan(plan, expectedHead);
-  if (!validation.ok) return validation;
-  const excluded = plan.mode === "reach-only" ? plan.packages[pkg].excludedSlow : [];
+  const checked = checkSelectionPlan(plan, expectedHead);
+  if (!checked.ok) return checked;
+  const excluded = checked.mode === "reach-only" ? checked.excludedPkgRels[gatePackage] : [];
   let command = String(baseCmd);
-  for (const item of excluded) {
-    command += ` --exclude ${shellSingleQuote(item.pkgRel)}`;
+  for (const pkgRel of excluded) {
+    command += ` --exclude ${shellSingleQuote(pkgRel)}`;
   }
   return { ok: true, command };
 }
@@ -3460,6 +3930,7 @@ export function appendExcludedFlagsToCommand(baseCmd, plan, pkg, expectedHead) {
  * merge-gate-graph.mjs (`graph-gate ... exit=...`). Validates headRef and
  * excludedSlow shapes via validateSelectionPlan so corrupt/drifted plans never
  * report mode=reach-only.
+ * @type {typeof import("./gate-selector-core.mjs").summarizeSelectionPlan}
  */
 export function summarizeSelectionPlan(
   plan,
@@ -3499,9 +3970,9 @@ export function summarizeSelectionPlan(
       gateModeLine: `gate-mode: full (${reason}; excluded 0 slow files)`,
     };
   }
-  const validation = validateSelectionPlan(plan, expectedHead);
-  if (!validation.ok) {
-    const reason = validation.code === "HEAD_DRIFT"
+  const checked = checkSelectionPlan(plan, expectedHead);
+  if (!checked.ok) {
+    const reason = checked.code === "HEAD_DRIFT"
       ? "stale gate-selection.json headRef mismatch"
       : "invalid gate-selection.json";
     return {
@@ -3513,11 +3984,11 @@ export function summarizeSelectionPlan(
       gateModeLine: `gate-mode: full (${reason}; excluded 0 slow files)`,
     };
   }
-  if (plan.mode === "reach-only") {
+  if (checked.mode === "reach-only") {
     const excludedCounts = {
-      daemon: plan.packages.daemon.excludedSlow.length,
-      cli: plan.packages.cli.excludedSlow.length,
-      tui: plan.packages.tui.excludedSlow.length,
+      daemon: checked.excludedPkgRels.daemon.length,
+      cli: checked.excludedPkgRels.cli.length,
+      tui: checked.excludedPkgRels.tui.length,
     };
     const excludedTotal = excludedCounts.daemon + excludedCounts.cli + excludedCounts.tui;
     const detail = `excluded ${excludedTotal} slow files: daemon=${excludedCounts.daemon} cli=${excludedCounts.cli} tui=${excludedCounts.tui}`;
@@ -3530,9 +4001,9 @@ export function summarizeSelectionPlan(
       gateModeLine: `gate-mode: reach-only (${detail})`,
     };
   }
-  const reason = Array.isArray(plan.fallbackReasons) && plan.fallbackReasons.length > 0
-    ? String(plan.fallbackReasons[0])
-    : "full suite";
+  /** @type {readonly unknown[]} */
+  const fallbackReasons = Array.isArray(checked.fallbackReasons) ? checked.fallbackReasons : [];
+  const reason = fallbackReasons.length > 0 ? String(fallbackReasons[0]) : "full suite";
   return {
     mode: "full",
     excludedCounts: zeroCounts,
@@ -3543,7 +4014,10 @@ export function summarizeSelectionPlan(
   };
 }
 
-/** Human-readable selection report printed by run-merge-gate.sh when reach-only is active. */
+/**
+ * Human-readable selection report printed by run-merge-gate.sh when reach-only is active.
+ * @type {typeof import("./gate-selector-core.mjs").formatSelectionReport}
+ */
 export function formatSelectionReport(plan) {
   const lines = [
     `gate-selector: mode=${plan.mode} base=${plan.baseRef} head=${plan.headRef} changed=${plan.changedFiles.length}`,
@@ -3560,7 +4034,7 @@ export function formatSelectionReport(plan) {
   lines.push(
     "gate-selector: always kept: build, lint (all tsc + check-daemon-test-types + eslint), test:repo, all *census*.test.ts, all fast unit tests",
   );
-  for (const pkg of ["daemon", "cli", "tui"]) {
+  for (const pkg of GATE_PACKAGES) {
     const p = plan.packages[pkg];
     lines.push(
       `gate-selector: [${pkg}] total=${p.total} census=${p.censusCount} fast=${p.fastCount} slow=${p.selectedSlow.length}/${p.slowTotal} excluded=${p.excludedSlow.length}`,

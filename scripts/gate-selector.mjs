@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSyn
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  GATE_PACKAGES,
   NIGHTLY_FILENAME_RE,
   extractPackageBinSources,
   formatSelectionReport,
@@ -13,8 +14,14 @@ import {
   selectGatePlan,
 } from "./gate-selector-core.mjs";
 
+/** @import { GateFileSources, GatePackageTests, NightlyEntry } from "./gate-selector-core.mjs" */
+
 const RESOLVE_EXTS = [".ts", ".tsx", ".mts", ".js", ".mjs", ".cjs"];
 
+/**
+ * @param {string} cwd
+ * @param {readonly string[]} args
+ */
 function gitOut(cwd, args) {
   return execFileSync("git", ["-C", cwd, ...args], {
     encoding: "utf8",
@@ -23,6 +30,11 @@ function gitOut(cwd, args) {
   });
 }
 
+/**
+ * @param {string} cwd
+ * @param {readonly string[]} args
+ * @returns {string | null}
+ */
 function tryGitOut(cwd, args) {
   try {
     return gitOut(cwd, args).trim();
@@ -31,6 +43,7 @@ function tryGitOut(cwd, args) {
   }
 }
 
+/** @type {typeof import("./gate-selector.mjs").defaultNightlyDirForWorktree} */
 export function defaultNightlyDirForWorktree(worktree) {
   const commonDir = tryGitOut(worktree, ["rev-parse", "--git-common-dir"]);
   if (commonDir) {
@@ -40,6 +53,7 @@ export function defaultNightlyDirForWorktree(worktree) {
   return join(worktree, ".workspaces", "handoffs", "nightly");
 }
 
+/** @type {typeof import("./gate-selector.mjs").resolveDefaultBaseRef} */
 export function resolveDefaultBaseRef(worktree) {
   for (const candidate of ["origin/release-7", "release-7", "HEAD~1"]) {
     const sha = tryGitOut(worktree, ["rev-parse", "--verify", `${candidate}^{commit}`]);
@@ -48,6 +62,7 @@ export function resolveDefaultBaseRef(worktree) {
   return null;
 }
 
+/** @type {typeof import("./gate-selector.mjs").loadNightlyEntries} */
 export function loadNightlyEntries(nightlyDir) {
   if (!nightlyDir || !existsSync(nightlyDir)) return [];
   let names;
@@ -56,6 +71,7 @@ export function loadNightlyEntries(nightlyDir) {
   } catch {
     return [];
   }
+  /** @type {NightlyEntry[]} */
   const entries = [];
   for (const filename of names.sort()) {
     if (!NIGHTLY_FILENAME_RE.test(filename)) continue;
@@ -69,6 +85,11 @@ export function loadNightlyEntries(nightlyDir) {
   return entries;
 }
 
+/**
+ * @param {string} dir
+ * @param {string} root
+ * @param {string[]} out
+ */
 function walkTestFiles(dir, root, out) {
   if (!existsSync(dir)) return;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -81,17 +102,25 @@ function walkTestFiles(dir, root, out) {
   }
 }
 
+/** @type {typeof import("./gate-selector.mjs").collectPackageTests} */
 export function collectPackageTests(worktree) {
+  /** @type {GatePackageTests} */
   const result = { daemon: [], cli: [], tui: [] };
-  for (const pkg of ["daemon", "cli", "tui"]) {
+  for (const pkg of GATE_PACKAGES) {
     walkTestFiles(join(worktree, "packages", pkg, "test"), worktree, result[pkg]);
     result[pkg].sort();
   }
   return result;
 }
 
+/**
+ * @param {string} worktree
+ * @returns {{ exportsMap: Map<string, string>, binEntryFiles: string[] }}
+ */
 function loadWorkspaceMetadata(worktree) {
+  /** @type {Map<string, string>} */
   const exportsMap = new Map();
+  /** @type {Set<string>} */
   const binEntryFiles = new Set();
   const packagesDir = join(worktree, "packages");
   const pkgDirs = existsSync(packagesDir)
@@ -126,7 +155,13 @@ function loadWorkspaceMetadata(worktree) {
   return { exportsMap, binEntryFiles: [...binEntryFiles].sort() };
 }
 
+/**
+ * @param {string} absBase
+ * @param {string} worktree
+ * @returns {string | null}
+ */
 function tryResolveFile(absBase, worktree) {
+  /** @type {string[]} */
   const candidates = [];
   if (/\.[cm]?js$/.test(absBase)) {
     const stem = absBase.replace(/\.[cm]?js$/, "");
@@ -149,14 +184,15 @@ function tryResolveFile(absBase, worktree) {
   return null;
 }
 
+/** @type {typeof import("./gate-selector.mjs").makeRepoImportResolver} */
 export function makeRepoImportResolver(worktree, workspaceExports) {
   return (fromFile, spec) => {
     if (spec.startsWith(".")) {
       const absTarget = resolve(worktree, dirname(fromFile), spec);
       return tryResolveFile(absTarget, worktree);
     }
-    if (workspaceExports.has(spec)) {
-      const target = workspaceExports.get(spec);
+    const target = workspaceExports.get(spec);
+    if (target !== undefined) {
       return tryResolveFile(resolve(worktree, target), worktree);
     }
     // Exact repo-relative file path (used by `@gate-subprocess-targets` declarations and static spawn derivation).
@@ -175,14 +211,22 @@ export function makeRepoImportResolver(worktree, workspaceExports) {
   };
 }
 
+/** @implements {GateFileSources} */
 class LazySourceMap {
+  /** @param {string} worktree */
   constructor(worktree) {
     this.worktree = worktree;
+    /** @type {Map<string, string>} */
     this.cache = new Map();
   }
+  /**
+   * @param {string} relPath
+   * @returns {string}
+   */
   get(relPath) {
     const norm = normalizeRelPath(relPath);
-    if (this.cache.has(norm)) return this.cache.get(norm);
+    const cached = this.cache.get(norm);
+    if (cached !== undefined) return cached;
     const full = resolve(this.worktree, norm);
     let content = "";
     try {
@@ -195,6 +239,7 @@ class LazySourceMap {
   }
 }
 
+/** @type {typeof import("./gate-selector.mjs").parseCliArgs} */
 export function parseCliArgs(argv) {
   const opts = {
     worktree: "",
@@ -215,12 +260,14 @@ export function parseCliArgs(argv) {
   return opts;
 }
 
+/** @type {typeof import("./gate-selector.mjs").runGateSelector} */
 export function runGateSelector(opts) {
   const worktree = resolve(opts.worktree || process.cwd());
   const headRef = tryGitOut(worktree, ["rev-parse", "HEAD"]);
   if (!headRef) throw new Error(`gate-selector: not a git worktree: ${worktree}`);
 
   let baseRef = opts.base ? tryGitOut(worktree, ["rev-parse", "--verify", `${opts.base}^{commit}`]) : resolveDefaultBaseRef(worktree);
+  /** @type {string[]} */
   let changedFiles = [];
   let diffText = "";
 
