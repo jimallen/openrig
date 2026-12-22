@@ -17,6 +17,15 @@ export interface ClaudeConversationSources extends ConversationSessionLookup {
   endpoint(node: NodeId): { generation: string | null; sessionName: string | null; transcriptPath: string | null } | null;
   generation(node: NodeId): string | undefined;
 }
+/** A Claude seat's conversation sources with the session id OpenRig recorded for it (workspaces-vf4pb.5, review-318 F1). */
+export interface ClaudeTranscriptSources extends ClaudeConversationSources {
+  resumeToken(sessionId: string): string | null;
+}
+/** Which Claude session a seat is recorded as running, and the transcript its endpoint names; the reader must refuse a file of any other session. */
+export interface ClaudeSeatConversation {
+  readonly transcriptPath: string;
+  readonly conversationId: string;
+}
 export interface PiConversationSources extends ConversationSessionLookup {
   sessionFile(name: string): { ok: true; sessionFile: string } | { ok: false; reason: string };
   resumeEvidence(name: string): { sessionId: string; currentProvenance: string | null } | null;
@@ -52,10 +61,14 @@ export function selectClaudeConversation(name: string, node: string, sources: Cl
   return generation && endpoint?.generation === generation && endpoint.sessionName === name ? endpoint.transcriptPath : null;
 }
 
-/** The transcript of the Claude conversation a seat's name currently answers for, under the same rule as selectClaudeConversation. */
-export function currentClaudeConversation(name: string, sources: ClaudeConversationSources): string | null {
+/** The Claude conversation a seat's name currently answers for, under the same rule as selectClaudeConversation, bound to the session id
+ *  recorded for the seat's current session. The endpoint's path alone is a hook's word: with no recorded id nothing vouches for it. */
+export function currentClaudeConversation(name: string, sources: ClaudeTranscriptSources): ClaudeSeatConversation | null {
   const current = sources.latest(name);
-  return current ? selectClaudeConversation(name, current.nodeId, sources) : null;
+  if (!current) return null;
+  const transcriptPath = selectClaudeConversation(name, current.nodeId, sources);
+  const conversationId = sources.resumeToken(current.id);
+  return transcriptPath && conversationId ? { transcriptPath, conversationId } : null;
 }
 
 export function selectPiConversation(name: string, node: string, sources: PiConversationSources): string | null {

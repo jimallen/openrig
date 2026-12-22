@@ -31,7 +31,7 @@ import { SeatPersonaHealthSource } from "./domain/seat-persona-health.js";
 import { SeatCodeModeDriftHealthSource } from "./domain/seat-code-mode-health.js";
 import { SeatConversationHealthSource } from "./domain/seat-conversation-health.js";
 import { NodeSeatConversationRecord } from "./adapters/node-seat-conversation-record.js";
-import { currentClaudeConversation, currentCodexConversation, selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation, type ClaudeConversationSources, type CodexConversationSources } from "./domain/seat/ports.js";
+import { currentClaudeConversation, currentCodexConversation, selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation, type ClaudeTranscriptSources, type CodexConversationSources } from "./domain/seat/ports.js";
 import { configuredOperatorSeat } from "./domain/user-settings/ports.js";
 import { nodeConnectionAuditLog } from "./adapters/node-connection-audit-log.js";
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
@@ -622,10 +622,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // hands that home to its seats' codex (SeatLaunchEnvironment), so their records are there (43k2.59 merge-gate b197G11).
     transcriptPath: (token, session) => contextUsageStore.readSeatCodexTranscriptPath(token, sessionName(session)),
   };
-  const claudeConversationSources: ClaudeConversationSources = {
+  const claudeConversationSources: ClaudeTranscriptSources = {
     latest: (session) => sessionNameLookup.latest(session),
     endpoint: (seat) => claudeNativeInbox.endpointFor(seat),
     generation: (seat) => sessionRecords.currentTenureOf(seat)?.generationUuid,
+    resumeToken: (id) => sessionRecords.resumeTokenOf(id),
   };
   const conversationRecord = new NodeSeatConversationRecord({
     codex: (name, node) => selectCodexConversation(name, node, codexConversationSources),
@@ -1898,7 +1899,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   const claudeNativeReplReader = new ClaudeTranscriptReplReader({
     targets: () => claudeTranscriptTargetsOf(inventoryOfLiveRigs(archivedRigFacts, seatInventory), {
-      transcriptPathOf: (seat) => currentClaudeConversation(seat, claudeConversationSources),
+      conversationOf: (seat) => currentClaudeConversation(seat, claudeConversationSources),
       allowedRootsOf: (entry) => [nodePath.join(seatClaudeHomes.homeOfRunningNode(entry.nodeId), "projects")],
     }),
   });

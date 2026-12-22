@@ -52,11 +52,11 @@ describe("workspaces-vf4pb.5: the daemon counts Claude native Code Mode per seat
       const live = rigRepo.createRig("alpha");
       const archived = rigRepo.createRig("beta");
       daemon.db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run(AT, archived.id);
-      const addClaudeSeat = (rig: typeof live, logical: string, name: string, transcript: string): void => {
+      const addClaudeSeat = (rig: typeof live, logical: string, name: string, transcript: string, recorded: string | null): void => {
         const node = rigRepo.addNode(rig.id, logicalId(logical), { runtime: "claude-code", claudeConfigDir: seatHome });
         const session = sessionRegistry.registerSession(node.id, sessionName(name));
         forceSessionStatus(sessionRegistry, session.id, "running");
-        daemon.db.prepare("UPDATE sessions SET claude_config_dir = ? WHERE id = ?").run(seatHome, session.id);
+        daemon.db.prepare("UPDATE sessions SET claude_config_dir = ?, resume_type = 'claude_id', resume_token = ? WHERE id = ?").run(seatHome, recorded, session.id);
         daemon.db.prepare("DELETE FROM occupant_tenures WHERE node_id = ?").run(node.id);
         daemon.db.prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind) VALUES (?, ?, 1, ?, 'initial')").run(`t-${name}`, node.id, `g-${name}`);
         daemon.db.prepare("INSERT INTO seat_native_endpoints (node_id, session_name, generation, transcript_path, registered_at) VALUES (?, ?, ?, ?, ?)").run(node.id, name, `g-${name}`, transcript, AT);
@@ -73,10 +73,13 @@ describe("workspaces-vf4pb.5: the daemon counts Claude native Code Mode per seat
       const outside = path.join(root, "elsewhere.jsonl");
       fs.writeFileSync(outside, `${toolUse("elsewhere", "toolu_9", "REPL")}\n`);
 
-      addClaudeSeat(live, "build.impl", "build-impl@alpha", own);
-      addClaudeSeat(live, "build.gone", "build-gone@alpha", path.join(projects, "gone.jsonl"));
-      addClaudeSeat(live, "build.outside", "build-outside@alpha", outside);
-      addClaudeSeat(archived, "build.old", "build-old@beta", own);
+      addClaudeSeat(live, "build.impl", "build-impl@alpha", own, "own-session");
+      addClaudeSeat(live, "build.gone", "build-gone@alpha", path.join(projects, "gone.jsonl"), "gone");
+      addClaudeSeat(live, "build.outside", "build-outside@alpha", outside, "elsewhere");
+      // review-318 F1: the endpoint names a transcript of the same home that is another session's, or nothing vouches for it.
+      addClaudeSeat(live, "build.crossed", "build-crossed@alpha", own, "its-own-session");
+      addClaudeSeat(live, "build.unrecorded", "build-unrecorded@alpha", own, null);
+      addClaudeSeat(archived, "build.old", "build-old@beta", own, "own-session");
 
       const raw = { version: 1, graph_id: "g-claude", nodes: [{ id: "s1", kind: "exec", argv: ["true"] }] };
       const checked = validateGraph(raw);
@@ -106,8 +109,10 @@ describe("workspaces-vf4pb.5: the daemon counts Claude native Code Mode per seat
       expect(body["codeModeShareCoverage"]).toEqual({ status: "complete", verifiedGraphs: 1, unverifiableGraphs: 0 });
       expect(seatRow(body, "build-gone@alpha")).toMatchObject({ claudeNativeRepl: null, claudeTranscriptCoverage: { status: "missing", windowCovered: false } });
       expect(seatRow(body, "build-outside@alpha")).toMatchObject({ claudeNativeRepl: null, claudeTranscriptCoverage: { status: "unreadable", windowCovered: false } });
+      expect(seatRow(body, "build-crossed@alpha")).toMatchObject({ claudeNativeRepl: null, claudeTranscriptCoverage: { status: "unreadable", windowCovered: false } });
+      expect(seatRow(body, "build-unrecorded@alpha")).toMatchObject({ claudeNativeRepl: null, claudeTranscriptCoverage: { status: "missing", windowCovered: false } });
       expect(body["claudeNativeRepl"]).toEqual({ cells: 2, toolCalls: 3 });
-      expect(body["claudeTranscriptUncoveredSeats"]).toBe(2);
+      expect(body["claudeTranscriptUncoveredSeats"]).toBe(4);
 
       const everyRig: unknown = await (await daemon.app.request("/api/graphs/summary")).json();
       if (!isRecord(everyRig)) throw new Error("summary is not an object");

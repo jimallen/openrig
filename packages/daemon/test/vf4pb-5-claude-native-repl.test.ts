@@ -7,6 +7,7 @@ import path from "node:path";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ClaudeTranscriptReplReader, claudeTranscriptTargetsOf, type ClaudeSeatTranscriptTarget } from "../src/adapters/claude-transcript-repl.js";
+import { openConfinedJsonl } from "../src/adapters/confined-jsonl-file.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
 import { SqliteCodeModeExecStore } from "../src/adapters/sqlite-code-mode-exec-store.js";
 import {
@@ -18,6 +19,8 @@ import {
   type NativeClaudeReplRead,
 } from "../src/domain/code-mode-exec/ports.js";
 import { validateGraph } from "../src/domain/edg/ports.js";
+import { nodeId } from "../src/domain/node-id.js";
+import { currentClaudeConversation, type ClaudeTranscriptSources } from "../src/domain/seat/ports.js";
 import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { graphRoutes } from "../src/routes/graphs.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -46,9 +49,9 @@ function transcript(lines: readonly string[], ending = "\n"): string {
   return file;
 }
 function target(transcriptPath: string | null, over: Partial<ClaudeSeatTranscriptTarget> = {}): ClaudeSeatTranscriptTarget {
-  return { rigId: "openrig", ownerSession: SEAT, transcriptPath, allowedRoots: [dir], ...over };
+  return { rigId: "openrig", ownerSession: SEAT, conversation: transcriptPath === null ? null : { transcriptPath, conversationId: SESSION }, allowedRoots: [dir], ...over };
 }
-function reader(targets: readonly ClaudeSeatTranscriptTarget[], limits: { maxBytes?: number; chunkBytes?: number } = {}): ClaudeTranscriptReplReader {
+function reader(targets: readonly ClaudeSeatTranscriptTarget[], limits: { requestBytes?: number; chunkBytes?: number } = {}): ClaudeTranscriptReplReader {
   return new ClaudeTranscriptReplReader({ targets: () => targets, ...limits });
 }
 const ids = (read: NativeClaudeReplRead, kind: NativeClaudeReplFact["kind"]): string[] => read.facts.filter((f) => f.kind === kind).map((f) => f.blockId).sort();
@@ -122,43 +125,65 @@ describe("vf4pb.5: how much of a transcript was read", () => {
     ]);
     const sinceIso = parseInstant("2026-12-20T09:00:00.000Z");
     const read = await reader([target(file)], { chunkBytes: 64 }).readNativeRepl({ ...EVERYTHING, sinceIso });
-    expect(ids(read, "cell")).toEqual(["toolu_before_margin", "toolu_disorder", "toolu_late", "toolu_new"]);
+    expect(ids(read, "cell")).toEqual(["toolu_late", "toolu_new"]);
     expect(read.coverage).toEqual([{ rigId: "openrig", ownerSession: SEAT, status: "truncated", coveredSince: "2026-12-20T08:59:00.000Z" }]);
     expect(read.coverage.every((entry) => rolloutCoversWindow(entry, sinceIso))).toBe(true);
   });
 
-  it("a transcript past the byte bound is truncated and covers no window older than an hour past the oldest record it read", async () => {
+  it("a transcript past a request's byte budget is truncated and covers no window older than an hour past the oldest record it read", async () => {
     const lines = [cell("toolu_old", "2026-12-20T05:00:00.000Z"), cell("toolu_new", T10)];
     const file = transcript(lines);
-    const maxBytes = Buffer.byteLength(lines[1] ?? "") + 10;
-    const read = await reader([target(file)], { maxBytes }).readNativeRepl(EVERYTHING);
+    const chunkBytes = Buffer.byteLength(lines[1] ?? "") + 10;
+    const read = await reader([target(file)], { chunkBytes, requestBytes: chunkBytes }).readNativeRepl(EVERYTHING);
     expect(ids(read, "cell")).toEqual(["toolu_new"]);
     expect(read.coverage).toEqual([{ rigId: "openrig", ownerSession: SEAT, status: "truncated", coveredSince: "2026-12-20T11:00:00.000Z" }]);
-    const cutInsideLastLine = await reader([target(file)], { maxBytes: 20 }).readNativeRepl(EVERYTHING);
-    expect(cutInsideLastLine).toEqual({ facts: [], coverage: [{ rigId: "openrig", ownerSession: SEAT, status: "unreadable", coveredSince: null }], enumeration: "complete" });
+    const cutInsideLastLine = await reader([target(file)], { chunkBytes: 20, requestBytes: 20 }).readNativeRepl(EVERYTHING);
+    expect(cutInsideLastLine).toEqual({ facts: [], coverage: [{ rigId: "openrig", ownerSession: SEAT, status: "truncated", coveredSince: null }], enumeration: "complete" });
   });
 
   it("no path or no file is missing; a file outside the seat's home, a symlink, a non-transcript or one with no record of this session is unreadable; an empty one is complete", async () => {
     const statusOf = async (t: ClaudeSeatTranscriptTarget): Promise<string | undefined> => (await reader([t]).readNativeRepl(EVERYTHING)).coverage[0]?.status;
-    const file = transcript([cell("toolu_1", T10)]);
     expect(await statusOf(target(null))).toBe("missing");
-    expect(await statusOf(target(path.join(dir, "gone.jsonl")))).toBe("missing");
+    expect(await statusOf(target(path.join(dir, `${SESSION}.jsonl`)))).toBe("missing");
+    const file = transcript([cell("toolu_1", T10)]);
+    expect(await statusOf(target(file))).toBe("complete");
     const otherRoot = path.join(dir, "other-home");
     fs.mkdirSync(otherRoot);
     expect(await statusOf(target(file, { allowedRoots: [otherRoot] }))).toBe("unreadable");
     expect(await statusOf(target(file, { allowedRoots: [] }))).toBe("unreadable");
-    const link = path.join(dir, "link.jsonl");
+    const link = path.join(otherRoot, `${SESSION}.jsonl`);
     fs.symlinkSync(file, link);
     expect(await statusOf(target(link))).toBe("unreadable");
+    fs.writeFileSync(file, "");
+    expect(await statusOf(target(file))).toBe("complete");
+    transcript([cell("toolu_1", T10, { sessionId: "another-session" })]);
+    expect(await statusOf(target(file))).toBe("unreadable");
+    // The extension is refused by the confined open itself, here for a conversation whose id would allow the name.
     const text = path.join(dir, "notes.txt");
     fs.writeFileSync(text, cell("toolu_1", T10));
-    expect(await statusOf(target(text))).toBe("unreadable");
-    const foreign = path.join(dir, "foreign.jsonl");
-    fs.writeFileSync(foreign, `${cell("toolu_1", T10)}\n`);
-    expect(await statusOf(target(foreign))).toBe("unreadable");
-    const empty = path.join(dir, "empty.jsonl");
-    fs.writeFileSync(empty, "");
-    expect(await statusOf(target(empty))).toBe("complete");
+    expect(openConfinedJsonl(text, [dir])).toEqual({ status: "unreadable" });
+  });
+
+  it("review-318 F1: a transcript of another session than the one recorded for the seat is unreadable, whatever its records say", async () => {
+    const other = path.join(dir, "other-session.jsonl");
+    for (const sessionId of ["other-session", SESSION]) {
+      fs.writeFileSync(other, `${cell("toolu_other", T10, { sessionId })}\n`);
+      const read = await reader([target(other)]).readNativeRepl(EVERYTHING);
+      expect(read).toEqual({ facts: [], coverage: [{ rigId: "openrig", ownerSession: SEAT, status: "unreadable", coveredSince: null }], enumeration: "complete" });
+    }
+  });
+
+  it("review-318 F1: a seat's conversation needs a session id recorded for its current session beside its endpoint's transcript", () => {
+    const sources = (recorded: string | null, transcriptPath: string | null = "/t/x.jsonl"): ClaudeTranscriptSources => ({
+      latest: () => ({ id: "row-1", nodeId: nodeId("node-1") }),
+      endpoint: () => ({ generation: "g1", sessionName: SEAT, transcriptPath }),
+      generation: () => "g1",
+      resumeToken: (id) => (id === "row-1" ? recorded : null),
+    });
+    expect(currentClaudeConversation(SEAT, sources(SESSION))).toEqual({ transcriptPath: "/t/x.jsonl", conversationId: SESSION });
+    expect(currentClaudeConversation(SEAT, sources(null))).toBeNull();
+    expect(currentClaudeConversation(SEAT, sources(SESSION, null))).toBeNull();
+    expect(currentClaudeConversation(SEAT, { ...sources(SESSION), latest: () => null })).toBeNull();
   });
 
   it("reads only the seats asked for, one bad seat does not hide another, and seats that cannot be listed are no evidence", async () => {
@@ -180,8 +205,8 @@ describe("vf4pb.5: how much of a transcript was read", () => {
       { runtime: "claude-code", canonicalSessionName: null, home: "/h3" },
       { runtime: null, canonicalSessionName: "build-x@openrig", home: "/h4" },
     ];
-    expect(claudeTranscriptTargetsOf(rows, { transcriptPathOf: (seat) => `/t/${seat}.jsonl`, allowedRootsOf: (row) => [row.home] }))
-      .toEqual([{ rigId: "openrig", ownerSession: SEAT, transcriptPath: "/t/build-impl@openrig.jsonl", allowedRoots: ["/h1"] }]);
+    expect(claudeTranscriptTargetsOf(rows, { conversationOf: (seat) => ({ transcriptPath: `/t/${seat}.jsonl`, conversationId: SESSION }), allowedRootsOf: (row) => [row.home] }))
+      .toEqual([{ rigId: "openrig", ownerSession: SEAT, conversation: { transcriptPath: "/t/build-impl@openrig.jsonl", conversationId: SESSION }, allowedRoots: ["/h1"] }]);
   });
 });
 

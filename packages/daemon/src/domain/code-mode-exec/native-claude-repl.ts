@@ -83,7 +83,8 @@ function kindOfBlock(block: Record<string, unknown>, isVirtual: boolean): Native
 export class ClaudeTranscriptTally {
   private readonly sessionId: string;
   private readonly seat: { readonly rigId: string | null; readonly ownerSession: string };
-  private readonly facts: Map<string, { readonly kind: NativeClaudeReplFact["kind"]; readonly atMs: number }> = new Map();
+  /** Block id to its earliest time, per kind. */
+  private readonly times: Readonly<Record<NativeClaudeReplFact["kind"], Map<string, number>>> = { cell: new Map(), tool_call: new Map() };
   private ownRecordSeen = false;
 
   constructor(sessionId: string, seat: { readonly rigId: string | null; readonly ownerSession: string }) {
@@ -111,8 +112,16 @@ export class ClaudeTranscriptTally {
     return this.ownRecordSeen;
   }
 
-  activity(): NativeClaudeReplFact[] {
-    return [...this.facts].map(([blockId, fact]) => ({ kind: fact.kind, blockId, ...this.seat, createdAt: timeTextOf(instantOf(new Date(fact.atMs))) }));
+  /** The activity found so far at or after `sinceIso` (`null`: all of it). */
+  activity(sinceIso: Instant | null): NativeClaudeReplFact[] {
+    const sinceMs = sinceIso === null ? Number.NEGATIVE_INFINITY : Date.parse(sinceIso);
+    const found: NativeClaudeReplFact[] = [];
+    for (const kind of ["cell", "tool_call"] as const) {
+      for (const [blockId, atMs] of this.times[kind]) {
+        if (atMs >= sinceMs) found.push({ kind, blockId, rigId: this.seat.rigId, ownerSession: this.seat.ownerSession, createdAt: timeTextOf(instantOf(new Date(atMs))) });
+      }
+    }
+    return found;
   }
 
   private isOwn(record: Record<string, unknown>): boolean {
@@ -127,8 +136,8 @@ export class ClaudeTranscriptTally {
       if (block?.["type"] !== "tool_use" || typeof block["id"] !== "string" || block["id"].length === 0) continue;
       const kind = kindOfBlock(block, record["isVirtual"] === true);
       if (kind === null) continue;
-      const prior = this.facts.get(block["id"]);
-      if (!prior || atMs < prior.atMs) this.facts.set(block["id"], { kind, atMs });
+      const prior = this.times[kind].get(block["id"]);
+      if (prior === undefined || atMs < prior) this.times[kind].set(block["id"], atMs);
     }
   }
 }
