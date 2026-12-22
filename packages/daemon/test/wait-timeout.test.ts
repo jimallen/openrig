@@ -7,9 +7,12 @@ import { until as coreUntil } from "./hc-private-core.js";
 import { waitUntil } from "./helpers/hc-private-core.js";
 import { until as paneUntil } from "./helpers/pi-runner-pane.js";
 import { waitFor } from "./helpers/wait-for.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 // Part 3 adds the bound it named, the load scale and the reading at both ends (test/wait-bound.test.ts pins the scaling itself).
-const EVIDENCE = String.raw`after (\d+) ms \(bound \d+ ms x \d+\.\d{2} = \d+ ms; 1-minute load \d+\.\d{2} on \d+ cores at the start, \d+\.\d{2} at the end\)`;
+// workspaces-7zffi: when rising load stretched the window, waitTimedOut() writes "; effective bound <base> ms x <scale> = <window> ms" after the bound
+// (helpers/wait-timeout.ts); the clause is optional and keeps its exact shape.
+const EVIDENCE = String.raw`after (\d+) ms \(bound \d+ ms x \d+\.\d{2} = \d+ ms(?:; effective bound \d+ ms x \d+\.\d{2} = \d+ ms)?; 1-minute load \d+\.\d{2} on \d+ cores at the start, \d+\.\d{2} at the end\)`;
 
 describe("workspaces-o9o.174: a shared test wait that times out reports the time it waited and the load", () => {
   it("test/hc-private-core until() reports the time it waited and the load", async () => {
@@ -48,5 +51,41 @@ describe("workspaces-w8uy: the value-polling shared waits feed their bound", () 
     expect(observe, "observes").toBeGreaterThan(0);
     expect(observe, "before expired()").toBeLessThan(expired);
     expect(code.match(/bound\.observe\(/g)).toHaveLength(1);
+  });
+});
+
+// workspaces-7zffi: when rising load stretched a wait's window, waitTimedOut() adds an "effective bound" clause to the evidence; the
+// shape above must accept it (a full gate at load 41 failed the pi-runner-pane row on it) and still pin it. Built with an injected clock
+// and load reading, so the answer is the same on an idle host and a loaded one.
+describe("workspaces-7zffi: the shared evidence shape holds when rising load stretched the wait", () => {
+  const shape = new RegExp(`^timed out waiting for the probe ${EVIDENCE}; last: 0$`);
+
+  it("matches, end to end, the timeout of a wait whose window rising load stretched", () => {
+    let t = 0;
+    let load = 20;
+    const bound = waitBound(100, () => ({ load1: load, cores: 20 }), () => t);
+    t = 100; load = 50;
+    expect(bound.expired()).toBe(false);
+    t = 250;
+    expect(bound.expired()).toBe(true);
+    const message = waitTimedOut("timed out waiting for the probe", bound, "0", { now: () => t, read: () => ({ load1: load, cores: 20 }) }).message;
+    expect(message).toContain("; effective bound 100 ms x 2.50 = 250 ms; "); // control: the clause under test is there
+    expect(message).toMatch(shape);
+  });
+
+  it("accepts the 7zffi gate's own message and refuses an effective-bound clause of any other shape", () => {
+    const head = "timed out waiting for the probe after 103 ms (bound 30 ms x 2.04 = 61 ms";
+    const tail = "; 1-minute load 40.82 on 20 cores at the start, 41.47 at the end); last: 0";
+    expect(`${head}; effective bound 30 ms x 2.07 = 62 ms${tail}`).toMatch(shape);
+    expect(`${head}${tail}`).toMatch(shape); // control: no clause, as before
+    for (const clause of [
+      "; effective bound 30 ms x 2.1 = 62 ms",
+      "; effective bound 30 ms = 62 ms",
+      "; effective 30 ms x 2.07 = 62 ms",
+      " effective bound 30 ms x 2.07 = 62 ms",
+      "; effective bound 30 ms x 2.07 = 62 ms; effective bound 30 ms x 2.07 = 62 ms",
+    ]) {
+      expect(`${head}${clause}${tail}`).not.toMatch(shape);
+    }
   });
 });
