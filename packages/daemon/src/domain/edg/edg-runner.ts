@@ -2,17 +2,17 @@
 // ports only. The order of one attempt: take the graph's lock (INV-SINGLE-WRITER); ask the scheduler; run what it dispatches (in parallel
 // only when every step is parallel_safe), confining cwd for exec steps and resolving $successor_of for rig_action steps; record each
 // receipt and, for a step dispatched after a receipt of this attempt, its certificate; save the run after every batch; stop on complete
-// or halt; unlock.
+// or halt; unlock. An interruption (RunInterruption) is a halt too: nothing more is dispatched, and the steps it stopped keep no receipt.
 import type { Instant } from "../time-values.js";
 import { certificateFor } from "./edg-certificate.js";
 import { resolveRigAction } from "./edg-guards.js";
 import { canonicalJson } from "./edg-hash.js";
-import { completed, fromDocument, halted, newRun, recordOf, resumedFrom, runMatchesGraph, toDocument, withCertificate, withRan, withReportIdentity, withSkipped, type GraphRun } from "./edg-run.js";
+import { completed, fromDocument, halted, interrupted, newRun, recordOf, resumedFrom, runMatchesGraph, toDocument, withCertificate, withRan, withReportIdentity, withSkipped, type GraphRun } from "./edg-run.js";
 import { receiptPacket, selectorContextOf } from "./edg-receipt-cap.js";
 import { decideNext } from "./edg-scheduler.js";
 import { EdgWallPolicy, type BypassedBoundary, type EdgStep, type GraphId, type GraphSpec, type QueueReceiptObservation, type ResolvedRigAction, type StepId, type StepReceipt } from "./edg-types.js";
 import { validateGraph, type EdgRefusal } from "./edg-validator.js";
-import type { Clock, ConfinedCwd, EdgReporter, GraphStore, RigActionExecutor, RunIdSource, SeatGuard, SpillTarget, StepExecutor, StepObservation, StepSelector, WorkingDirectory } from "./ports.js";
+import type { Clock, ConfinedCwd, EdgReporter, GraphStore, RigActionExecutor, RunIdSource, RunInterruption, SeatGuard, SpillTarget, StepExecutor, StepObservation, StepSelector, WorkingDirectory } from "./ports.js";
 
 export interface EdgRunnerPorts {
   readonly executor: StepExecutor;
@@ -36,6 +36,8 @@ export interface EdgRunnerPorts {
   readonly bypassedBoundary?: BypassedBoundary;
   /** The host's wall ceiling (workspaces-egtav, INV-WALL-CEILING), read on every run and resume; without it, the 30-minute default. */
   readonly wallPolicy?: () => EdgWallPolicy;
+  /** Without it nothing interrupts the run (the daemon's workflows stop their steps themselves). */
+  readonly interruption?: RunInterruption;
 }
 
 /** One exec step the seat guard refused, with the guard's reason (workspaces-q0ygw.6). */
@@ -115,6 +117,8 @@ export class EdgRunner {
     return refusals.length > 0 ? { kind: "refused", code: "guard_refused", refusals } : null;
   }
 
+  private interruptedBy(): string | null { return this.ports.interruption?.interruptedBy() ?? null; }
+
   private wallPolicy(): EdgWallPolicy { return this.ports.wallPolicy?.() ?? EdgWallPolicy.default; }
 
   /** The stored graph, matched to its run under the widest ceiling any host may set (a stored spec is what ran, not a new admission);
@@ -156,10 +160,14 @@ export class EdgRunner {
         run = halted(run, decision.reason);
         break;
       }
+      let signal = this.interruptedBy();
+      if (signal !== null) { run = interrupted(run, signal, []); break; }
       let batch: readonly StepId[];
       let selectorKind: "deterministic" | "jev" = "deterministic";
       if (decision.kind === "choose") {
         const chosen = this.ports.selector ? await this.ports.selector.choose(decision.eligible, selectorContextOf(spec, run)) : null;
+        signal = this.interruptedBy();
+        if (signal !== null) { run = interrupted(run, signal, []); break; }
         if (chosen?.kind !== "chose" || !decision.eligible.includes(chosen.step)) {
           run = halted(run, { kind: "ambiguous", eligible: decision.eligible,
             detail: chosen === null ? "no selector (conflict_policy jev needs --allow-jev)" : chosen.kind === "abstained" ? `the selector abstained: ${chosen.reason}` : "the selector named a step that is not eligible" });
@@ -234,9 +242,12 @@ export class EdgRunner {
         return { step: p.step, resolvedAction: p.resolvedAction, seen };
       }));
 
+      let stoppedBy: string | null = null;
+      const stopped: StepId[] = [];
       let timedOut: StepId | null = null;
       let actionFailed: { readonly step: StepId; readonly detail: string } | null = null;
       for (const { step, resolvedAction, seen, spill } of observed) {
+        if (seen.interruptedBy !== undefined) { stoppedBy ??= seen.interruptedBy; stopped.push(step.id); continue; }
         run = withRan(run, step.id, seen, spill);
         receiptsThisAttempt += 1;
         const record = recordOf(run, step.id);
@@ -254,6 +265,7 @@ export class EdgRunner {
           actionFailed = { step: step.id, detail: seen.outcome.reason };
         }
       }
+      if (stoppedBy !== null) { run = interrupted(run, stoppedBy, stopped); break; }
       if (timedOut !== null) { run = halted(run, { kind: "timed_out", step: timedOut }); break; }
       if (actionFailed !== null) { run = halted(run, { kind: "action_failed", step: actionFailed.step, detail: actionFailed.detail }); break; }
       save();

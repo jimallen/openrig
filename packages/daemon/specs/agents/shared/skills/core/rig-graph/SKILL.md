@@ -40,6 +40,7 @@ Exit codes:
 - `2` — halted fail-closed (guard miss, timeout, ambiguous eligible steps, refused `cwd`, or wall budget spent); the packet prints the exact `rig graph resume` command
 - `3` — invalid graph spec, invalid CLI input, malformed id syntax, or input over the `1 MiB` cap (never touches the store)
 - `4` — refused by store or run state (`unknown_graph`, `exists`, `locked`, `spec_changed`, `unknown_step`, `unreadable_run`, or `store_error`)
+- `129`, `130`, `143` — interrupted by `SIGHUP`, `SIGINT` (Ctrl-C) or `SIGTERM`: the running steps are stopped with everything they started (`SIGTERM`, then `SIGKILL` after 5 s), the run is saved as halted `interrupted`, and the packet prints the `rig graph resume` command. A stopped step keeps no receipt, so any resume runs it again, even if it exited 0 when it was stopped
 
 ## Minimal example
 

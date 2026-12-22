@@ -9,7 +9,7 @@ import type { HaltReason } from "./edg-run.js";
 
 export const FALLBACK_CAUSES = [
   "guard_miss", "ambiguous", "timed_out", "cwd_refused", "action_executor_unavailable", "unresolved_successor", "action_failed",
-  "wall_budget", "no_eligible_step", "unconsumed_failure",
+  "wall_budget", "no_eligible_step", "unconsumed_failure", "interrupted",
   "multiple_eligible_conflict", "unwatched_qitem_refused", "interrupted_async_step", "remote_watch_failed",
   "exec_refused",
   "unknown",

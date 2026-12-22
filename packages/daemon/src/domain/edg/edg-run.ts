@@ -4,6 +4,8 @@
 //   INV-FAIL-CLOSED        a guard miss, an ambiguous choice, a timeout, a refused cwd, an unavailable/failed action, a spent wall budget, or a failure no guard read (workspaces-2d9g9) halts the attempt.
 //   INV-RESUME-SAME-GRAPH  resume runs only the graph whose hash the run recorded (checked by the runner against the stored spec).
 //   INV-RECEIPT-OBSERVED   a receipt is made only from what the executor observed (receiptOf below).
+//   INV-INTERRUPTED-NO-RECEIPT  a step stopped by the run's interruption stays pending, without a receipt, so every resume runs it again,
+//                          whatever step it starts from (workspaces-wp0fx).
 // The run's document form (toDocument/fromDocument) is the domain's: the GraphStore keeps it as opaque text.
 import { parseInstant, type Instant } from "../time-values.js";
 import type { SpillTarget, StepObservation } from "./ports.js";
@@ -29,7 +31,11 @@ export type HaltReason =
   | { readonly kind: "wall_budget" }
   | { readonly kind: "no_eligible_step" }
   /** workspaces-2d9g9: every step ran, and these failed steps (in spec order) were read by no guard (guardExitReads). Resumable. */
-  | { readonly kind: "unconsumed_failure"; readonly steps: readonly StepId[] };
+  | { readonly kind: "unconsumed_failure"; readonly steps: readonly StepId[] }
+  /** workspaces-wp0fx: a signal stopped the run. steps: the ones it stopped (none when it came between steps). Resumable. */
+  | { readonly kind: "interrupted"; readonly signal: string; readonly steps: readonly StepId[] };
+
+const SIGNAL_NAME = /^SIG[A-Z0-9]{1,16}$/;
 
 export type StepState = "pending" | "ran" | "skipped";
 
@@ -109,6 +115,17 @@ export function withSkipped(run: GraphRun, step: StepId): GraphRun {
 
 export function halted(run: GraphRun, reason: HaltReason): GraphRun {
   return brandRun({ ...run, status: "halted", halt: reason });
+}
+
+/** The run stopped by `signal`, which stopped `steps` while they ran: they are still pending (INV-INTERRUPTED-NO-RECEIPT). */
+export function interrupted(run: GraphRun, signal: string, steps: readonly StepId[]): GraphRun {
+  if (!interruptionHolds(signal, steps, run.steps)) throw new Error("EDG: an interruption names its signal and only steps that are still pending");
+  return halted(run, { kind: "interrupted", signal, steps });
+}
+
+function interruptionHolds(signal: string, stopped: readonly StepId[], records: readonly StepRecord[]): boolean {
+  return SIGNAL_NAME.test(signal) && new Set(stopped).size === stopped.length
+    && stopped.every((id) => records.some((r) => r.stepId === id && r.state === "pending"));
 }
 
 export function completed(run: GraphRun): GraphRun {
@@ -278,6 +295,7 @@ function parseHalt(value: unknown): HaltReason {
     case "wall_budget": return { kind: "wall_budget" };
     case "no_eligible_step": return { kind: "no_eligible_step" };
     case "unconsumed_failure": return { kind: "unconsumed_failure", steps: list(h["steps"]).map(stepId) };
+    case "interrupted": return { kind: "interrupted", signal: str(h["signal"]), steps: list(h["steps"]).map(stepId) };
     default: throw new Malformed();
   }
 }
@@ -323,6 +341,7 @@ function parseRun(raw: unknown): GraphRun {
     if ("step" in halt && !seenSteps.has(halt.step)) throw new Malformed();
     if (halt.kind === "unresolved_successor" && !seenSteps.has(halt.missingStep)) throw new Malformed();
     if (halt.kind === "ambiguous" && (halt.eligible.length === 0 || halt.eligible.some((s) => !seenSteps.has(s)))) throw new Malformed();
+    if (halt.kind === "interrupted" && !interruptionHolds(halt.signal, halt.steps, steps)) throw new Malformed();
     if (halt.kind === "unconsumed_failure") {
       const failed = (id: StepId): boolean => {
         const s = steps.find((r) => r.stepId === id);

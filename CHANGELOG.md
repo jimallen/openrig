@@ -10,6 +10,15 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### An interrupted `rig graph run` stops its running step and says so (workspaces-wp0fx)
+
+- Symptom: Ctrl-C (or a `SIGTERM`, or a closed terminal) ended `rig graph run` at once, but the step it had started ran on to its end with nobody waiting for it, and `rig graph inspect` still showed the run as `running`. Under a wrapper that caps heavy work, the slot was freed while the heavy step kept working.
+- Now `rig graph run` and `rig graph resume` first stop every running step and everything it started: `SIGTERM`, then `SIGKILL` for what is left after 5 s. The run is saved as halted with the reason `interrupted` (the signal and the steps it stopped), and the packet prints the `rig graph resume` command.
+- A stopped step keeps no receipt, so a resume from any step runs it again, even when it answered the stop with exit 0. A step that had already finished keeps its receipt.
+- The exit code is 130 for `SIGINT`, 143 for `SIGTERM` and 129 for `SIGHUP`. Before, the process died of the signal, which a shell shows as the same numbers.
+- `rig usage edg` counts these runs under the fallback cause `interrupted`.
+- Not covered: a `SIGKILL` sent to `rig graph run` itself still leaves its step running and the run marked `running`. A process that a step detached from itself is not stopped.
+
 ### rig usage edg counts Claude Code's native Code Mode (workspaces-vf4pb.5)
 
 - Symptom: `rig usage edg` (and System > Cost in the TUI) showed every Claude seat as `openrig_code_exec: calls=0`, even after thousands of `REPL` cells, and `code_mode_share` could not count a Claude seat's Code Mode graph as verified. Only OpenRig's own executor and Codex `exec` cells were counted.

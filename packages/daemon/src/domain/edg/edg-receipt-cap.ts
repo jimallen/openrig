@@ -52,6 +52,7 @@ function haltText(reason: HaltReason): string {
     case "unconsumed_failure": return reason.steps.length === 1
       ? `unconsumed failure at ${reason.steps.join(", ")} (no guard reads its exit)`
       : `unconsumed failures at ${reason.steps.join(", ")} (no guard reads their exit)`;
+    case "interrupted": return reason.steps.length === 0 ? `interrupted by ${reason.signal} between steps` : `interrupted by ${reason.signal}: stopped ${reason.steps.join(", ")}`;
   }
 }
 
@@ -64,13 +65,15 @@ function stateText(record: StepRecord | undefined, halt: HaltReason | undefined)
   if (!record) return "unknown";
   if (record.state === "ran" && record.receipt) return `${outcomeText(record.receipt.outcome)}${seconds(record)}`;
   if (record.state === "skipped") return halt?.kind === "guard_miss" && halt.step === record.stepId ? "skipped (guard miss)" : "skipped";
+  if (halt?.kind === "interrupted" && halt.steps.includes(record.stepId)) return "stopped (interrupted)";
   return "not run";
 }
 
-/** The step a seat should resume from: the first step that ran and did not succeed, else the step the attempt halted at, else the first
+/** The step a seat should resume from: the first step an interruption stopped, else the first step that ran and did not succeed, else the step the attempt halted at, else the first
  *  step that did not run. Null when the run is complete. */
 export function resumeStepOf(spec: GraphSpec, run: GraphRun): StepId | null {
   if (run.status !== "halted") return null;
+  if (run.halt?.kind === "interrupted" && run.halt.steps[0] !== undefined) return run.halt.steps[0];
   for (const s of spec.steps) {
     const r = recordOf(run, s.id);
     if (r?.state === "ran" && r.receipt && !outcomeSucceeded(r.receipt.outcome)) return s.id;

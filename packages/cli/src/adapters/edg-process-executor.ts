@@ -2,6 +2,18 @@ import { spawn } from "node:child_process";
 import { closeSync, constants, openSync, writeSync } from "node:fs";
 import { EDG_LIMITS, type SpillTarget, type StepExecution, type StepExecutor, type StepObservation, type StepOutcome } from "@openrig/daemon/edg";
 
+/** How long a step's process group has between SIGTERM and SIGKILL, after a timeout or an interruption. */
+const KILL_GRACE_MS = 5_000;
+const GROUP_POLL_MS = 50;
+
+/** What tells the executor to stop its running step (EdgProcessInterruption). */
+export interface InterruptSource { onInterrupt(listener: (signal: string) => void): () => void }
+
+/** Whether any process of the group is left. EPERM means one is there that this user may not signal. */
+function groupAlive(pgid: number): boolean {
+  try { process.kill(-pgid, 0); return true; } catch (error) { return error instanceof Error && "code" in error && error.code === "EPERM"; }
+}
+
 function errorOf(error: unknown): Error { return error instanceof Error ? error : new Error(String(error)); }
 
 export class StreamCapture {
@@ -40,6 +52,8 @@ export class StreamCapture {
 
 /** Runs literal argv in a separate process group; the store supplies the only output paths. */
 export class EdgProcessExecutor implements StepExecutor {
+  private readonly interruption: InterruptSource | undefined;
+  constructor(interruption?: InterruptSource) { this.interruption = interruption; }
   async execute(step: StepExecution, spill: SpillTarget): Promise<StepObservation> {
     if (!Number.isInteger(step.tailBytes) || step.tailBytes < 1 || step.tailBytes > EDG_LIMITS.maxOutputBytes.ceiling) throw new Error("invalid tail bound");
     const program = step.argv[0];
@@ -53,6 +67,8 @@ export class EdgProcessExecutor implements StepExecutor {
     const startedAt = new Date().toISOString() as StepObservation["startedAt"];
     const env: NodeJS.ProcessEnv = step.env.kind === "inherit" ? { ...process.env }
       : Object.fromEntries(step.env.names.filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]]));
+    let interruptedBy: string | undefined;
+    let stopListening = (): void => undefined;
     try {
       const outcome = await new Promise<StepOutcome>((resolve, reject) => {
         const child = spawn(program, step.argv.slice(1), { cwd: step.cwd, env, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -61,8 +77,9 @@ export class EdgProcessExecutor implements StepExecutor {
         let timedOut = false;
         let closeResult: { code: number | null; signal: NodeJS.Signals | null } | undefined;
         let escalationComplete = false;
+        const stopping = (): boolean => timedOut || interruptedBy !== undefined;
         const finish = (): void => {
-          if (closeResult === undefined || (timedOut && !escalationComplete)) return;
+          if (closeResult === undefined || (stopping() && !escalationComplete)) return;
           if (failure !== undefined) reject(failure);
           else if (spawnError !== undefined) resolve({ kind: "spawn_failed", reason: spawnError });
           else if (timedOut) resolve({ kind: "timed_out" });
@@ -78,10 +95,34 @@ export class EdgProcessExecutor implements StepExecutor {
           }
         };
         const timer = setTimeout(() => {
+          if (stopping()) return;
           timedOut = true;
           killGroup("SIGTERM");
-          setTimeout(() => { killGroup("SIGKILL"); escalationComplete = true; finish(); }, 5000);
+          setTimeout(() => { killGroup("SIGKILL"); escalationComplete = true; finish(); }, KILL_GRACE_MS);
         }, step.timeoutMs);
+        // workspaces-wp0fx: SIGTERM to the group, SIGKILL to what is left after the grace, and an end as soon as the group is gone. Once it
+        // has been seen gone it is never signalled again: its number may belong to someone else by then. A signal that cannot be delivered
+        // does not fail the step, or the run would stay recorded as running.
+        const stopFor = (signal: string): void => {
+          if (closeResult !== undefined || stopping()) return;
+          interruptedBy = signal;
+          clearTimeout(timer);
+          const pgid = child.pid;
+          const send = (kill: NodeJS.Signals): void => { if (pgid !== undefined) { try { process.kill(-pgid, kill); } catch { /* gone, or not ours to signal */ } } };
+          let gone = pgid === undefined;
+          const deadline = Date.now() + KILL_GRACE_MS;
+          const end = (): void => { clearInterval(watch); escalationComplete = true; finish(); };
+          const watch = setInterval(() => {
+            gone ||= pgid !== undefined && !groupAlive(pgid);
+            if (gone && closeResult !== undefined) { end(); return; }
+            if (Date.now() < deadline) return;
+            if (!gone) send("SIGKILL");
+            // A process that left the group can still hold the pipes open; the run does not wait for it.
+            child.stdout.destroy(); child.stderr.destroy();
+            end();
+          }, GROUP_POLL_MS);
+          send("SIGTERM");
+        };
         child.on("error", error => { spawnError = error.message; });
         child.stdout.on("data", (chunk: Buffer) => { try { stdout.append(chunk); } catch (error) { failure = errorOf(error); killGroup("SIGKILL"); } });
         child.stderr.on("data", (chunk: Buffer) => { try { stderr.append(chunk); } catch (error) { failure = errorOf(error); killGroup("SIGKILL"); } });
@@ -90,10 +131,11 @@ export class EdgProcessExecutor implements StepExecutor {
           closeResult = { code, signal };
           finish();
         });
+        stopListening = this.interruption?.onInterrupt(stopFor) ?? stopListening;
       });
       return { outcome, stdoutTail: stdout.text(), stderrTail: stderr.text(), stdoutBytes: stdout.bytes, stderrBytes: stderr.bytes,
         stdoutComplete: stdout.complete(), stderrComplete: stderr.complete(),
-        startedAt, finishedAt: new Date().toISOString() as StepObservation["finishedAt"] };
-    } finally { closeSync(stdoutFd); closeSync(stderrFd); }
+        startedAt, finishedAt: new Date().toISOString() as StepObservation["finishedAt"], ...(interruptedBy !== undefined ? { interruptedBy } : {}) };
+    } finally { stopListening(); closeSync(stdoutFd); closeSync(stderrFd); }
   }
 }

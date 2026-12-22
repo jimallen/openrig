@@ -2,7 +2,8 @@
 // Thin CLI command wiring the pure EDG core (@openrig/daemon/edg: EdgRunner, validateGraph)
 // to U3's local outbound adapters (EdgProcessExecutor, EdgFileStore, EdgWorkingDirectory).
 // Runs locally in the invoking seat's process; run/resume report the saved snapshot to /api/graphs/record best-effort (local-first stays authoritative).
-// Exit codes: 0 complete/valid/inspected, 2 halted, 3 invalid graph/input/syntax, 4 refused/locked/unknown.
+// Exit codes: 0 complete/valid/inspected, 2 halted, 3 invalid graph/input/syntax, 4 refused/locked/unknown; 129, 130 or 143 when SIGHUP,
+// SIGINT or SIGTERM interrupted the run (workspaces-wp0fx: its running steps are stopped and the run is saved first).
 import { join } from "node:path";
 import { Command } from "commander";
 import { ulid } from "ulid";
@@ -27,6 +28,7 @@ import { EdgFileStore } from "../adapters/edg-file-store.js";
 import { EdgHttpReporter } from "../adapters/edg-http-reporter.js";
 import { EdgJevSelector } from "../adapters/edg-jev-selector.js";
 import { EdgProcessExecutor } from "../adapters/edg-process-executor.js";
+import { EdgProcessInterruption, exitCodeOfSignal } from "../adapters/edg-process-interruption.js";
 import { EdgWorkingDirectory } from "../adapters/edg-working-directory.js";
 import { GRAPH_INPUT_MAX_BYTES, readBoundedFile, readBoundedStdin } from "../edg-input.js";
 import { ConfigStore } from "../config-store.js";
@@ -48,7 +50,7 @@ export interface GraphDeps {
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
   setExitCode?: (code: number) => void;
-  createRunner?: (openRigHome: string, cwd: string, selector?: StepSelector) => EdgRunner;
+  createRunner?: (openRigHome: string, cwd: string, selector?: StepSelector, interruption?: EdgProcessInterruption) => EdgRunner;
   /** Override reporting for an isolated caller; null disables it. */
   reporter?: EdgReporter | null;
   jevEnv?: NodeJS.ProcessEnv;
@@ -64,7 +66,7 @@ interface ResolvedGraphDeps {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   setExitCode: (code: number) => void;
-  createRunner: (openRigHome: string, cwd: string, selector?: StepSelector) => EdgRunner;
+  createRunner: (openRigHome: string, cwd: string, selector?: StepSelector, interruption?: EdgProcessInterruption) => EdgRunner;
   jevEnv?: NodeJS.ProcessEnv;
   jevFetch?: typeof fetch;
   jevReadFile?: typeof readBounded;
@@ -103,9 +105,10 @@ function edgWallPolicyOf(openRigHome: string): EdgWallPolicy {
   return reading.ok ? reading.policy : EdgWallPolicy.default;
 }
 
-function defaultCreateRunner(openRigHome: string, cwd: string, selector: StepSelector | undefined, reporter: EdgReporter | null, stderr: (text: string) => void): EdgRunner {
+function defaultCreateRunner(openRigHome: string, cwd: string, selector: StepSelector | undefined, interruption: EdgProcessInterruption | undefined, reporter: EdgReporter | null, stderr: (text: string) => void): EdgRunner {
   return new EdgRunner({
-    executor: new EdgProcessExecutor(),
+    executor: new EdgProcessExecutor(interruption),
+    ...(interruption ? { interruption } : {}),
     store: new EdgFileStore(openRigHome),
     workingDirectory: new EdgWorkingDirectory(cwd),
     // workspaces-vqugr: the rig-body guard, then the operator's policies.edg.pre_tool_use_guard (read as set, so an invalid value
@@ -131,7 +134,7 @@ function resolveDeps(override?: GraphDeps): ResolvedGraphDeps {
     stdout: override?.stdout ?? ((text: string) => { process.stdout.write(text); }),
     stderr,
     setExitCode: override?.setExitCode ?? ((code: number) => { process.exitCode = code; }),
-    createRunner: override?.createRunner ?? ((home, cwd, selector) => defaultCreateRunner(home, cwd, selector, reporter, stderr)),
+    createRunner: override?.createRunner ?? ((home, cwd, selector, interruption) => defaultCreateRunner(home, cwd, selector, interruption, reporter, stderr)),
     ...(override?.jevEnv !== undefined ? { jevEnv: override.jevEnv } : {}),
     ...(override?.jevFetch !== undefined ? { jevFetch: override.jevFetch } : {}),
     ...(override?.jevReadFile !== undefined ? { jevReadFile: override.jevReadFile } : {}),
@@ -166,18 +169,11 @@ function resolveJevSelector(opts: JevOptions, deps: ResolvedGraphDeps): ResolveS
   };
 }
 
-async function withSignalStop<T>(selector: EdgJevSelector | undefined, fn: () => Promise<T>): Promise<T> {
-  if (!selector) return fn();
-  const stop = (): void => { selector.stop(); };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-  try {
-    return await fn();
-  } finally {
-    process.off("SIGINT", stop);
-    process.off("SIGTERM", stop);
-    selector.stop();
-  }
+/** Runs `fn` with the interrupt signals taken over: they stop the running steps and any Jev request, and the run is saved as interrupted. */
+async function withInterruption<T>(selector: EdgJevSelector | undefined, fn: (interruption: EdgProcessInterruption) => Promise<T>): Promise<T> {
+  const interruption = new EdgProcessInterruption();
+  if (selector) interruption.onInterrupt(() => { selector.stop(); });
+  try { return await interruption.during(() => fn(interruption)); } finally { selector?.stop(); }
 }
 
 function parseGraphId(raw: string): GraphId | null {
@@ -279,7 +275,7 @@ function emitRunnerResult(
     ? GRAPH_EXIT_COMPLETE
     : result.run.status === "complete"
       ? GRAPH_EXIT_COMPLETE
-      : GRAPH_EXIT_HALTED;
+      : (result.run.halt?.kind === "interrupted" ? exitCodeOfSignal(result.run.halt.signal) : null) ?? GRAPH_EXIT_HALTED;
   deps.setExitCode(exitCode);
 
   if (json) {
@@ -342,8 +338,8 @@ export function graphCommand(depsOverride?: GraphDeps): Command {
         return;
       }
       try {
-        const result = await withSignalStop(selectorRes.selector, () => {
-          const runner = deps.createRunner(deps.openRigHome(), deps.cwd(), selectorRes.selector);
+        const result = await withInterruption(selectorRes.selector, (interruption) => {
+          const runner = deps.createRunner(deps.openRigHome(), deps.cwd(), selectorRes.selector, interruption);
           return runner.run(input.wire);
         });
         emitRunnerResult(deps, result, json, "execute");
@@ -380,8 +376,8 @@ export function graphCommand(depsOverride?: GraphDeps): Command {
         return;
       }
       try {
-        const result = await withSignalStop(selectorRes.selector, () => {
-          const runner = deps.createRunner(deps.openRigHome(), deps.cwd(), selectorRes.selector);
+        const result = await withInterruption(selectorRes.selector, (interruption) => {
+          const runner = deps.createRunner(deps.openRigHome(), deps.cwd(), selectorRes.selector, interruption);
           return runner.resume(graphId, fromStep);
         });
         emitRunnerResult(deps, result, json, "execute");

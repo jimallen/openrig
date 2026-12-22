@@ -35,6 +35,15 @@ export interface StepObservation {
   readonly stderrBytes: number;
   readonly startedAt: Instant;
   readonly finishedAt: Instant;
+  /** Set only when the step was still running at the run's interruption and was stopped for it: the signal. What the step did then (its
+   *  outcome, a clean exit included) is not its result, so the run keeps no receipt of it (INV-INTERRUPTED-NO-RECEIPT). */
+  readonly interruptedBy?: string;
+}
+
+/** The run's interruption (workspaces-wp0fx): a signal that asks the whole run to stop. Once it is there it never changes. */
+export interface RunInterruption {
+  /** The signal's name (SIGINT, SIGTERM, ...), or null while nothing has asked the run to stop. */
+  interruptedBy(): string | null;
 }
 
 /** Runs one exec step. Never throws for anything the step did: a missing program is an outcome (spawn_failed), so is a timeout. */
