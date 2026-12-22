@@ -30,6 +30,8 @@ import {
   pairedTokenProblems,
 } from "./handback-token-compare-core.mjs";
 
+/** @import { ExecNode, GraphSpec, HandbackOptionInput, StepPackOptionInput } from "./handback-check-graph-core.mjs" */
+
 scrubInheritedGitEnv();
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
@@ -58,7 +60,16 @@ const BASE_STEP = {
   touched: ["packages/daemon/src/domain/stored-json.ts", "packages/daemon/test/snapshot-data-boundary.test.ts"],
 };
 
-const byId = (spec) => Object.fromEntries(spec.nodes.map((n) => [n.id, n]));
+/**
+ * @param {GraphSpec} spec
+ * @param {string} id
+ * @returns {ExecNode}
+ */
+function nodeOf(spec, id) {
+  const node = spec.nodes.find((n) => n.id === id);
+  assert.ok(node, "graph has no node " + id);
+  return node;
+}
 
 test("hq6or: hand-back graph builds fail-fast DAG with diff-based reaching, pinned censuses, and standard FIFO heavy-run (N1)", () => {
   const spec = buildHandbackGraph({ ...BASE_HANDBACK, heavyRun: "/w/heavy-run" });
@@ -72,34 +83,33 @@ test("hq6or: hand-back graph builds fail-fast DAG with diff-based reaching, pinn
   });
   assert.deepEqual(spec.nodes.map((n) => n.id), HANDBACK_STAGES);
 
-  const nodes = byId(spec);
-  assert.equal(nodes["verify-head"].depends_on, undefined);
-  assert.deepEqual(nodes.build.depends_on, ["verify-head"]);
-  assert.deepEqual(nodes.typecheck.depends_on, ["build"]);
-  assert.deepEqual(nodes.lint.depends_on, ["typecheck"]);
-  assert.deepEqual(nodes.reaching.depends_on, ["lint"]);
-  assert.deepEqual(nodes.censuses.depends_on, ["reaching"]);
-  assert.deepEqual(nodes["ddd-diff"].depends_on, ["censuses"]);
-  assert.deepEqual(nodes["head-after"].depends_on, ["ddd-diff"]);
-  assert.deepEqual(nodes["head-after"].guard, { op: "always" });
-  assert.deepEqual(nodes.green.depends_on, ["ddd-diff", "head-after"]);
-  assert.deepEqual(nodes.green.guard, { op: "all_deps_exit_code", eq: 0 });
-  assert.deepEqual(nodes.green.argv, ["true"]);
+  assert.equal(nodeOf(spec, "verify-head").depends_on, undefined);
+  assert.deepEqual(nodeOf(spec, "build").depends_on, ["verify-head"]);
+  assert.deepEqual(nodeOf(spec, "typecheck").depends_on, ["build"]);
+  assert.deepEqual(nodeOf(spec, "lint").depends_on, ["typecheck"]);
+  assert.deepEqual(nodeOf(spec, "reaching").depends_on, ["lint"]);
+  assert.deepEqual(nodeOf(spec, "censuses").depends_on, ["reaching"]);
+  assert.deepEqual(nodeOf(spec, "ddd-diff").depends_on, ["censuses"]);
+  assert.deepEqual(nodeOf(spec, "head-after").depends_on, ["ddd-diff"]);
+  assert.deepEqual(nodeOf(spec, "head-after").guard, { op: "always" });
+  assert.deepEqual(nodeOf(spec, "green").depends_on, ["ddd-diff", "head-after"]);
+  assert.deepEqual(nodeOf(spec, "green").guard, { op: "all_deps_exit_code", eq: 0 });
+  assert.deepEqual(nodeOf(spec, "green").argv, ["true"]);
 
   // Heavy stages use standard FIFO heavy-run without HEAVY_RUN_PRIORITY=1 (reserved for CoS merge gate).
-  assert.deepEqual(nodes["verify-head"].argv.slice(0, 4), ["node", "scripts/run-handback-check.mjs", "--stage", "verify-head"]);
-  assert.deepEqual(nodes.build.argv.slice(0, 2), ["/w/heavy-run", "node"]);
-  assert.deepEqual(nodes.censuses.argv.slice(0, 2), ["/w/heavy-run", "node"]);
+  assert.deepEqual(nodeOf(spec, "verify-head").argv.slice(0, 4), ["node", "scripts/run-handback-check.mjs", "--stage", "verify-head"]);
+  assert.deepEqual(nodeOf(spec, "build").argv.slice(0, 2), ["/w/heavy-run", "node"]);
+  assert.deepEqual(nodeOf(spec, "censuses").argv.slice(0, 2), ["/w/heavy-run", "node"]);
   for (const node of spec.nodes) {
     assert.ok(!node.argv.includes("HEAVY_RUN_PRIORITY=1"), `node ${node.id} must not use merge-gate priority lane`);
   }
-  assert.ok(nodes.reaching.argv.includes("--base") && nodes.reaching.argv.includes(BASE_SHA));
-  assert.ok(nodes.reaching.argv.includes("--expect-head") && nodes.reaching.argv.includes(SHA));
-  assert.ok(nodes.censuses.argv.includes("--expect-head") && nodes.censuses.argv.includes(SHA));
+  assert.ok(nodeOf(spec, "reaching").argv.includes("--base") && nodeOf(spec, "reaching").argv.includes(BASE_SHA));
+  assert.ok(nodeOf(spec, "reaching").argv.includes("--expect-head") && nodeOf(spec, "reaching").argv.includes(SHA));
+  assert.ok(nodeOf(spec, "censuses").argv.includes("--expect-head") && nodeOf(spec, "censuses").argv.includes(SHA));
 
   // Explicit --reaching-none mode passes flag + reason through to reaching stage.
   const docsSpec = buildHandbackGraph({ ...BASE_HANDBACK, reachingNone: true, reachingNoneReason: "docs-only update" });
-  const docsReachingArgv = byId(docsSpec).reaching.argv;
+  const docsReachingArgv = nodeOf(docsSpec, "reaching").argv;
   assert.ok(docsReachingArgv.includes("--reaching-none"));
   assert.ok(docsReachingArgv.includes("docs-only update"));
 });
@@ -108,18 +118,17 @@ test("hq6or F001 + F004: step-pack graph requires step-red before build/tests an
   const spec = buildStepPackGraph({ ...BASE_STEP, sha: SHA, heavyRun: "/w/heavy-run" });
   assert.equal(spec.graph_id, stepPackGraphIdOf("hq6or", "step-1"));
   assert.deepEqual(spec.nodes.map((n) => n.id), ["verify-head", "step-red", "build", "step-tests", "step-lint", "step-typecheck", "green"]);
-  const nodes = byId(spec);
-  assert.deepEqual(nodes["step-red"].depends_on, ["verify-head"]);
-  assert.deepEqual(nodes.build.depends_on, ["step-red"]);
-  assert.ok(nodes["step-red"].argv.includes("--base") && nodes["step-red"].argv.includes(BASE_SHA));
+  assert.deepEqual(nodeOf(spec, "step-red").depends_on, ["verify-head"]);
+  assert.deepEqual(nodeOf(spec, "build").depends_on, ["step-red"]);
+  assert.ok(nodeOf(spec, "step-red").argv.includes("--base") && nodeOf(spec, "step-red").argv.includes(BASE_SHA));
   for (const node of spec.nodes) {
     assert.ok(!node.argv.includes("HEAVY_RUN_PRIORITY=1"), `step node ${node.id} must not use merge-gate priority lane`);
   }
 
   const noShaSkipBuild = buildStepPackGraph({ ...BASE_STEP, skipBuild: true });
   assert.deepEqual(noShaSkipBuild.nodes.map((n) => n.id), ["step-red", "step-tests", "step-lint", "step-typecheck", "green"]);
-  assert.equal(byId(noShaSkipBuild)["step-red"].depends_on, undefined);
-  assert.deepEqual(byId(noShaSkipBuild)["step-tests"].depends_on, ["step-red"]);
+  assert.equal(nodeOf(noShaSkipBuild, "step-red").depends_on, undefined);
+  assert.deepEqual(nodeOf(noShaSkipBuild, "step-tests").depends_on, ["step-red"]);
 
   // F001: every mapped package test tsconfig must be the real packages/<pkg>/test/tsconfig.json on disk.
   const plan = typecheckProjectsForFiles([
@@ -175,7 +184,7 @@ test("hq6or F001 runner: step-typecheck runs only targeted tsc --project without
       STAGE_RUNNER, "--stage", "step-typecheck",
       "--worktree", wt, "--log-dir", logs,
       "--touched", "packages/cli/test/queue.test.ts",
-    ], { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ""}` } });
+    ], { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env["PATH"] ?? ""}` } });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.equal(readFileSync(callsLog, "utf8").trim(), "tsc --noEmit --project packages/cli/test/tsconfig.json");
   } finally {
@@ -188,6 +197,7 @@ test("hq6or: option validators reject malformed shas, missing step base, travers
   assert.deepEqual(handbackOptionProblems({ ...BASE_HANDBACK, reachingNone: true, reachingNoneReason: "docs only" }), []);
   assert.deepEqual(stepPackOptionProblems(BASE_STEP), []);
 
+  /** @type {[HandbackOptionInput, RegExp][]} */
   const badHandback = [
     [{ label: `a${"b".repeat(55)}` }, /label must match/],
     [{ sha: "abc123" }, /sha must be a full 40-hex/],
@@ -206,6 +216,7 @@ test("hq6or: option validators reject malformed shas, missing step base, travers
     assert.throws(() => buildHandbackGraph({ ...BASE_HANDBACK, ...override }), pattern);
   }
 
+  /** @type {[StepPackOptionInput, RegExp][]} */
   const badStep = [
     [{ step: "part-1" }, /step must match/],
     [{ base: undefined }, /base must be a full 40-hex/],
@@ -343,7 +354,7 @@ test("hq6or F002: censuses fails closed on malformed JSON, unpinned HEAD, empty 
     const pkgTest = spawnSync(process.execPath, [
       STAGE_RUNNER, "--stage", "step-tests", "--worktree", wt, "--log-dir", logs,
       "--test", "packages/daemon/test/cwd-fixture.test.ts",
-    ], { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ""}` } });
+    ], { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env["PATH"] ?? ""}` } });
     assert.equal(pkgTest.status, 0, pkgTest.stdout + pkgTest.stderr);
     const recorded = readFileSync(cwdCapture, "utf8").trim();
     assert.ok(recorded.endsWith("/packages/daemon ARGS=vitest run test/cwd-fixture.test.ts"), recorded);
@@ -364,11 +375,11 @@ test("hq6or F003: diff-based reaching discovery finds transitive imports + refer
   ];
   const byImport = discoverReachingTests(["packages/daemon/src/domain/a.ts"], files);
   assert.deepEqual(byImport.reaching, ["packages/daemon/test/b.test.ts"]);
-  assert.match(byImport.reasons["packages/daemon/test/b.test.ts"], /^import\(/);
+  assert.match(byImport.reasons["packages/daemon/test/b.test.ts"] ?? "", /^import\(/);
 
   const byRef = discoverReachingTests(["scripts/tool-runner.mjs"], files);
   assert.deepEqual(byRef.reaching, ["scripts/tool-runner.test.mjs"]);
-  assert.match(byRef.reasons["scripts/tool-runner.test.mjs"], /^reference\(/);
+  assert.match(byRef.reasons["scripts/tool-runner.test.mjs"] ?? "", /^reference\(/);
 
   const docsOnly = discoverReachingTests(["docs/notes.md"], files);
   assert.deepEqual(docsOnly.reaching, []);
@@ -380,7 +391,7 @@ test("hq6or F003: diff-based reaching discovery finds transitive imports + refer
     const logs = join(root, "logs");
     mkdirSync(join(wt, "scripts"), { recursive: true });
     mkdirSync(join(wt, "docs"), { recursive: true });
-    const git = (...args) => {
+    const git = (/** @type {string[]} */ ...args) => {
       const r = spawnSync("git", args, { cwd: wt, env: hermeticGitEnv(), encoding: "utf8" });
       assert.equal(r.status, 0, r.stderr);
       return r.stdout.trim();
@@ -447,7 +458,7 @@ test("hq6or F004: step-red catches already-green tests before edit and passes ge
     const wt = join(root, "wt");
     const logs = join(root, "logs");
     mkdirSync(join(wt, "scripts"), { recursive: true });
-    const git = (...args) => {
+    const git = (/** @type {string[]} */ ...args) => {
       const r = spawnSync("git", args, { cwd: wt, env: hermeticGitEnv(), encoding: "utf8" });
       assert.equal(r.status, 0, r.stderr);
       return r.stdout.trim();
@@ -541,7 +552,7 @@ test("hq6or N1 + M8: lint stage runs eslint+shell+python in order and SIGTERM cl
     writeFileSync(fakeNpm, `#!/bin/sh\necho "$@" >> "${npmCalls}"\nif [ "$2" = "$FAIL_SCRIPT" ]; then exit 7; fi\nexit 0\n`);
     chmodSync(fakeNpm, 0o755);
 
-    const lintEnv = { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ""}` };
+    const lintEnv = { ...process.env, PATH: `${binDir}:${process.env["PATH"] ?? ""}` };
     const fullLint = spawnSync(process.execPath, [
       STAGE_RUNNER, "--stage", "lint", "--worktree", wt, "--log-dir", logs,
     ], { encoding: "utf8", env: lintEnv });
@@ -629,7 +640,7 @@ test("hq6or stage runner: verify-head and ddd-diff fail closed on drift, dirty t
     const wt = join(root, "wt");
     const logs = join(root, "logs");
     mkdirSync(wt, { recursive: true });
-    const git = (...args) => {
+    const git = (/** @type {string[]} */ ...args) => {
       const r = spawnSync("git", args, { cwd: wt, env: hermeticGitEnv(), encoding: "utf8" });
       assert.equal(r.status, 0, r.stderr);
       return r.stdout.trim();
@@ -752,7 +763,7 @@ process.exit(0);
       GRAPH_CLI, "run",
       "--label", "hq6or", "--sha", SHA, "--base", BASE_SHA, "--worktree", wt, "--log-dir", logDir,
       "--ddd-report", join(root, "ddd.json"),
-    ], { encoding: "utf8", env: { PATH: `${binDir}:${process.env.PATH ?? ""}` } });
+    ], { encoding: "utf8", env: { PATH: `${binDir}:${process.env["PATH"] ?? ""}` } });
     assert.equal(ran.status, 0, ran.stdout + ran.stderr);
     assert.match(ran.stdout, /^graph hq6or-handback exit=0 /m);
     assert.match(ran.stdout, /^inspect: rig graph inspect hq6or-handback$/m);
@@ -763,7 +774,7 @@ process.exit(0);
       GRAPH_CLI, "run",
       "--label", "hq6or", "--sha", SHA, "--base", BASE_SHA, "--worktree", wt, "--log-dir", logDir,
       "--ddd-report", join(root, "ddd.json"),
-    ], { encoding: "utf8", env: { PATH: `${binDir}:${process.env.PATH ?? ""}` } });
+    ], { encoding: "utf8", env: { PATH: `${binDir}:${process.env["PATH"] ?? ""}` } });
     assert.equal(reuse.status, 2);
     assert.match(reuse.stderr, /is not empty/);
   } finally {
@@ -824,7 +835,7 @@ test("hq6or live EDG proof: deliberately failing step halts (exit 2), resumes cl
     };
     writeFileSync(specFile, `${JSON.stringify(spec, null, 2)}\n`);
 
-    const env = { ...process.env, OPENRIG_HOME: openRigHome, PATH: `${binDir}:${process.env.PATH ?? ""}` };
+    const env = { ...process.env, OPENRIG_HOME: openRigHome, PATH: `${binDir}:${process.env["PATH"] ?? ""}` };
 
     const first = spawnSync("rig", ["graph", "run", "--file", specFile], { cwd: wt, env, encoding: "utf8" });
     assert.equal(first.status, 2, first.stdout + first.stderr);

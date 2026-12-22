@@ -21,11 +21,22 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  areHandbackOptions,
+  areStepPackOptions,
   buildHandbackGraph,
   buildStepPackGraph,
   handbackOptionProblems,
   stepPackOptionProblems,
 } from "./handback-check-graph-core.mjs";
+
+/** @import { GraphSpec, HandbackOptionInput, StepPackOptionInput } from "./handback-check-graph-core.mjs" */
+
+/**
+ * Command-line options of both graph shapes, not validated yet.
+ * @typedef {HandbackOptionInput & StepPackOptionInput & {
+ *   reaching: string[], tests: string[], touched: string[],
+ * }} CliOptions
+ */
 
 const USAGE = [
   "usage:",
@@ -33,8 +44,13 @@ const USAGE = [
   "  handback-check-graph.mjs print-step|run-step --label <id> --step <step-N> --base <40-hex> --worktree <abs> --log-dir <abs> --test <rel> --touched <rel> [--sha <40-hex>] [--heavy-run <abs>] [--skip-build]",
 ].join("\n");
 
+/**
+ * @param {readonly string[]} argv
+ * @returns {{ error: string } | { error?: undefined, command: string | undefined, opts: CliOptions }}
+ */
 function parseArgs(argv) {
   const [command, ...rest] = argv;
+  /** @type {CliOptions} */
   const opts = { reaching: [], tests: [], touched: [] };
   for (let i = 0; i < rest.length; i += 1) {
     const flag = rest[i];
@@ -71,6 +87,12 @@ function parseArgs(argv) {
   return { command, opts };
 }
 
+/**
+ * @param {GraphSpec} spec
+ * @param {{ logDir: string, worktree: string }} opts
+ * @param {string} suffix
+ * @returns {number} the exit code
+ */
 function runSpec(spec, opts, suffix) {
   if (existsSync(opts.logDir) && readdirSync(opts.logDir).length > 0) {
     console.error(`handback-check-graph: log dir ${opts.logDir} is not empty; each run needs a fresh one`);
@@ -93,17 +115,17 @@ function runSpec(spec, opts, suffix) {
   return exit;
 }
 
+/** @returns {number} the exit code */
 function main() {
   const parsed = parseArgs(process.argv.slice(2));
-  if (parsed.error) {
+  if (parsed.error !== undefined) {
     console.error(parsed.error);
     return 2;
   }
   const { command, opts } = parsed;
   if (command === "print" || command === "run") {
-    const problems = handbackOptionProblems(opts);
-    if (problems.length > 0) {
-      console.error(`handback-check-graph: ${problems.join("; ")}`);
+    if (!areHandbackOptions(opts)) {
+      console.error(`handback-check-graph: ${handbackOptionProblems(opts).join("; ")}`);
       return 2;
     }
     const spec = buildHandbackGraph(opts);
@@ -114,9 +136,8 @@ function main() {
     return runSpec(spec, opts, "handback");
   }
   if (command === "print-step" || command === "run-step") {
-    const problems = stepPackOptionProblems(opts);
-    if (problems.length > 0) {
-      console.error(`step-pack-graph: ${problems.join("; ")}`);
+    if (!areStepPackOptions(opts)) {
+      console.error(`step-pack-graph: ${stepPackOptionProblems(opts).join("; ")}`);
       return 2;
     }
     const spec = buildStepPackGraph(opts);

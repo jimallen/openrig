@@ -23,10 +23,36 @@ import {
   discoverReachingTests,
   groupTestFilesByRunner,
   isSafeRepoRelativePath,
+  jsonField,
   parseTestCountOutput,
   typecheckProjectsForFiles,
   validateCensusOutput,
 } from "./handback-check-graph-core.mjs";
+
+/** @import { ChildProcess, SpawnOptionsWithStdioTuple, StdioNull, StdioPipe } from "node:child_process" */
+
+/**
+ * Command-line options of one stage run.
+ * @typedef {object} StageOptions
+ * @property {string} stage
+ * @property {string} worktree
+ * @property {string} logDir
+ * @property {string} [expectHead]
+ * @property {string} [base]
+ * @property {string} [dddReport]
+ * @property {string} [dddValidator]
+ * @property {string} [reachingNoneReason]
+ * @property {string[]} reaching
+ * @property {string[]} tests
+ * @property {string[]} touched
+ * @property {boolean} skipPythonLint
+ * @property {boolean} skipBuild
+ * @property {boolean} reachingNone
+ */
+
+/** @typedef {{ status: number, out: string }} StageResult */
+
+/** @typedef {StageResult & { stdout: string, stderr: string }} CommandResult */
 
 const VALID_STAGES = new Set([
   "verify-head",
@@ -48,10 +74,17 @@ const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
 const SOURCE_SCAN_RE = /^(?:packages\/(?:daemon|cli|ui|tui)\/(?:src|test|scripts|twin)\/|scripts\/).+\.(?:[cm]?[jt]sx?)$/;
 const WORKSPACE_PKGS = ["daemon", "cli", "ui", "tui"];
 
+/** @type {Set<ChildProcess>} */
 const activeChildren = new Set();
 let terminating = false;
+/** @type {number | null} */
 let terminationExitCode = null;
 
+/**
+ * @param {ChildProcess} child
+ * @param {NodeJS.Signals} signal
+ * @returns {void}
+ */
 function killChildTree(child, signal) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const pid = child.pid;
@@ -70,6 +103,10 @@ function killChildTree(child, signal) {
   }
 }
 
+/**
+ * @param {NodeJS.Signals} signal
+ * @returns {void}
+ */
 function handleTerminationSignal(signal) {
   if (terminating) return;
   terminating = true;
@@ -90,6 +127,7 @@ process.on("SIGTERM", () => handleTerminationSignal("SIGTERM"));
 process.on("SIGINT", () => handleTerminationSignal("SIGINT"));
 process.on("SIGHUP", () => handleTerminationSignal("SIGHUP"));
 
+/** @returns {NodeJS.ProcessEnv} */
 function scrubbedEnv() {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
@@ -100,7 +138,12 @@ function scrubbedEnv() {
   return env;
 }
 
+/**
+ * @param {readonly string[]} argv
+ * @returns {{ error: string } | { error?: undefined, opts: StageOptions }}
+ */
 function parseArgs(argv) {
+  /** @type {Omit<StageOptions, "stage" | "worktree" | "logDir"> & Partial<StageOptions>} */
   const opts = {
     reaching: [],
     tests: [],
@@ -139,12 +182,18 @@ function parseArgs(argv) {
     else if (flag === "--touched") opts.touched.push(val);
     else return { error: `unknown flag: ${flag}` };
   }
-  if (!opts.stage || !VALID_STAGES.has(opts.stage)) return { error: `invalid --stage: ${String(opts.stage)}` };
-  if (!opts.worktree || !opts.worktree.startsWith("/")) return { error: "--worktree must be an absolute path" };
-  if (!opts.logDir || !opts.logDir.startsWith("/")) return { error: "--log-dir must be an absolute path" };
-  return { opts };
+  const { stage, worktree, logDir } = opts;
+  if (!stage || !VALID_STAGES.has(stage)) return { error: `invalid --stage: ${String(stage)}` };
+  if (!worktree || !worktree.startsWith("/")) return { error: "--worktree must be an absolute path" };
+  if (!logDir || !logDir.startsWith("/")) return { error: "--log-dir must be an absolute path" };
+  return { opts: { ...opts, stage, worktree, logDir } };
 }
 
+/**
+ * @param {string} cmd
+ * @param {readonly string[]} args
+ * @param {SpawnOptionsWithStdioTuple<StdioNull, StdioPipe, StdioPipe>} options
+ */
 function spawnLiteral(cmd, args, options) {
   if (cmd === "git") return spawn("git", args, options);
   if (cmd === "npm") return spawn("npm", args, options);
@@ -155,6 +204,13 @@ function spawnLiteral(cmd, args, options) {
   throw new Error(`unsupported executable: ${cmd}`);
 }
 
+/**
+ * @param {string} cmd
+ * @param {readonly string[]} args
+ * @param {string} cwd
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {Promise<CommandResult>}
+ */
 function runCmd(cmd, args, cwd, env) {
   return new Promise((resolve) => {
     const child = spawnLiteral(cmd, args, {
@@ -167,6 +223,7 @@ function runCmd(cmd, args, cwd, env) {
     let stdout = "";
     let stderr = "";
     let capturedBytes = 0;
+    /** @type {(target: string, chunk: Buffer) => string} */
     const appendChunk = (target, chunk) => {
       const str = chunk.toString("utf8");
       if (capturedBytes >= MAX_OUTPUT_BYTES) return target;
@@ -175,13 +232,14 @@ function runCmd(cmd, args, cwd, env) {
       capturedBytes += slice.length;
       return target + slice;
     };
-    child.stdout.on("data", (d) => {
+    child.stdout.on("data", (/** @type {Buffer} */ d) => {
       stdout = appendChunk(stdout, d);
     });
-    child.stderr.on("data", (d) => {
+    child.stderr.on("data", (/** @type {Buffer} */ d) => {
       stderr = appendChunk(stderr, d);
     });
     let finished = false;
+    /** @type {(status: number, errMsg: string) => void} */
     const done = (status, errMsg) => {
       if (finished) return;
       finished = true;
@@ -197,6 +255,13 @@ function runCmd(cmd, args, cwd, env) {
   });
 }
 
+/**
+ * @param {string} worktree
+ * @param {string} baseSha
+ * @param {string} destDir
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {Promise<StageResult>}
+ */
 function extractBaseArchive(worktree, baseSha, destDir, env) {
   return new Promise((resolve) => {
     const git = spawn("git", ["-c", "core.hooksPath=/dev/null", "archive", "--format=tar", baseSha], {
@@ -214,11 +279,13 @@ function extractBaseArchive(worktree, baseSha, destDir, env) {
     activeChildren.add(git);
     activeChildren.add(tar);
     let errText = "";
-    git.stderr.on("data", (d) => { errText += d.toString("utf8"); });
-    tar.stderr.on("data", (d) => { errText += d.toString("utf8"); });
+    git.stderr.on("data", (/** @type {Buffer} */ d) => { errText += d.toString("utf8"); });
+    tar.stderr.on("data", (/** @type {Buffer} */ d) => { errText += d.toString("utf8"); });
     tar.stdin.on("error", () => {});
     git.stdout.pipe(tar.stdin);
+    /** @type {number | null} */
     let gitCode = null;
+    /** @type {number | null} */
     let tarCode = null;
     let settled = false;
     const finish = () => {
@@ -236,6 +303,11 @@ function extractBaseArchive(worktree, baseSha, destDir, env) {
   });
 }
 
+/**
+ * @param {StageOptions} opts
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {Promise<StageResult>}
+ */
 async function runVerifyHead(opts, env) {
   if (!opts.expectHead || !SHA_RE.test(opts.expectHead)) {
     return { status: 2, out: "verify-head FAIL: --expect-head must be a full 40-hex sha\n" };
@@ -254,6 +326,12 @@ async function runVerifyHead(opts, env) {
   return { status: 0, out: `verify-head ok: ${actual}, clean\n` };
 }
 
+/**
+ * @param {readonly string[]} files
+ * @param {string} worktree
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {Promise<StageResult>}
+ */
 async function runTestList(files, worktree, env) {
   if (!Array.isArray(files) || files.length === 0) {
     return { status: 2, out: "test runner FAIL: no test files specified\n" };
@@ -286,6 +364,11 @@ async function runTestList(files, worktree, env) {
   return { status: 0, out: `${out}tests ok: ${totalPassed} passed across ${files.length} file(s)\n` };
 }
 
+/**
+ * @param {StageOptions} opts
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {Promise<StageResult>}
+ */
 async function runReaching(opts, env) {
   if (!opts.base || !SHA_RE.test(opts.base) || !opts.expectHead || !SHA_RE.test(opts.expectHead)) {
     return { status: 2, out: "reaching FAIL: --base and --expect-head must be full 40-hex shas\n" };
@@ -311,6 +394,7 @@ async function runReaching(opts, env) {
     return { status: 1, out: `reaching FAIL: git ls-files failed:\n${lsRes.out}` };
   }
   const trackedPaths = lsRes.stdout.split("\n").map((s) => s.trim()).filter((p) => SOURCE_SCAN_RE.test(p));
+  /** @type {{ path: string, content: string }[]} */
   const repoFiles = [];
   for (const rel of trackedPaths) {
     const abs = join(opts.worktree, rel);
@@ -346,6 +430,11 @@ async function runReaching(opts, env) {
   return { status: runRes.status, out: `${header}${runRes.out}` };
 }
 
+/**
+ * @param {string} worktree
+ * @param {string} tmpRoot
+ * @returns {void}
+ */
 function linkIsolatedNodeModules(worktree, tmpRoot) {
   const srcNm = join(worktree, "node_modules");
   if (!existsSync(srcNm)) return;
@@ -365,6 +454,11 @@ function linkIsolatedNodeModules(worktree, tmpRoot) {
   }
 }
 
+/**
+ * @param {StageOptions} opts
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {Promise<StageResult>}
+ */
 async function runStepRed(opts, env) {
   if (!opts.base || !SHA_RE.test(opts.base)) {
     return { status: 2, out: "step-red FAIL: --base must be a full 40-hex sha\n" };
@@ -440,6 +534,10 @@ async function runStepRed(opts, env) {
   }
 }
 
+/**
+ * @param {string | undefined} explicitPath
+ * @returns {string | null}
+ */
 function resolveDddValidator(explicitPath) {
   if (explicitPath) return existsSync(explicitPath) ? explicitPath : null;
   const home = homedir();
@@ -451,6 +549,11 @@ function resolveDddValidator(explicitPath) {
   return candidates.find((p) => existsSync(p)) ?? null;
 }
 
+/**
+ * @param {StageOptions} opts
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {Promise<StageResult>}
+ */
 async function runDddDiff(opts, env) {
   if (!opts.dddReport || !existsSync(opts.dddReport)) {
     return { status: 1, out: `ddd-diff FAIL: missing --ddd-report file (${String(opts.dddReport)})\n` };
@@ -458,22 +561,29 @@ async function runDddDiff(opts, env) {
   if (!opts.expectHead || !SHA_RE.test(opts.expectHead) || !opts.base || !SHA_RE.test(opts.base)) {
     return { status: 2, out: "ddd-diff FAIL: --expect-head and --base must be full 40-hex shas\n" };
   }
+  /** @type {unknown} */
   let report;
   try {
     report = JSON.parse(readFileSync(opts.dddReport, "utf8"));
   } catch (err) {
-    return { status: 1, out: `ddd-diff FAIL: invalid JSON in ${opts.dddReport}: ${err.message}\n` };
+    return { status: 1, out: `ddd-diff FAIL: invalid JSON in ${opts.dddReport}: ${err instanceof Error ? err.message : String(err)}\n` };
   }
+  const mode = jsonField(report, "mode");
+  const scope = jsonField(report, "scope");
+  const includeExisting = jsonField(scope, "include_existing");
+  const headRevision = jsonField(scope, "head_revision");
+  const baseRevision = jsonField(scope, "base_revision");
+  /** @type {string[]} */
   const problems = [];
-  if (report?.mode !== "diff") problems.push(`report.mode must be "diff" (got ${JSON.stringify(report?.mode)})`);
-  if (report?.scope?.include_existing !== false) {
-    problems.push(`report.scope.include_existing must be false (got ${JSON.stringify(report?.scope?.include_existing)})`);
+  if (mode !== "diff") problems.push(`report.mode must be "diff" (got ${JSON.stringify(mode)})`);
+  if (includeExisting !== false) {
+    problems.push(`report.scope.include_existing must be false (got ${JSON.stringify(includeExisting)})`);
   }
-  if (report?.scope?.head_revision !== opts.expectHead) {
-    problems.push(`report.scope.head_revision (${String(report?.scope?.head_revision)}) does not match --expect-head (${opts.expectHead})`);
+  if (headRevision !== opts.expectHead) {
+    problems.push(`report.scope.head_revision (${String(headRevision)}) does not match --expect-head (${opts.expectHead})`);
   }
-  if (report?.scope?.base_revision !== opts.base) {
-    problems.push(`report.scope.base_revision (${String(report?.scope?.base_revision)}) does not match --base (${opts.base})`);
+  if (baseRevision !== opts.base) {
+    problems.push(`report.scope.base_revision (${String(baseRevision)}) does not match --base (${opts.base})`);
   }
   if (problems.length > 0) {
     return { status: 1, out: `ddd-diff FAIL:\n${problems.map((p) => `  - ${p}`).join("\n")}\n` };
@@ -484,10 +594,16 @@ async function runDddDiff(opts, env) {
   }
   const r = await runCmd("python3", [validator, opts.dddReport, "--fail-on", "error"], opts.worktree, env);
   if (r.status !== 0) return { status: r.status, out: `ddd-diff FAIL (report.py exit ${r.status}):\n${r.out}` };
-  const summary = `ddd-diff ok: status=${String(report.status)} findings=${Array.isArray(report.findings) ? report.findings.length : "?"} base=${opts.base.slice(0, 9)} head=${opts.expectHead.slice(0, 9)}\n`;
+  const findings = jsonField(report, "findings");
+  const summary = `ddd-diff ok: status=${String(jsonField(report, "status"))} findings=${Array.isArray(findings) ? findings.length : "?"} base=${opts.base.slice(0, 9)} head=${opts.expectHead.slice(0, 9)}\n`;
   return { status: 0, out: `${summary}${r.out}` };
 }
 
+/**
+ * @param {StageOptions} opts
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {Promise<StageResult>}
+ */
 async function runCensuses(opts, env) {
   if (!opts.expectHead || !SHA_RE.test(opts.expectHead)) {
     return { status: 2, out: "censuses FAIL: --expect-head must be a full 40-hex sha\n" };
@@ -503,6 +619,11 @@ async function runCensuses(opts, env) {
   return { status: 0, out: check.summary };
 }
 
+/**
+ * @param {StageOptions} opts
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {Promise<StageResult>}
+ */
 async function runStepTypecheck(opts, env) {
   const plan = typecheckProjectsForFiles(opts.touched);
   let out = "";
@@ -522,9 +643,10 @@ async function runStepTypecheck(opts, env) {
   return { status: 0, out };
 }
 
+/** @returns {Promise<number>} the exit code */
 async function main() {
   const parsed = parseArgs(process.argv.slice(2));
-  if (parsed.error) {
+  if (parsed.error !== undefined) {
     console.error(`run-handback-check: ${parsed.error}`);
     return 2;
   }
@@ -534,6 +656,7 @@ async function main() {
   if (existsSync(exitFile)) rmSync(exitFile);
 
   const env = scrubbedEnv();
+  /** @type {StageResult | undefined} */
   let result;
   if (opts.stage === "verify-head" || opts.stage === "head-after") {
     result = await runVerifyHead(opts, env);

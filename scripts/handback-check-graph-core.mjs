@@ -14,6 +14,107 @@
 //      `step-red` verifies the named test(s) fail RED against `--base` before the edit so an
 //      already-green test is caught before `green`.
 
+/**
+ * Options of a hand-back check graph before validation, as a caller or the command line supplies them.
+ * @typedef {object} HandbackOptionInput
+ * @property {string | undefined} [label]
+ * @property {string | undefined} [sha]
+ * @property {string | undefined} [base]
+ * @property {string | undefined} [worktree]
+ * @property {string | undefined} [logDir]
+ * @property {string | undefined} [dddReport]
+ * @property {string | undefined} [dddValidator]
+ * @property {string | undefined} [heavyRun]
+ * @property {string[] | undefined} [reaching]
+ * @property {boolean | undefined} [reachingNone]
+ * @property {string | undefined} [reachingNoneReason]
+ * @property {boolean | undefined} [skipPythonLint]
+ */
+
+/**
+ * How the reaching stage picks its tests: from the diff, or none for a stated reason.
+ * @typedef {{ reachingNone: true, reachingNoneReason: string }
+ *   | { reachingNone?: false | undefined }} ReachingChoice
+ */
+
+/**
+ * Valid hand-back options: `handbackOptionProblems` found nothing wrong with them.
+ * @typedef {HandbackOptionInput & ReachingChoice & {
+ *   label: string, sha: string, base: string, worktree: string, logDir: string, dddReport: string,
+ * }} HandbackOptions
+ */
+
+/**
+ * Options of a Step-Pack step graph before validation.
+ * @typedef {object} StepPackOptionInput
+ * @property {string | undefined} [label]
+ * @property {string | undefined} [step]
+ * @property {string | undefined} [base]
+ * @property {string | undefined} [sha]
+ * @property {string | undefined} [worktree]
+ * @property {string | undefined} [logDir]
+ * @property {string | undefined} [heavyRun]
+ * @property {string[] | undefined} [tests]
+ * @property {string[] | undefined} [touched]
+ * @property {boolean | undefined} [skipBuild]
+ */
+
+/**
+ * Valid Step-Pack options: `stepPackOptionProblems` found nothing wrong with them.
+ * @typedef {StepPackOptionInput & {
+ *   label: string, step: string, base: string, worktree: string, logDir: string,
+ *   tests: string[], touched: string[],
+ * }} StepPackOptions
+ */
+
+/** @typedef {{ op: "always" } | { op: "all_deps_exit_code", eq: number }} GraphGuard */
+
+/**
+ * One literal command of a graph.
+ * @typedef {object} ExecNode
+ * @property {string} id
+ * @property {"exec"} kind
+ * @property {string[]} argv
+ * @property {string[]} [depends_on]
+ * @property {GraphGuard} [guard]
+ */
+
+/**
+ * @callback BuildExecNode
+ * @param {string} id
+ * @param {string[]} argv
+ * @param {string[]} dependsOn
+ * @param {{ guard?: GraphGuard }} [extra]
+ * @returns {ExecNode}
+ */
+
+/**
+ * @typedef {object} GraphSpec
+ * @property {1} version
+ * @property {string} graph_id
+ * @property {string} label
+ * @property {{ max_wall_ms: number, default_timeout_ms: number, max_output_bytes: number }} limits
+ * @property {"fail_closed"} conflict_policy
+ * @property {ExecNode[]} nodes
+ */
+
+/**
+ * Test files that one runner executes from one working directory.
+ * @typedef {{ runner: "vitest" | "node", cwdRel: string, files: string[] }} TestRunnerGroup
+ */
+
+/**
+ * Counts a test runner reported, or why the run does not count as a pass.
+ * @typedef {{ ok: true, tests: number, passed: number, failed: number }
+ *   | { ok: false, reason: string, tests?: number, passed?: number, failed?: number }} TestCountResult
+ */
+
+/**
+ * Verdict on the JSON report of a census run.
+ * @typedef {{ ok: true, problems: string[], summary: string }
+ *   | { ok: false, problems: string[] }} CensusCheck
+ */
+
 /** The EDG wall budget and step timeout: the 30-minute EDG ceiling. */
 export const HANDBACK_WALL_MS = 1_800_000;
 
@@ -49,6 +150,40 @@ const GENERIC_FILENAMES = new Set([
   "errors.ts", "main.ts", "cli.ts", "app.ts", "app.tsx",
 ]);
 
+/**
+ * Text of a group that the pattern captures on every match.
+ * @param {RegExpExecArray} match
+ * @param {number} group
+ * @returns {string}
+ */
+function capture(match, group) {
+  const text = match[group];
+  if (text === undefined) throw new Error(`handback-check-graph: group ${group} is not captured by every match`);
+  return text;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Value of one key of parsed JSON; undefined when the value is not an object or lacks the key.
+ * @param {unknown} value
+ * @param {string} key
+ * @returns {unknown}
+ */
+export function jsonField(value, key) {
+  return isRecord(value) ? value[key] : undefined;
+}
+
+/**
+ * @param {unknown} rel
+ * @returns {boolean}
+ */
 export function isSafeRepoRelativePath(rel) {
   if (typeof rel !== "string" || rel.length === 0) return false;
   if (rel.startsWith("/") || rel.startsWith("-") || rel.includes("\0") || rel.includes("\\")) return false;
@@ -56,12 +191,21 @@ export function isSafeRepoRelativePath(rel) {
   return parts.every((p) => p !== "" && p !== "." && p !== "..");
 }
 
+/**
+ * @param {unknown} value
+ * @returns {boolean}
+ */
 function isAbsoluteCleanPath(value) {
   return typeof value === "string" && value.startsWith("/") && !value.includes("\0");
 }
 
-/** Map touched repo-relative files to the minimal targeted typecheck project list. Pure. */
+/**
+ * Map touched repo-relative files to the minimal targeted typecheck project list. Pure.
+ * @param {readonly string[]} touchedFiles
+ * @returns {{ projects: string[], daemonTests: boolean }}
+ */
 export function typecheckProjectsForFiles(touchedFiles) {
+  /** @type {Set<string>} */
   const projects = new Set();
   let needsDaemonTests = false;
   for (const rel of touchedFiles) {
@@ -97,10 +241,17 @@ export function typecheckProjectsForFiles(touchedFiles) {
   };
 }
 
-/** Group repo-relative test files by their package runner and working directory. Pure. */
+/**
+ * Group repo-relative test files by their package runner and working directory. Pure.
+ * @param {readonly string[]} files
+ * @returns {{ groups: TestRunnerGroup[], invalid: string[] }}
+ */
 export function groupTestFilesByRunner(files) {
+  /** @type {Map<string, string[]>} */
   const vitestByPkg = new Map();
+  /** @type {string[]} */
   const nodeFiles = [];
+  /** @type {string[]} */
   const invalid = [];
   for (const rel of files) {
     if (!isSafeRepoRelativePath(rel) || !REACHING_TEST_RE.test(rel)) {
@@ -116,11 +267,12 @@ export function groupTestFilesByRunner(files) {
       invalid.push(rel);
       continue;
     }
-    const pkg = match[1];
-    const pkgRel = match[2];
-    if (!vitestByPkg.has(pkg)) vitestByPkg.set(pkg, []);
-    vitestByPkg.get(pkg).push(pkgRel);
+    const pkg = capture(match, 1);
+    const pkgFiles = vitestByPkg.get(pkg) ?? [];
+    pkgFiles.push(capture(match, 2));
+    vitestByPkg.set(pkg, pkgFiles);
   }
+  /** @type {TestRunnerGroup[]} */
   const groups = [];
   for (const pkg of WORKSPACE_PACKAGES) {
     const pkgFiles = vitestByPkg.get(pkg);
@@ -136,6 +288,10 @@ export function groupTestFilesByRunner(files) {
 
 const ANSI_CSI_RE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*[A-Za-z]`, "g");
 
+/**
+ * @param {unknown} text
+ * @returns {string}
+ */
 function stripAnsi(text) {
   return String(text ?? "").replace(ANSI_CSI_RE, "");
 }
@@ -143,20 +299,25 @@ function stripAnsi(text) {
 /**
  * Verify test runner output reported >= 1 executed/passed test and 0 failures.
  * Fails closed when counts are missing or 0 tests ran (catches empty test files). Pure.
+ *
+ * @param {string} runner
+ * @param {unknown} rawOutput
+ * @param {readonly string[]} [expectedFiles]
+ * @returns {TestCountResult}
  */
 export function parseTestCountOutput(runner, rawOutput, expectedFiles = []) {
   const text = stripAnsi(rawOutput);
   if (runner === "node") {
     // Supports both TAP (`# tests 8`, `# pass 8`, `# fail 0`) and spec (`ℹ tests 8`).
-    const testsMatches = [...text.matchAll(/^(?:#|ℹ)\s+tests\s+(\d+)\s*$/gm)];
-    const passMatches = [...text.matchAll(/^(?:#|ℹ)\s+pass\s+(\d+)\s*$/gm)];
-    const failMatches = [...text.matchAll(/^(?:#|ℹ)\s+fail\s+(\d+)\s*$/gm)];
-    if (testsMatches.length === 0 || passMatches.length === 0 || failMatches.length === 0) {
+    const testsMatch = [...text.matchAll(/^(?:#|ℹ)\s+tests\s+(\d+)\s*$/gm)].at(-1);
+    const passMatch = [...text.matchAll(/^(?:#|ℹ)\s+pass\s+(\d+)\s*$/gm)].at(-1);
+    const failMatch = [...text.matchAll(/^(?:#|ℹ)\s+fail\s+(\d+)\s*$/gm)].at(-1);
+    if (!testsMatch || !passMatch || !failMatch) {
       return { ok: false, reason: "node --test output did not report test counts" };
     }
-    const tests = Number(testsMatches[testsMatches.length - 1][1]);
-    const passed = Number(passMatches[passMatches.length - 1][1]);
-    const failed = Number(failMatches[failMatches.length - 1][1]);
+    const tests = Number(capture(testsMatch, 1));
+    const passed = Number(capture(passMatch, 1));
+    const failed = Number(capture(failMatch, 1));
     // Node's test runner reports an empty file (0 test() calls) as a synthetic top-level subtest
     // named identically to the file argument (`ok N - <file>`). Catch and fail closed.
     for (const rel of expectedFiles) {
@@ -179,10 +340,12 @@ export function parseTestCountOutput(runner, rawOutput, expectedFiles = []) {
     if (!testsLine || !filesLine) {
       return { ok: false, reason: "vitest output did not report Test Files / Tests counts" };
     }
-    const passedMatch = /(\d+)\s+passed/.exec(testsLine[1]);
-    const failedMatch = /(\d+)\s+failed/.exec(testsLine[1]);
-    const filesPassedMatch = /(\d+)\s+passed/.exec(filesLine[1]);
-    const filesFailedMatch = /(\d+)\s+failed/.exec(filesLine[1]);
+    const testCounts = capture(testsLine, 1);
+    const fileCounts = capture(filesLine, 1);
+    const passedMatch = /(\d+)\s+passed/.exec(testCounts);
+    const failedMatch = /(\d+)\s+failed/.exec(testCounts);
+    const filesPassedMatch = /(\d+)\s+passed/.exec(fileCounts);
+    const filesFailedMatch = /(\d+)\s+failed/.exec(fileCounts);
     const passed = passedMatch ? Number(passedMatch[1]) : 0;
     const failed = failedMatch ? Number(failedMatch[1]) : 0;
     const filesPassed = filesPassedMatch ? Number(filesPassedMatch[1]) : 0;
@@ -202,45 +365,57 @@ export function parseTestCountOutput(runner, rawOutput, expectedFiles = []) {
  * Strictly validate `unit-check.mjs --censuses --json` stdout.
  * Fails closed on malformed/empty JSON, headPinned !== true, headDrift !== false, HEAD mismatch,
  * empty stages, or missing/zero stage test counts. Pure.
+ *
+ * @param {unknown} rawStdout
+ * @param {string} [expectHead]
+ * @returns {CensusCheck}
  */
 export function validateCensusOutput(rawStdout, expectHead) {
   if (typeof rawStdout !== "string" || rawStdout.trim().length === 0) {
     return { ok: false, problems: ["censuses JSON output is empty"] };
   }
+  /** @type {unknown} */
   let parsed;
   try {
     parsed = JSON.parse(rawStdout);
   } catch (err) {
     return { ok: false, problems: [`censuses JSON parse failed: ${err instanceof Error ? err.message : String(err)}`] };
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     return { ok: false, problems: ["censuses JSON root must be an object"] };
   }
+  /** @type {string[]} */
   const problems = [];
-  if (parsed.ok !== true) problems.push(`censuses ok must be true (got ${JSON.stringify(parsed.ok)})`);
-  if (parsed.exitCode !== 0) problems.push(`censuses exitCode must be 0 (got ${JSON.stringify(parsed.exitCode)})`);
-  if (parsed.headPinned !== true) problems.push(`censuses headPinned must be true (got ${JSON.stringify(parsed.headPinned)})`);
-  if (parsed.headDrift !== false) problems.push(`censuses headDrift must be false (got ${JSON.stringify(parsed.headDrift)})`);
+  if (parsed["ok"] !== true) problems.push(`censuses ok must be true (got ${JSON.stringify(parsed["ok"])})`);
+  if (parsed["exitCode"] !== 0) problems.push(`censuses exitCode must be 0 (got ${JSON.stringify(parsed["exitCode"])})`);
+  if (parsed["headPinned"] !== true) problems.push(`censuses headPinned must be true (got ${JSON.stringify(parsed["headPinned"])})`);
+  if (parsed["headDrift"] !== false) problems.push(`censuses headDrift must be false (got ${JSON.stringify(parsed["headDrift"])})`);
   if (expectHead) {
-    if (parsed.headBefore !== expectHead) {
-      problems.push(`censuses headBefore (${String(parsed.headBefore)}) does not match expected ${expectHead}`);
+    if (parsed["headBefore"] !== expectHead) {
+      problems.push(`censuses headBefore (${String(parsed["headBefore"])}) does not match expected ${expectHead}`);
     }
-    if (parsed.headAfter !== expectHead) {
-      problems.push(`censuses headAfter (${String(parsed.headAfter)}) does not match expected ${expectHead}`);
+    if (parsed["headAfter"] !== expectHead) {
+      problems.push(`censuses headAfter (${String(parsed["headAfter"])}) does not match expected ${expectHead}`);
     }
   }
-  if (!Array.isArray(parsed.stages) || parsed.stages.length === 0) {
+  /** @type {unknown[]} */
+  const stages = Array.isArray(parsed["stages"]) ? parsed["stages"] : [];
+  if (stages.length === 0) {
     problems.push("censuses stages must be a non-empty array");
   } else {
-    for (const stage of parsed.stages) {
-      const name = String(stage?.name ?? "unknown");
-      if (stage?.status !== "passed" || stage?.exitCode !== 0) {
-        problems.push(`census stage ${name} did not pass (status=${String(stage?.status)}, exitCode=${String(stage?.exitCode)})`);
+    for (const stage of stages) {
+      const name = String(jsonField(stage, "name") ?? "unknown");
+      const status = jsonField(stage, "status");
+      const exitCode = jsonField(stage, "exitCode");
+      if (status !== "passed" || exitCode !== 0) {
+        problems.push(`census stage ${name} did not pass (status=${String(status)}, exitCode=${String(exitCode)})`);
       }
-      const tfPassed = stage?.metrics?.testFiles?.passed;
-      const tfFailed = stage?.metrics?.testFiles?.failed;
-      const tPassed = stage?.metrics?.tests?.passed;
-      const tFailed = stage?.metrics?.tests?.failed;
+      const testFiles = jsonField(jsonField(stage, "metrics"), "testFiles");
+      const tests = jsonField(jsonField(stage, "metrics"), "tests");
+      const tfPassed = jsonField(testFiles, "passed");
+      const tfFailed = jsonField(testFiles, "failed");
+      const tPassed = jsonField(tests, "passed");
+      const tFailed = jsonField(tests, "failed");
       if (typeof tfPassed !== "number" || tfPassed < 1 || tfFailed !== 0) {
         problems.push(`census stage ${name} missing/invalid testFiles count (passed=${String(tfPassed)}, failed=${String(tfFailed)})`);
       }
@@ -250,16 +425,21 @@ export function validateCensusOutput(rawStdout, expectHead) {
     }
   }
   if (problems.length > 0) return { ok: false, problems };
-  const lines = parsed.stages.map((s) => `  ${s.name}: ${s.summary}`);
+  const lines = stages.map((stage) => `  ${String(jsonField(stage, "name"))}: ${String(jsonField(stage, "summary"))}`);
   return {
     ok: true,
     problems: [],
-    summary: `censuses ok (head=${String(parsed.headAfter).slice(0, 12)}, headPinned=true):\n${lines.join("\n")}\n`,
+    summary: `censuses ok (head=${String(parsed["headAfter"]).slice(0, 12)}, headPinned=true):\n${lines.join("\n")}\n`,
   };
 }
 
+/**
+ * @param {string} pathStr
+ * @returns {string | null} null when the path climbs above its root
+ */
 function normalizePosix(pathStr) {
   const parts = pathStr.split("/");
+  /** @type {string[]} */
   const stack = [];
   for (const part of parts) {
     if (part === "" || part === ".") continue;
@@ -273,12 +453,22 @@ function normalizePosix(pathStr) {
   return stack.join("/");
 }
 
+/**
+ * @param {string} rel
+ * @returns {string}
+ */
 function dirnamePosix(rel) {
   const idx = rel.lastIndexOf("/");
   return idx === -1 ? "" : rel.slice(0, idx);
 }
 
+/**
+ * @param {string} fromFile
+ * @param {string} specifier
+ * @returns {string[]}
+ */
 function resolveImportCandidates(fromFile, specifier) {
+  /** @type {string[]} */
   const candidates = [];
   if (specifier.startsWith("./") || specifier.startsWith("../")) {
     const dir = dirnamePosix(fromFile);
@@ -296,7 +486,7 @@ function resolveImportCandidates(fromFile, specifier) {
   }
   const pkgMatch = /^@openrig\/(daemon|cli|ui|tui)(?:\/(.+))?$/.exec(specifier);
   if (pkgMatch) {
-    const pkg = pkgMatch[1];
+    const pkg = capture(pkgMatch, 1);
     const sub = pkgMatch[2];
     if (!sub) {
       candidates.push(`packages/${pkg}/src/index.ts`, `packages/${pkg}/src/index.tsx`);
@@ -315,7 +505,12 @@ function resolveImportCandidates(fromFile, specifier) {
 
 const IMPORT_SPEC_RE = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']|(?:import|require)\(\s*["']([^"']+)["']\s*\)/g;
 
+/**
+ * @param {string} content
+ * @returns {string[]}
+ */
 function extractImportSpecifiers(content) {
+  /** @type {string[]} */
   const specs = [];
   let match;
   IMPORT_SPEC_RE.lastIndex = 0;
@@ -326,18 +521,27 @@ function extractImportSpecifiers(content) {
   return specs;
 }
 
+/**
+ * @param {string} str
+ * @returns {string}
+ */
 function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/**
+ * @param {string} rel
+ * @returns {RegExp[]}
+ */
 function referencePatternsForFile(rel) {
+  /** @type {RegExp[]} */
   const patterns = [];
   // Exact repo-relative path (e.g. "scripts/run-handback-check.mjs")
   patterns.push(new RegExp(`["'\`/\\s]${escapeRegExp(rel)}["'\`\\s]`, "m"));
   // Package-relative path (e.g. "src/domain/foo.ts" or "src/domain/foo.js")
   const pkgMatch = /^packages\/(?:daemon|cli|ui|tui)\/(.+)$/.exec(rel);
   if (pkgMatch) {
-    const sub = pkgMatch[1];
+    const sub = capture(pkgMatch, 1);
     const jsSub = sub.replace(/\.tsx?$/, ".js");
     patterns.push(new RegExp(`["'\`/]${escapeRegExp(sub)}["'\`]`, "m"));
     if (jsSub !== sub) patterns.push(new RegExp(`["'\`/]${escapeRegExp(jsSub)}["'\`]`, "m"));
@@ -365,6 +569,7 @@ function referencePatternsForFile(rel) {
 export function discoverReachingTests(changedFiles, repoFiles) {
   const fileSet = new Set(repoFiles.map((f) => f.path));
   // Reverse adjacency: targetFile -> Set<importerFile>
+  /** @type {Map<string, Set<string>>} */
   const reverseImports = new Map();
   for (const file of repoFiles) {
     const specs = extractImportSpecifiers(file.content);
@@ -372,16 +577,20 @@ export function discoverReachingTests(changedFiles, repoFiles) {
       const candidates = resolveImportCandidates(file.path, spec);
       for (const cand of candidates) {
         if (fileSet.has(cand)) {
-          if (!reverseImports.has(cand)) reverseImports.set(cand, new Set());
-          reverseImports.get(cand).add(file.path);
+          const importers = reverseImports.get(cand) ?? new Set();
+          importers.add(file.path);
+          reverseImports.set(cand, importers);
           break;
         }
       }
     }
   }
 
+  /** @type {Map<string, string>} */
   const reasons = new Map();
+  /** @type {Set<string>} */
   const visited = new Set();
+  /** @type {{ file: string, origin: string, depth: number }[]} */
   const queue = [];
 
   for (const rel of changedFiles) {
@@ -395,9 +604,8 @@ export function discoverReachingTests(changedFiles, repoFiles) {
     }
   }
 
-  // Transitive reverse-import BFS
-  while (queue.length > 0) {
-    const { file, origin, depth } = queue.shift();
+  // Transitive reverse-import BFS: the loop also visits the entries it appends.
+  for (const { file, origin, depth } of queue) {
     const importers = reverseImports.get(file);
     if (!importers) continue;
     for (const imp of importers) {
@@ -428,25 +636,45 @@ export function discoverReachingTests(changedFiles, repoFiles) {
     }
   }
 
-  const reaching = [...reasons.keys()].sort();
+  const found = [...reasons].sort(([a], [b]) => (a < b ? -1 : 1));
   return {
-    reaching,
-    reasons: Object.fromEntries(reaching.map((k) => [k, reasons.get(k)])),
+    reaching: found.map(([file]) => file),
+    reasons: Object.fromEntries(found),
   };
 }
 
-/** Graph id of a hand-back check run: `<label>-handback`. */
+/**
+ * Graph id of a hand-back check run: `<label>-handback`.
+ * @param {string} label
+ * @returns {string}
+ */
 export function handbackGraphIdOf(label) {
   return `${label}-handback`;
 }
 
-/** Graph id of a Step-Pack step acceptance run: `<label>-<step>`. */
+/**
+ * Graph id of a Step-Pack step acceptance run: `<label>-<step>`.
+ * @param {string} label
+ * @param {string} step
+ * @returns {string}
+ */
 export function stepPackGraphIdOf(label, step) {
   return `${label}-${step}`;
 }
 
-/** Validate options for `buildHandbackGraph`; returns an array of problem descriptions (empty when valid). */
+/** @type {readonly ("worktree" | "logDir" | "dddReport")[]} */
+const HANDBACK_PATH_OPTIONS = ["worktree", "logDir", "dddReport"];
+
+/** @type {readonly ("worktree" | "logDir")[]} */
+const STEP_PATH_OPTIONS = ["worktree", "logDir"];
+
+/**
+ * Validate options for `buildHandbackGraph`; returns an array of problem descriptions (empty when valid).
+ * @param {HandbackOptionInput} opts
+ * @returns {string[]}
+ */
 export function handbackOptionProblems(opts) {
+  /** @type {string[]} */
   const problems = [];
   if (typeof opts.label !== "string" || !HANDBACK_LABEL_RE.test(opts.label)) {
     problems.push("label must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,54}$");
@@ -457,7 +685,7 @@ export function handbackOptionProblems(opts) {
   if (typeof opts.base !== "string" || !SHA_RE.test(opts.base)) {
     problems.push("base must be a full 40-hex commit id");
   }
-  for (const key of ["worktree", "logDir", "dddReport"]) {
+  for (const key of HANDBACK_PATH_OPTIONS) {
     if (!isAbsoluteCleanPath(opts[key])) problems.push(`${key} must be an absolute path`);
   }
   if (opts.heavyRun !== undefined && !isAbsoluteCleanPath(opts.heavyRun)) {
@@ -487,8 +715,22 @@ export function handbackOptionProblems(opts) {
   return problems;
 }
 
-/** Validate options for `buildStepPackGraph`; returns an array of problem descriptions (empty when valid). */
+/**
+ * True when `handbackOptionProblems` finds nothing wrong with the options.
+ * @param {HandbackOptionInput} opts
+ * @returns {opts is HandbackOptions}
+ */
+export function areHandbackOptions(opts) {
+  return handbackOptionProblems(opts).length === 0;
+}
+
+/**
+ * Validate options for `buildStepPackGraph`; returns an array of problem descriptions (empty when valid).
+ * @param {StepPackOptionInput} opts
+ * @returns {string[]}
+ */
 export function stepPackOptionProblems(opts) {
+  /** @type {string[]} */
   const problems = [];
   if (typeof opts.label !== "string" || !STEP_LABEL_RE.test(opts.label)) {
     problems.push("label must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$");
@@ -499,7 +741,7 @@ export function stepPackOptionProblems(opts) {
   if (typeof opts.base !== "string" || !SHA_RE.test(opts.base)) {
     problems.push("base must be a full 40-hex commit id for the step-red red-first gate");
   }
-  for (const key of ["worktree", "logDir"]) {
+  for (const key of STEP_PATH_OPTIONS) {
     if (!isAbsoluteCleanPath(opts[key])) problems.push(`${key} must be an absolute path`);
   }
   if (opts.sha !== undefined && (typeof opts.sha !== "string" || !SHA_RE.test(opts.sha))) {
@@ -529,12 +771,33 @@ export function stepPackOptionProblems(opts) {
   return problems;
 }
 
-// Owner checks use standard FIFO heavy-run, never HEAVY_RUN_PRIORITY=1 (reserved for CoS merge gate).
+/**
+ * True when `stepPackOptionProblems` finds nothing wrong with the options.
+ * @param {StepPackOptionInput} opts
+ * @returns {opts is StepPackOptions}
+ */
+export function areStepPackOptions(opts) {
+  return stepPackOptionProblems(opts).length === 0;
+}
+
+/**
+ * Owner checks use standard FIFO heavy-run, never HEAVY_RUN_PRIORITY=1 (reserved for CoS merge gate).
+ * @param {string | undefined} heavyRun
+ * @param {string} stage
+ * @param {ReadonlySet<string>} heavySet
+ * @param {string[]} argv
+ * @returns {string[]}
+ */
 function wrapHeavy(heavyRun, stage, heavySet, argv) {
   if (!heavyRun || !heavySet.has(stage)) return argv;
   return [heavyRun, ...argv];
 }
 
+/**
+ * @param {HandbackOptions} opts
+ * @param {string} stage
+ * @returns {string[]}
+ */
 function handbackStageArgv(opts, stage) {
   const baseArgv = [
     "node",
@@ -563,10 +826,16 @@ function handbackStageArgv(opts, stage) {
   return wrapHeavy(opts.heavyRun, stage, HEAVY_HANDBACK_STAGES, baseArgv);
 }
 
-/** Build the Layer-1 EDG spec for one owner hand-back check run. Throws on invalid options. */
+/**
+ * Build the Layer-1 EDG spec for one owner hand-back check run. Throws on invalid options.
+ * @param {HandbackOptionInput} opts
+ * @returns {GraphSpec}
+ */
 export function buildHandbackGraph(opts) {
-  const problems = handbackOptionProblems(opts);
-  if (problems.length > 0) throw new Error(`handback-check-graph: ${problems.join("; ")}`);
+  if (!areHandbackOptions(opts)) {
+    throw new Error(`handback-check-graph: ${handbackOptionProblems(opts).join("; ")}`);
+  }
+  /** @type {BuildExecNode} */
   const exec = (id, argv, dependsOn, extra = {}) => ({
     id,
     kind: "exec",
@@ -599,6 +868,11 @@ export function buildHandbackGraph(opts) {
   };
 }
 
+/**
+ * @param {StepPackOptions} opts
+ * @param {string} stage
+ * @returns {string[]}
+ */
 function stepStageArgv(opts, stage) {
   const baseArgv = [
     "node",
@@ -622,10 +896,16 @@ function stepStageArgv(opts, stage) {
   return wrapHeavy(opts.heavyRun, stage, HEAVY_STEP_STAGES, baseArgv);
 }
 
-/** Build a Layer-1 EDG spec for one step of an architect Step-Pack. Throws on invalid options. */
+/**
+ * Build a Layer-1 EDG spec for one step of an architect Step-Pack. Throws on invalid options.
+ * @param {StepPackOptionInput} opts
+ * @returns {GraphSpec}
+ */
 export function buildStepPackGraph(opts) {
-  const problems = stepPackOptionProblems(opts);
-  if (problems.length > 0) throw new Error(`step-pack-graph: ${problems.join("; ")}`);
+  if (!areStepPackOptions(opts)) {
+    throw new Error(`step-pack-graph: ${stepPackOptionProblems(opts).join("; ")}`);
+  }
+  /** @type {BuildExecNode} */
   const exec = (id, argv, dependsOn, extra = {}) => ({
     id,
     kind: "exec",
@@ -633,7 +913,9 @@ export function buildStepPackGraph(opts) {
     ...(dependsOn.length > 0 ? { depends_on: dependsOn } : {}),
     ...extra,
   });
+  /** @type {ExecNode[]} */
   const nodes = [];
+  /** @type {string[]} */
   let prev = [];
   if (opts.sha) {
     nodes.push(exec("verify-head", stepStageArgv(opts, "verify-head"), prev));
