@@ -9,6 +9,7 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 scrubInheritedGitEnv();
 
 
+/** @param {string} source */
 function unreviewed(source) {
   const root = mkdtempSync(join(tmpdir(), 'tsx-quoted-census-'));
   try {

@@ -8,22 +8,55 @@ import { readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** @import { ChildProcessByStdio, SpawnOptionsWithStdioTuple } from "node:child_process" */
+/** @import { Readable } from "node:stream" */
+/** @import { CensusPackage, CommandResult, CommandSpec, DiffCheck, FailedTest, FileBucket, LintCounts, NodeTestCounts, NodeTestSummary, RunCommand, StageName, StageReceipt, UnitCheckArgs, UnitCheckOptions, VitestCounts, VitestSummary } from "./unit-check.mjs" */
+
+/**
+ * @typedef {object} StagePlan
+ * @property {StageName} name
+ * @property {string} command
+ * @property {string[]} args
+ * @property {string} cwd
+ * @property {string[]} files
+ */
+
+/**
+ * @typedef {object} RunContext
+ * @property {RunCommand} runCommand
+ * @property {string} cwd
+ * @property {Record<string, string>} env
+ * @property {() => number} now
+ * @property {string[]} failures Reasons the receipt fails; each step adds its own.
+ */
+
+/**
+ * @typedef {object} TreeStatus
+ * @property {boolean} clean
+ * @property {string[]} lines
+ */
+
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+/** @type {typeof import("./unit-check.mjs").REPO_ROOT} */
 export const REPO_ROOT = resolve(SCRIPT_DIR, "..");
 
-/** The packages whose test trees hold census set members (workspaces-xyps6: cli and tui joined daemon). */
+/** The packages whose test trees hold census set members (workspaces-xyps6: cli and tui joined daemon).
+ *  @type {typeof import("./unit-check.mjs").CENSUS_PACKAGES} */
 export const CENSUS_PACKAGES = ["daemon", "cli", "tui"];
 
 /** The census set (jims-team CULTURE, "Where the full suite runs"): in packages/{daemon,cli,tui}/test, every *census*.test.ts,
- *  every *-wiring.test.ts and fork-hexagonal-boundary.test.ts. workspaces-d0dsu: the -wiring files were missing here. */
+ *  every *-wiring.test.ts and fork-hexagonal-boundary.test.ts. workspaces-d0dsu: the -wiring files were missing here.
+ *  @type {typeof import("./unit-check.mjs").isCensusSetMember} */
 export function isCensusSetMember(name) {
   if (!name.endsWith(".test.ts")) return false;
   return name.includes("census") || name.endsWith("-wiring.test.ts") || name === "fork-hexagonal-boundary.test.ts";
 }
 
-/** Discover the census set of the requested tree, per package, as test/<name> paths for that package's vitest run. */
+/** Discover the census set of the requested tree, per package, as test/<name> paths for that package's vitest run.
+ *  @type {typeof import("./unit-check.mjs").discoverCensuses} */
 export function discoverCensuses(repoRoot) {
-  const out = {};
+  /** @type {Record<CensusPackage, string[]>} */
+  const out = { daemon: [], cli: [], tui: [] };
   for (const pkg of CENSUS_PACKAGES) {
     const dir = join(repoRoot, "packages", pkg, "test");
     const files = readdirSync(dir, { withFileTypes: true })
@@ -37,6 +70,7 @@ export function discoverCensuses(repoRoot) {
 
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;?]*[ -/]*[@-~]`, "g");
 
+/** @type {Map<string, FileBucket>} */
 const LIST_FLAGS = new Map([
   ["--daemon", "daemon"],
   ["--cli", "cli"],
@@ -44,19 +78,39 @@ const LIST_FLAGS = new Map([
   ["--node", "node"],
 ]);
 
+/** @type {Set<string>} */
 const VITEST_STAGES = new Set(["daemon", "cli", "tui"]);
 
+/** @type {Map<FileBucket, string>} */
 const PACKAGE_PREFIXES = new Map([
   ["daemon", "packages/daemon/"],
   ["cli", "packages/cli/"],
   ["tui", "packages/tui/"],
 ]);
 
-/** Remove ANSI CSI escape codes so log parsers work regardless of color settings. */
+/** Remove ANSI CSI escape codes so log parsers work regardless of color settings.
+ *  @type {typeof import("./unit-check.mjs").stripAnsi} */
 export function stripAnsi(text) {
   return String(text ?? "").replace(ANSI_ESCAPE, "");
 }
 
+/**
+ * Text of a group that the pattern captures on every match.
+ * @param {RegExpMatchArray} match
+ * @param {number} group
+ * @returns {string}
+ */
+function capture(match, group) {
+  const text = match[group];
+  if (text === undefined) throw new Error("unit-check: group " + String(group) + " is not captured by every match");
+  return text;
+}
+
+/**
+ * @param {FileBucket} bucket
+ * @param {string} raw
+ * @returns {string}
+ */
 function normalizeFileArg(bucket, raw) {
   const trimmed = raw.trim();
   if (!trimmed) {
@@ -69,14 +123,24 @@ function normalizeFileArg(bucket, raw) {
   return trimmed;
 }
 
+/**
+ * @param {string[]} target
+ * @param {readonly string[]} items
+ */
 function appendUnique(target, items) {
   for (const item of items) {
     if (!target.includes(item)) target.push(item);
   }
 }
 
+/**
+ * @param {FileBucket} bucket
+ * @param {string} token
+ * @returns {string[]}
+ */
 function splitFileToken(bucket, token) {
   const parts = token.split(",");
+  /** @type {string[]} */
   const files = [];
   for (const part of parts) {
     files.push(normalizeFileArg(bucket, part));
@@ -84,6 +148,7 @@ function splitFileToken(bucket, token) {
   return files;
 }
 
+/** @type {Map<string, "help" | "skipBuild" | "skipLint" | "censuses" | "json">} */
 const BOOLEAN_FLAGS = new Map([
   ["--help", "help"],
   ["-h", "help"],
@@ -93,6 +158,11 @@ const BOOLEAN_FLAGS = new Map([
   ["--json", "json"],
 ]);
 
+/**
+ * @param {UnitCheckArgs} opts
+ * @param {string} arg
+ * @returns {boolean}
+ */
 function consumeInlineListFlag(opts, arg) {
   const eqIndex = arg.indexOf("=");
   if (eqIndex <= 0) return false;
@@ -105,8 +175,10 @@ function consumeInlineListFlag(opts, arg) {
 /**
  * Parse CLI arguments for `unit-check`.
  * Supports repeatable, comma-separated, `=value`, and multi-value list flags.
+ * @type {typeof import("./unit-check.mjs").parseArgs}
  */
 export function parseArgs(argv) {
+  /** @type {UnitCheckArgs} */
   const opts = {
     skipBuild: false,
     skipLint: false,
@@ -119,8 +191,8 @@ export function parseArgs(argv) {
     help: false,
   };
 
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
+  const rest = [...argv];
+  for (let arg = rest.shift(); arg !== undefined; arg = rest.shift()) {
     const boolKey = BOOLEAN_FLAGS.get(arg);
     if (boolKey) {
       opts[boolKey] = true;
@@ -132,10 +204,10 @@ export function parseArgs(argv) {
     if (!bucket) throw new Error(`Unknown argument: ${arg}`);
 
     let consumed = 0;
-    while (i + 1 < argv.length && !argv[i + 1].startsWith("-")) {
-      i += 1;
+    while (rest[0] !== undefined && !rest[0].startsWith("-")) {
       consumed += 1;
-      appendUnique(opts[bucket], splitFileToken(bucket, argv[i]));
+      appendUnique(opts[bucket], splitFileToken(bucket, rest[0]));
+      rest.shift();
     }
     if (consumed === 0) throw new Error(`${arg} requires at least one file path`);
   }
@@ -146,8 +218,10 @@ export function parseArgs(argv) {
 /**
  * Return a copy of `env` with every `OPENRIG_*` and `RIGGED_*` variable removed
  * by case-sensitive prefix match (including non-identifier names).
+ * @type {typeof import("./unit-check.mjs").scrubEnv}
  */
 export function scrubEnv(env = process.env) {
+  /** @type {Record<string, string>} */
   const clean = {};
   for (const [k, v] of Object.entries(env)) {
     if (v === undefined) continue;
@@ -161,6 +235,7 @@ export function scrubEnv(env = process.env) {
  * Extract machine counts from `npm run lint` output:
  * - `daemon test type-check`: errors, allowlisted files, cast escapes
  * - `lint:eslint`: recorded debt findings and files
+ * @type {typeof import("./unit-check.mjs").parseLintCounts}
  */
 export function parseLintCounts(output) {
   const plain = stripAnsi(output);
@@ -197,7 +272,12 @@ export function parseLintCounts(output) {
   };
 }
 
+/**
+ * @param {string} detail
+ * @returns {VitestCounts}
+ */
 function parseVitestCountLine(detail) {
+  /** @param {string} label */
   const pick = (label) => {
     const match = detail.match(new RegExp(`\\b(\\d+)\\s+${label}\\b`));
     return match ? Number(match[1]) : 0;
@@ -213,17 +293,20 @@ function parseVitestCountLine(detail) {
   };
 }
 
-/** Extract `Test Files` and `Tests` summary lines and counts from Vitest output. */
+/** Extract `Test Files` and `Tests` summary lines and counts from Vitest output.
+ *  @type {typeof import("./unit-check.mjs").parseVitestSummary} */
 export function parseVitestSummary(output) {
   const plain = stripAnsi(output);
+  /** @type {string | null} */
   let testFilesRaw = null;
+  /** @type {string | null} */
   let testsRaw = null;
 
   for (const line of plain.split(/\r?\n/)) {
     const filesMatch = line.match(/^\s*Test Files\s+(.+?)\s*$/);
-    if (filesMatch) testFilesRaw = filesMatch[1];
+    if (filesMatch) testFilesRaw = capture(filesMatch, 1);
     const testsMatch = line.match(/^\s*Tests\s+(.+?)\s*$/);
-    if (testsMatch) testsRaw = testsMatch[1];
+    if (testsMatch) testsRaw = capture(testsMatch, 1);
   }
 
   const testFiles = testFilesRaw ? parseVitestCountLine(testFilesRaw) : null;
@@ -242,26 +325,34 @@ export function parseVitestSummary(output) {
   };
 }
 
-/** How many failing tests a receipt names per stage; the rest are counted (workspaces-me2ri). */
+/** How many failing tests a receipt names per stage; the rest are counted (workspaces-me2ri).
+ *  @type {typeof import("./unit-check.mjs").FAILED_TESTS_CAP} */
 export const FAILED_TESTS_CAP = 20;
 
 /**
  * The failing tests in Vitest's default-reporter output, in order (Vitest prints each failing test once): each ` FAIL  <file> > <title>` line,
  * and ` FAIL  <file> [ <file> ]` for a file that failed to load (title null).
+ * @type {typeof import("./unit-check.mjs").parseVitestFailedTests}
  */
 export function parseVitestFailedTests(output) {
+  /** @type {FailedTest[]} */
   const found = [];
   for (const line of stripAnsi(output).split(/\r?\n/)) {
     const match = line.match(/^\s*FAIL\s+(\S+)\s+(?:>\s+(.+?)|\[\s*\S+\s*\])\s*$/);
     if (!match) continue;
-    found.push({ file: match[1], title: match[2] ?? null });
+    found.push({ file: capture(match, 1), title: match[2] ?? null });
   }
   return found;
 }
 
-/** Extract `tests`, `pass`, `fail`, etc. summary lines from `node --test` output. */
+/** @type {readonly (keyof NodeTestCounts)[]} */
+const NODE_TEST_COUNTS = ["tests", "suites", "pass", "fail", "cancelled", "skipped", "todo"];
+
+/** Extract `tests`, `pass`, `fail`, etc. summary lines from `node --test` output.
+ *  @type {typeof import("./unit-check.mjs").parseNodeTestSummary} */
 export function parseNodeTestSummary(output) {
   const plain = stripAnsi(output);
+  /** @type {NodeTestCounts} */
   const counts = {
     tests: null,
     suites: null,
@@ -274,9 +365,8 @@ export function parseNodeTestSummary(output) {
 
   for (const line of plain.split(/\r?\n/)) {
     const match = line.match(/^\s*(?:ℹ|#)\s+(tests|suites|pass|fail|cancelled|skipped|todo)\s+(\d+)\s*$/);
-    if (match) {
-      counts[match[1]] = Number(match[2]);
-    }
+    const count = NODE_TEST_COUNTS.find((name) => name === match?.[1]);
+    if (match && count) counts[count] = Number(match[2]);
   }
 
   const parts = [];
@@ -293,6 +383,10 @@ export function parseNodeTestSummary(output) {
   };
 }
 
+/**
+ * @param {string} stdout
+ * @returns {TreeStatus}
+ */
 function parsePorcelainStatus(stdout) {
   const lines = String(stdout ?? "")
     .split(/\r?\n/)
@@ -303,22 +397,36 @@ function parsePorcelainStatus(stdout) {
   };
 }
 
+/**
+ * @param {string} output
+ * @returns {string}
+ */
 function lastNonEmptyLine(output) {
   const lines = stripAnsi(output)
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-  return lines.length > 0 ? lines[lines.length - 1] : "";
+  return lines.at(-1) ?? "";
 }
 
+/**
+ * @param {string} output
+ * @returns {string}
+ */
 function firstNonEmptyLine(output) {
   const lines = stripAnsi(output)
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-  return lines.length > 0 ? lines[0] : "";
+  return lines[0] ?? "";
 }
 
+/**
+ * @param {string} command
+ * @param {string[]} args
+ * @param {SpawnOptionsWithStdioTuple<"ignore", "pipe", "pipe">} options
+ * @returns {ChildProcessByStdio<null, Readable, Readable>}
+ */
 function spawnAllowedCommand(command, args, options) {
   if (command === "git") return spawn("git", args, options);
   if (command === "npm") return spawn("npm", args, options);
@@ -329,9 +437,15 @@ function spawnAllowedCommand(command, args, options) {
   throw new Error(`Refusing disallowed command: ${command}`);
 }
 
+/**
+ * @param {CommandSpec} spec
+ * @returns {Promise<CommandResult>}
+ */
 function defaultRunCommand({ command, args, cwd, env }) {
   return new Promise((resolveRun) => {
+    /** @type {Buffer[]} */
     const stdoutChunks = [];
+    /** @type {Buffer[]} */
     const stderrChunks = [];
     const child = spawnAllowedCommand(command, args, {
       cwd,
@@ -341,6 +455,7 @@ function defaultRunCommand({ command, args, cwd, env }) {
     child.stdout.on("data", (chunk) => stdoutChunks.push(chunk));
     child.stderr.on("data", (chunk) => stderrChunks.push(chunk));
     let settled = false;
+    /** @param {{ exitCode: number, signal?: string | null, error?: string }} result */
     const finish = (result) => {
       if (settled) return;
       settled = true;
@@ -360,19 +475,27 @@ function defaultRunCommand({ command, args, cwd, env }) {
   });
 }
 
-function normalizeOptions(rawOpts = {}) {
+/**
+ * @param {Partial<UnitCheckOptions>} rawOpts
+ * @returns {UnitCheckOptions}
+ */
+function normalizeOptions(rawOpts) {
+  /** @type {string[]} */
   const daemon = [];
   for (const file of rawOpts.daemon ?? []) {
     appendUnique(daemon, [normalizeFileArg("daemon", file)]);
   }
+  /** @type {string[]} */
   const cli = [];
   for (const file of rawOpts.cli ?? []) {
     appendUnique(cli, [normalizeFileArg("cli", file)]);
   }
+  /** @type {string[]} */
   const tui = [];
   for (const file of rawOpts.tui ?? []) {
     appendUnique(tui, [normalizeFileArg("tui", file)]);
   }
+  /** @type {string[]} */
   const nodeFiles = [];
   for (const file of rawOpts.node ?? []) {
     appendUnique(nodeFiles, [normalizeFileArg("node", file)]);
@@ -389,7 +512,13 @@ function normalizeOptions(rawOpts = {}) {
   };
 }
 
+/**
+ * @param {UnitCheckOptions} opts
+ * @param {string} repoRoot
+ * @returns {StagePlan[]}
+ */
 function buildStagePlan(opts, repoRoot) {
+  /** @type {StagePlan[]} */
   const plan = [];
   if (!opts.skipBuild) {
     plan.push({
@@ -448,7 +577,15 @@ function buildStagePlan(opts, repoRoot) {
   return plan;
 }
 
+/**
+ * @param {StageName} stageName
+ * @param {number} exitCode
+ * @param {string} combinedOutput
+ * @param {string | null | undefined} error
+ * @returns {{ metrics: LintCounts | NodeTestSummary | VitestSummary | null, summary: string }}
+ */
 function summarizeStage(stageName, exitCode, combinedOutput, error) {
+  /** @type {LintCounts | NodeTestSummary | VitestSummary | null} */
   let metrics = null;
   let parsedSummary = "";
 
@@ -473,11 +610,20 @@ function summarizeStage(stageName, exitCode, combinedOutput, error) {
   return { metrics, summary: detail };
 }
 
+/**
+ * @param {StagePlan} stage
+ * @returns {string}
+ */
 function displayCommand(stage) {
   const bin = stage.command === process.execPath ? "node" : stage.command;
   return [bin, ...stage.args].join(" ");
 }
 
+/**
+ * @param {"before" | "after"} phase
+ * @param {RunContext} context
+ * @returns {Promise<{ head: string | null, status: TreeStatus, statusOk: boolean }>}
+ */
 async function readGitState(phase, { runCommand, cwd, env, failures }) {
   const headRun = await runCommand({
     stage: `git:head-${phase}`,
@@ -507,6 +653,10 @@ async function readGitState(phase, { runCommand, cwd, env, failures }) {
   return { head, status, statusOk };
 }
 
+/**
+ * @param {RunContext} context
+ * @returns {Promise<DiffCheck>}
+ */
 async function runDiffCheck({ runCommand, cwd, env, failures }) {
   const diffRun = await runCommand({
     stage: "git:diff-check",
@@ -530,7 +680,13 @@ async function runDiffCheck({ runCommand, cwd, env, failures }) {
   return diffCheck;
 }
 
+/**
+ * @param {StagePlan[]} plan
+ * @param {RunContext} context
+ * @returns {Promise<StageReceipt[]>}
+ */
 async function executeStagePlan(plan, { runCommand, cwd, env, now, failures }) {
+  /** @type {StageReceipt[]} */
   const stages = [];
   let buildFailed = false;
 
@@ -604,6 +760,7 @@ async function executeStagePlan(plan, { runCommand, cwd, env, now, failures }) {
 /**
  * Execute the full preflight check plan and return a structured receipt.
  * Dependencies (`cwd`, `env`, `runCommand`, `now`) are injectable for hermetic tests.
+ * @type {typeof import("./unit-check.mjs").runUnitCheck}
  */
 export async function runUnitCheck(rawOpts = {}, deps = {}) {
   const opts = normalizeOptions(rawOpts);
@@ -611,6 +768,7 @@ export async function runUnitCheck(rawOpts = {}, deps = {}) {
   const env = scrubEnv(deps.env ?? process.env);
   const runCommand = deps.runCommand ?? defaultRunCommand;
   const now = deps.now ?? (() => Date.now());
+  /** @type {string[]} */
   const failures = [];
   if (opts.censuses) {
     try {
@@ -658,11 +816,16 @@ export async function runUnitCheck(rawOpts = {}, deps = {}) {
   };
 }
 
+/**
+ * @param {string} text
+ * @returns {string}
+ */
 function escapeCell(text) {
   return String(text ?? "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 }
 
-/** Render a receipt as one concise markdown block. */
+/** Render a receipt as one concise markdown block.
+ *  @type {typeof import("./unit-check.mjs").formatMarkdownReceipt} */
 export function formatMarkdownReceipt(receipt) {
   const lines = [];
   lines.push(`## Unit Check Receipt — ${receipt.ok ? "PASS" : "FAIL"}`);
@@ -746,12 +909,16 @@ function usageText() {
   ].join("\n");
 }
 
+/**
+ * @param {string[]} argv
+ * @returns {Promise<number>}
+ */
 async function main(argv) {
   let opts;
   try {
     opts = parseArgs(argv);
   } catch (err) {
-    console.error(`unit-check: ${err.message}\n\n${usageText()}`);
+    console.error(`unit-check: ${err instanceof Error ? err.message : String(err)}\n\n${usageText()}`);
     return 2;
   }
   if (opts.help) {

@@ -10,7 +10,8 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 scrubInheritedGitEnv();
 
 
-for (const [name, source] of [
+/** @type {[name: string, source: string][]} */
+const launchForms = [
   ['node import', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
   ['node import equals', `spawnSync('node', ['--import=tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
   ['node import subpath', `spawn('node', ['--import', 'tsx/esm', 'child.ts'], {env: {PATH: '/bin'}});`],
@@ -30,7 +31,8 @@ for (const [name, source] of [
   ['aliased launcher', `const mySpawn = spawn; mySpawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
   ['destructured launcher', `const {spawn: launch} = require('node:child_process'); launch('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
   ['literal property launcher', `cp['spawn']('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
-]) {
+];
+for (const [name, source] of launchForms) {
   test(`census catches a new ${name} launch with a hand-built environment`, () => {
     const launches = literalTsxLaunches('fixture.ts', source);
     assert.equal(launches.length, 1);
@@ -74,7 +76,8 @@ test('ratchet reports a new literal launch with a hand-built environment', () =>
 });
 
 test('ratchet reports a new duplicate while accepting the audited occurrence', () => {
-  const added = literalTsxLaunches('new.test.ts', `spawn('tsx', ['child.ts'], {env: {PATH: '/bin'}});`)[0];
+  const [added] = literalTsxLaunches('new.test.ts', `spawn('tsx', ['child.ts'], {env: {PATH: '/bin'}});`);
+  assert.ok(added);
   assert.deepEqual(unreviewedLaunches([added], [added]), []);
   assert.deepEqual(unreviewedLaunches([added, added], [added]), [added]);
 });
@@ -92,14 +95,16 @@ test('a new test file with a literal tsx launch and a hand-built environment is 
   }
 });
 
-for (const [name, file, source] of [
+/** @type {[name: string, file: string, source: string][]} */
+const launchFiles = [
   ['nested build test', 'packages/example/test/build/new.test.ts', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
   ['nested dist test', 'packages/example/test/dist/new.test.ts', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
   ['nested coverage test', 'packages/example/test/coverage/new.test.ts', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],
   ['Python test helper', 'packages/example/test/helper.py', `subprocess.run(['node', '--import', 'tsx', 'child.ts'], env={'PATH': '/bin'})`],
   ['shell test helper', 'packages/example/test/helper.sh', `env -i PATH=/bin tsx child.ts`],
   ['script test helper', 'scripts/test-helpers/helper.sh', `env -i PATH=/bin tsx child.ts`],
-]) {
+];
+for (const [name, file, source] of launchFiles) {
   test(`census discovers a literal tsx launch in a ${name}`, () => {
     const root = mkdtempSync(join(tmpdir(), 'tsx-census-'));
     try {

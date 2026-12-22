@@ -47,6 +47,7 @@ test("planTestRepoStages and executeTestRepoPlan honor build fail-fast and run a
   assert.deepEqual(withBuild.testStages.map((s) => s.name), ["script-tests-parallel", "script-tests-serial"]);
   assert.equal(withBuild.guardStages.length, 4);
 
+  /** @type {string[]} */
   const seenOnBuildFail = [];
   const rcBuildFail = await executeTestRepoPlan(withBuild, async (stage) => {
     seenOnBuildFail.push(stage.name);
@@ -57,6 +58,7 @@ test("planTestRepoStages and executeTestRepoPlan honor build fail-fast and run a
 
   const skipBuild = planTestRepoStages({ skipDaemonBuild: true, concurrency: 4, testFiles: files });
   assert.equal(skipBuild.buildStage, null);
+  /** @type {string[]} */
   const seenOnTestFail = [];
   const rcTestFail = await executeTestRepoPlan(skipBuild, async (stage) => {
     seenOnTestFail.push(stage.name);

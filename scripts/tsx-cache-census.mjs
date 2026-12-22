@@ -3,12 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-const literal = (node) => ts.isStringLiteralLike(node) ? node.text : null;
+/** @param {ts.Node | undefined} node */
+const literal = (node) => node && ts.isStringLiteralLike(node) ? node.text : null;
 const EXEC_NAMES = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'execute'];
 const SHELLS = new Set(['sh', 'bash', '/bin/sh', '/bin/bash']);
+/** @typedef {{ text: string, quoted: boolean, dynamic: boolean }} ShellWord */
+
 // Tokenize literal shell words without evaluating shell expansions or executing the text.
 // This intentionally handles words and command separators, not dynamic shell programs.
+/**
+ * @param {string} command
+ * @returns {(ShellWord | null)[]} null marks a command separator
+ */
 function shellWords(command) {
+  /** @type {(ShellWord | null)[]} */
   const words = [];
   let text = '', quote = null, quoted = false, dynamic = false, active = false;
   const flush = () => {
@@ -16,7 +24,7 @@ function shellWords(command) {
     text = ''; quoted = false; dynamic = false; active = false;
   };
   for (let i = 0; i < command.length; i++) {
-    const c = command[i];
+    const c = command.charAt(i);
     if (quote === "'") {
       if (c === "'") quote = null;
       else text += c;
@@ -27,7 +35,7 @@ function shellWords(command) {
     if (c === '\\') {
       quoted = true; active = true;
       if (++i >= command.length) return [];
-      const next = command[i];
+      const next = command.charAt(i);
       if (next !== '\n') text += quote === '"' && !'"\\$`'.includes(next) ? '\\' + next : next;
       continue;
     }
@@ -48,20 +56,28 @@ function shellWords(command) {
   return words;
 }
 
+/**
+ * @param {string} text
+ * @returns {boolean}
+ */
 function isTsxWord(text) {
   const components = text.split('/');
   const index = components.lastIndexOf('tsx');
   return index !== -1 && (index === components.length - 1 || components.slice(index + 1).every(Boolean));
 }
 
+/**
+ * @param {string} command
+ * @returns {boolean}
+ */
 function hasLiteralTsx(command) {
   const words = shellWords(command);
+  /** @type {ShellWord[]} */
   let commandWords = [];
   for (const word of [...words, null]) {
     if (word !== null) { commandWords.push(word); continue; }
     const hasNode = commandWords.some((part) => !part.dynamic && (part.text === 'node' || part.text.endsWith('/node')));
-    for (let i = 0; i < commandWords.length; i++) {
-      const part = commandWords[i];
+    for (const [i, part] of commandWords.entries()) {
       if (part.dynamic) continue;
       const value = part.text.includes('=') ? part.text.slice(part.text.indexOf('=') + 1) : part.text;
       if (!isTsxWord(part.text) && !isTsxWord(value)) continue;
@@ -76,15 +92,20 @@ function hasLiteralTsx(command) {
 
 /** Literal test-process launches only; dynamically assembled argv and terminal routes are outside this guard.
  * Shell comments and here-document bodies may be over-reported: classify such inventory entries as not a launch,
- * with the reason, before adding them to the reviewed baseline. */
+ * with the reason, before adding them to the reviewed baseline.
+ * @param {string} file
+ * @param {string} source
+ * @returns {string[]} */
 export function literalTsxLaunches(file, source) {
   // Python and shell test helpers are rare here. Conservatively review each literal token,
   // including prose, rather than silently miss a launch in those languages.
   if (/\.(?:py|sh)$/.test(file)) return [...source.matchAll(/(?:^|[^\w.])tsx(?=$|[^\w])/gm)].map((match) => match[0]);
   const kind = /\.[cm]?jsx?$/.test(file) ? ts.ScriptKind.JS : /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
+  /** @type {string[]} */
   const found = [];
   const aliases = new Set(EXEC_NAMES);
+  /** @param {ts.Node} node */
   function collectAliases(node) {
     if (ts.isImportSpecifier(node) && aliases.has((node.propertyName ?? node.name).text)) aliases.add(node.name.text);
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isIdentifier(node.initializer)
@@ -98,13 +119,14 @@ export function literalTsxLaunches(file, source) {
     ts.forEachChild(node, collectAliases);
   }
   collectAliases(tree);
+  /** @param {ts.Node} node */
   function visit(node) {
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
       const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text
         : ts.isElementAccessExpression(callee) && callee.argumentExpression ? literal(callee.argumentExpression)
         : ts.isCallExpression(callee) && ts.isIdentifier(callee.expression) && callee.expression.text === 'promisify'
-          && callee.arguments.length === 1 && ts.isIdentifier(callee.arguments[0]) ? callee.arguments[0].text : null;
+          && callee.arguments.length === 1 && callee.arguments[0] && ts.isIdentifier(callee.arguments[0]) ? callee.arguments[0].text : null;
       if (!name || !aliases.has(name)) { ts.forEachChild(node, visit); return; }
       const first = node.arguments[0] && literal(node.arguments[0]);
       const command = first && hasLiteralTsx(first);
@@ -124,9 +146,16 @@ export function literalTsxLaunches(file, source) {
   return found;
 }
 
+/**
+ * @param {readonly string[]} actual
+ * @param {readonly string[]} reviewed
+ * @returns {string[]}
+ */
 export function unreviewedLaunches(actual, reviewed) {
+  /** @type {Map<string, number>} */
   const remaining = new Map();
   for (const entry of reviewed) remaining.set(entry, (remaining.get(entry) ?? 0) + 1);
+  /** @type {string[]} */
   const unreviewed = [];
   for (const entry of actual) {
     const count = remaining.get(entry) ?? 0;
@@ -136,10 +165,17 @@ export function unreviewedLaunches(actual, reviewed) {
   return unreviewed;
 }
 
-/** Test source and test helpers, including untracked files; generated and dependency trees are excluded. */
+/** Test source and test helpers, including untracked files; generated and dependency trees are excluded.
+ * @param {string} root
+ * @returns {string[]} */
 export function listTestSources(root) {
+  /** @type {string[]} */
   const files = [];
   const extensions = /(?:\.[cm]?[jt]sx?|\.(?:py|sh))$/;
+  /**
+   * @param {string} dir
+   * @param {string} relative
+   */
   function walk(dir, relative) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const inTestTree = /(^|\/)(test|tests|__tests__|test-helpers)(\/|$)/.test(relative);
@@ -155,6 +191,10 @@ export function listTestSources(root) {
   return files.sort();
 }
 
+/**
+ * @param {string} root
+ * @returns {string[]}
+ */
 export function literalTsxInventory(root) {
   return listTestSources(root).flatMap((file) => literalTsxLaunches(file, fs.readFileSync(path.join(root, file), 'utf8'))
     .map((launch) => `${file}:${createHash('sha256').update(launch).digest('hex')}`)).sort();

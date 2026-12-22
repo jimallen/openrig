@@ -49,13 +49,15 @@ printf '%s\\n' '${JSON.stringify(server)}'
 });
 test('ordinary invocation and ambiguous remote selection refuse before any build', () => {
   const script = resolve('scripts/run-pr-scenarios.sh');
-  for (const [args, extra, message] of [
+  /** @type {[string[], Record<string, string>, RegExp][]} */
+  const refusals = [
     [[], {}, /Use GitHub CI or --remote/],
     [['--remote'], {}, /requires explicit DOCKER_HOST/],
     [['--remote'], { DOCKER_HOST: 'ssh://fixture.invalid', DOCKER_CONTEXT: 'other' }, /Unset DOCKER_CONTEXT/],
     [['--remote', '--case', 'typo'], {}, /Expected --case/],
     [['--remote', '--mode', 'typo'], {}, /Expected --mode/],
-  ]) {
+  ];
+  for (const [args, extra, message] of refusals) {
     const env = { ...process.env, GITHUB_ACTIONS: '', DOCKER_HOST: '', DOCKER_CONTEXT: '', ...extra };
     const run = spawnSync('/bin/bash', [script, ...args], { env, encoding: 'utf8', timeout: 3000 });
     assert.equal(run.status, 2, run.stderr);

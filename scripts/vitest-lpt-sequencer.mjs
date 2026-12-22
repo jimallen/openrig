@@ -2,6 +2,25 @@ import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { basename, relative, resolve } from "node:path";
 
+// The parts of Vitest's own types this module reads; its real specs and context fit them.
+/**
+ * @typedef {object} TestSpec
+ * @property {string} moduleId
+ * @property {{ name?: string, config?: { isolate?: boolean, sequence?: { groupOrder?: number } } }} [project]
+ */
+
+/**
+ * @typedef {object} CachedResult
+ * @property {boolean} [failed]
+ * @property {number} [duration]
+ */
+
+/**
+ * @typedef {object} SequencerContext
+ * @property {{ root: string, shard?: { index: number, count: number } | undefined }} [config]
+ * @property {{ getFileTestResults?: (key: string) => CachedResult | undefined }} [cache]
+ */
+
 /**
  * Longest-Processing-Time-first (LPT) Vitest sequencer (workspaces-bnxp).
  *
@@ -24,11 +43,19 @@ const HEAVY_FILE_PATTERNS = [
   /^wait-timeout-census\.test\.[mc]?[jt]sx?$/,
 ];
 
+/**
+ * @param {string} moduleId
+ * @returns {boolean}
+ */
 export function isHeavyTestFile(moduleId) {
   const name = basename(moduleId);
   return HEAVY_FILE_PATTERNS.some((re) => re.test(name));
 }
 
+/**
+ * @param {string} moduleId
+ * @returns {number}
+ */
 function defaultFileSize(moduleId) {
   try {
     return statSync(moduleId).size;
@@ -37,12 +64,23 @@ function defaultFileSize(moduleId) {
   }
 }
 
+/**
+ * @param {string} a
+ * @param {string} b
+ * @returns {-1 | 0 | 1}
+ */
 function compareStrings(a, b) {
   if (a < b) return -1;
   if (a > b) return 1;
   return 0;
 }
 
+/**
+ * @template {TestSpec} T
+ * @param {readonly T[]} files
+ * @param {{ getCached?: (spec: T) => CachedResult | undefined, getFileSize?: (moduleId: string) => number }} [opts]
+ * @returns {T[]}
+ */
 export function sortTestSpecs(files, opts = {}) {
   const getCached = opts.getCached ?? (() => undefined);
   const getFileSize = opts.getFileSize ?? defaultFileSize;
@@ -80,6 +118,12 @@ export function sortTestSpecs(files, opts = {}) {
   return keyed.map((entry) => entry.spec);
 }
 
+/**
+ * @param {number} filesCount
+ * @param {number} index
+ * @param {number} count
+ * @returns {[number, number]}
+ */
 function calculateShardRange(filesCount, index, count) {
   const baseShardSize = Math.floor(filesCount / count);
   const remainderTestFilesCount = filesCount % count;
@@ -92,10 +136,16 @@ function calculateShardRange(filesCount, index, count) {
 }
 
 export class LptVitestSequencer {
+  /** @param {SequencerContext} ctx */
   constructor(ctx) {
     this.ctx = ctx;
   }
 
+  /**
+   * @template {TestSpec} T
+   * @param {T[]} files
+   * @returns {Promise<T[]>}
+   */
   async shard(files) {
     const config = this.ctx?.config;
     if (!config?.shard) return files;
@@ -115,9 +165,15 @@ export class LptVitestSequencer {
       .map(({ spec }) => spec);
   }
 
+  /**
+   * @template {TestSpec} T
+   * @param {T[]} files
+   * @returns {Promise<T[]>}
+   */
   async sort(files) {
     const cache = this.ctx?.cache;
     const root = this.ctx?.config?.root;
+    /** @param {T} spec */
     const getCached = (spec) => {
       if (!cache || typeof cache.getFileTestResults !== "function" || !root) return undefined;
       const key = `${spec.project?.name ?? ""}:${relative(root, spec.moduleId)}`;

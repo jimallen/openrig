@@ -16,8 +16,9 @@ test('repository test runner starts TypeScript children without the shared disk 
       const dir = path.join(root, mode); mkdirSync(dir);
       const fixture = path.join(dir, 'fixture.ts');
       writeFileSync(fixture, 'const n: number = 42; console.log(n);\n');
+      /** @type {NodeJS.ProcessEnv} */
       const env = { ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir };
-      if (mode === 'control') delete env.TSX_DISABLE_CACHE;
+      if (mode === 'control') delete env['TSX_DISABLE_CACHE'];
       const child = spawnSync(process.execPath, ['--import', 'tsx', fixture], { env, encoding: 'utf8' });
       assert.equal(child.status, 0, child.stderr);
       assert.equal(child.stdout.trim(), '42');

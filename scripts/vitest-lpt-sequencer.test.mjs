@@ -6,6 +6,10 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 scrubInheritedGitEnv();
 
 
+/**
+ * @param {string} moduleId
+ * @param {{ project?: string, isolate?: boolean, groupOrder?: number }} [opts]
+ */
 function spec(moduleId, opts = {}) {
   return {
     moduleId,
@@ -65,7 +69,7 @@ test("LPT sequencer places TUI real-terminal suites in Tier 0 ahead of larger or
   const sorted = sortTestSpecs([a, b], {
     getFileSize: (p) => (p.includes("ordinary-large") ? 50_000 : 2_000),
   });
-  assert.equal(sorted[0].moduleId, b.moduleId);
+  assert.equal(sorted[0]?.moduleId, b.moduleId);
 });
 
 test("LPT sequencer honors warm cache (failed first, then longest duration) and Vitest project groupOrder", () => {

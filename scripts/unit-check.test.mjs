@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import * as unitCheck from "./unit-check.mjs";
 import {
   discoverCensuses,
   formatMarkdownReceipt,
@@ -19,10 +21,21 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 
 scrubInheritedGitEnv();
 
+/** @import { CommandResult, CommandSpec, RunCommand, StageName, UnitCheckReceipt } from "./unit-check.mjs" */
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const UNIT_CHECK_SCRIPT = join(REPO_ROOT, "scripts", "unit-check.mjs");
 
+/**
+ * @param {object} [answers]
+ * @param {string} [answers.headBefore]
+ * @param {string} [answers.headAfter]
+ * @param {string} [answers.statusBefore]
+ * @param {string} [answers.statusAfter]
+ * @param {number} [answers.diffCheckExit]
+ * @param {string} [answers.diffCheckOutput]
+ * @param {Partial<Record<string, Partial<CommandResult>>>} [answers.stageHandlers]
+ */
 function makeFakeRunner({
   headBefore = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   headAfter = headBefore,
@@ -32,7 +45,9 @@ function makeFakeRunner({
   diffCheckOutput = "",
   stageHandlers = {},
 } = {}) {
+  /** @type {CommandSpec[]} */
   const calls = [];
+  /** @type {RunCommand} */
   const runCommand = async (spec) => {
     calls.push(spec);
     if (spec.stage === "git:head-before") {
@@ -51,12 +66,37 @@ function makeFakeRunner({
       return { exitCode: diffCheckExit, stdout: diffCheckOutput, stderr: "", error: null };
     }
     const handler = stageHandlers[spec.stage];
-    if (typeof handler === "function") return handler(spec);
     if (handler) return { exitCode: 0, stdout: "", stderr: "", error: null, ...handler };
     return { exitCode: 0, stdout: "", stderr: "", error: null };
   };
   return { calls, runCommand };
 }
+
+/**
+ * @param {UnitCheckReceipt} receipt
+ * @param {StageName} name
+ */
+function stageOf(receipt, name) {
+  const stage = receipt.stages.find((candidate) => candidate.name === name);
+  assert.ok(stage, "the receipt has no stage " + name);
+  return stage;
+}
+
+// The checkJs project compares the types of the exports with unit-check.d.mts, but not the names: a value that only the
+// .d.mts declares type-checks in an importer and fails when it runs.
+test("unit-check.d.mts declares exactly the values the module exports", () => {
+  const file = "unit-check.d.mts";
+  const source = ts.createSourceFile(file, readFileSync(join(REPO_ROOT, "scripts", file), "utf8"), ts.ScriptTarget.Latest, true);
+  /** @type {Set<string>} */
+  const declared = new Set();
+  for (const statement of source.statements) {
+    if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) continue;
+    if (ts.isFunctionDeclaration(statement) && statement.name) declared.add(statement.name.text);
+    else if (ts.isVariableStatement(statement)) for (const { name } of statement.declarationList.declarations) declared.add(name.getText(source));
+    else assert.fail("this test cannot read the statement: " + statement.getText(source));
+  }
+  assert.deepEqual([...declared].sort(), Object.keys(unitCheck).sort());
+});
 
 test("parseArgs supports repeatable, comma-separated, multi-value, prefix-normalized, and --censuses flags", () => {
   const opts = parseArgs([
@@ -153,8 +193,8 @@ test("parseVitestSummary extracts passing, mixed, ANSI, and no-tests summaries",
   assert.equal(parsed.summary, "Test Files: 1 failed | 2 passed (3); Tests: 2 failed | 18 passed | 1 skipped (21)");
 
   const noTests = parseVitestSummary(" Test Files  1 failed (1)\n      Tests  no tests\n");
-  assert.equal(noTests.tests.total, 0);
-  assert.equal(noTests.tests.raw, "no tests");
+  assert.equal(noTests.tests?.total, 0);
+  assert.equal(noTests.tests?.raw, "no tests");
 });
 
 test("JSON receipt retains failing census and lint diagnostics alongside aggregate counts", async () => {
@@ -189,11 +229,11 @@ test("JSON receipt retains failing census and lint diagnostics alongside aggrega
   );
 
   assert.equal(receipt.exitCode, 1);
-  assert.equal(receipt.stages.find((stage) => stage.name === "daemon").summary,
+  assert.equal(stageOf(receipt, "daemon").summary,
     "Test Files: 1 failed | 1 passed (2); Tests: 1 failed | 1 passed (2)");
-  assert.match(receipt.stages.find((stage) => stage.name === "daemon").failureOutput, new RegExp(failingTest));
-  assert.match(receipt.stages.find((stage) => stage.name === "lint").failureOutput, /251:1.*no-debugger/);
-  assert.equal("failureOutput" in receipt.stages.find((stage) => stage.name === "cli"), false);
+  assert.match(stageOf(receipt, "daemon").failureOutput ?? "", new RegExp(failingTest));
+  assert.match(stageOf(receipt, "lint").failureOutput ?? "", /251:1.*no-debugger/);
+  assert.equal("failureOutput" in stageOf(receipt, "cli"), false);
   const json = JSON.stringify(receipt);
   assert.match(json, new RegExp(failingFile));
   assert.match(json, new RegExp(failingTest));
@@ -334,12 +374,12 @@ test("runUnitCheck executes stages in order, scrubs env on child calls, and rend
     ["build", "lint", "node", "daemon", "cli", "tui"],
   );
   assert.deepEqual(
-    receipt.stages.find((s) => s.name === "daemon").files,
+    stageOf(receipt, "daemon").files,
     ["test/scoped-delete-census.test.ts", "test/fork-hexagonal-boundary.test.ts", "test/seat-restart-advice-census.test.ts", "test/wait-timeout-census.test.ts"],
   );
   // workspaces-xyps6: the cli and tui census members join each package's own run, after the files asked for.
-  assert.deepEqual(receipt.stages.find((s) => s.name === "cli").files, ["test/foo.test.ts", "test/runtime-alias-census.test.ts"]);
-  assert.deepEqual(receipt.stages.find((s) => s.name === "tui").files, ["test/bar.test.ts", "test/opho-refusal-census.test.ts"]);
+  assert.deepEqual(stageOf(receipt, "cli").files, ["test/foo.test.ts", "test/runtime-alias-census.test.ts"]);
+  assert.deepEqual(stageOf(receipt, "tui").files, ["test/bar.test.ts", "test/opho-refusal-census.test.ts"]);
 
   for (const call of calls) {
     assert.deepEqual(Object.keys(call.env), ["PATH"]);
@@ -370,7 +410,7 @@ test("runUnitCheck fails closed when HEAD changes mid-run even if all stages pas
   assert.equal(receipt.exitCode, 1);
   assert.equal(receipt.headPinned, false);
   assert.equal(receipt.headDrift, true);
-  assert.equal(receipt.stages[0].status, "passed");
+  assert.equal(receipt.stages[0]?.status, "passed");
   assert.ok(receipt.failures.some((f) => /HEAD drifted during run/.test(f)));
 
   const md = formatMarkdownReceipt(receipt);

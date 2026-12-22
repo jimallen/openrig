@@ -8,7 +8,12 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 
 scrubInheritedGitEnv();
 
+/** @import { CommandSpec, RunCommand } from "./unit-check.mjs" */
 
+/**
+ * @param {CommandSpec[]} calls
+ * @returns {RunCommand}
+ */
 function runner(calls) {
   return async (spec) => {
     calls.push(spec);
@@ -34,15 +39,18 @@ test("censuses are discovered from the requested tree at execution time", async 
     mkdirSync(join(dir, "nested"));
     writeFileSync(join(dir, "nested", "nested-census.test.ts"), "");
     symlinkSync(join(dir, "existing-census.test.ts"), join(dir, "link-census.test.ts"));
+    /** @type {CommandSpec[]} */
     const calls = [];
     const receipt = await runUnitCheck(opts, { cwd: root, env: {}, runCommand: runner(calls) });
     const stage = receipt.stages.find((s) => s.name === "daemon");
+    assert.ok(stage);
     assert.deepEqual(stage.files, ["test/added-census.test.ts", "test/existing-census.test.ts", "test/link-census.test.ts"]);
-    assert.deepEqual(calls.find((c) => c.stage === "daemon").args.slice(-3), stage.files);
+    assert.deepEqual(calls.find((c) => c.stage === "daemon")?.args.slice(-3), stage.files);
     for (const pkg of ["cli", "tui"]) {
       const packageStage = receipt.stages.find((s) => s.name === pkg);
+      assert.ok(packageStage);
       assert.deepEqual(packageStage.files, ["test/existing-census.test.ts"]);
-      assert.deepEqual(calls.find((c) => c.stage === pkg).args.slice(-1), packageStage.files);
+      assert.deepEqual(calls.find((c) => c.stage === pkg)?.args.slice(-1), packageStage.files);
     }
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -51,6 +59,7 @@ test("markdown identifies each stage command and selected files", async () => {
   const receipt = await runUnitCheck({ skipBuild: true, skipLint: true, node: ["scripts/probe.test.mjs"] },
     { cwd: "/fake/repo", env: {}, runCommand: runner([]) });
   const stage = receipt.stages[0];
+  assert.ok(stage);
   const markdown = formatMarkdownReceipt(receipt);
   assert.ok(markdown.includes(`command: \`${stage.command}\``));
   assert.ok(markdown.includes(`files: \`${stage.files[0]}\``));

@@ -12,11 +12,14 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 
 scrubInheritedGitEnv();
 
+/** @import { RunCommand } from "./unit-check.mjs" */
+
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const VITEST_ENTRY = join(REPO_ROOT, "node_modules", "vitest", "vitest.mjs");
 
 /** Git stages are faked; each vitest stage runs the repo's real vitest on the fixture tree (globals, so the fixture
- *  files need no import). */
+ *  files need no import).
+ *  @returns {RunCommand} */
 function realVitestRunner() {
   return async (spec) => {
     if (spec.stage.startsWith("git:head-")) return { exitCode: 0, stdout: "abc123\n", stderr: "" };
@@ -28,8 +31,14 @@ function realVitestRunner() {
   };
 }
 
-/** Writes the fixture census tree into root, a directory the caller made with mkdtemp and deletes. */
+/** Writes the fixture census tree into root, a directory the caller made with mkdtemp and deletes.
+ *  @param {string} root */
 function writeFixtureTree(root) {
+  /**
+   * @param {string} pkg
+   * @param {string} name
+   * @param {string} body
+   */
   const put = (pkg, name, body) => {
     const dir = join(root, "packages", pkg, "test");
     mkdirSync(dir, { recursive: true });
@@ -49,7 +58,7 @@ test("a failing census receipt names each failing test file and title, and no pa
   try {
     writeFixtureTree(root);
     const receipt = await runUnitCheck(parseArgs(["--skip-build", "--skip-lint", "--censuses"]), {
-      cwd: root, env: { PATH: process.env.PATH ?? "", NO_COLOR: "1" }, runCommand: realVitestRunner(),
+      cwd: root, env: { PATH: process.env["PATH"] ?? "", NO_COLOR: "1" }, runCommand: realVitestRunner(),
     });
     assert.equal(receipt.ok, false);
     const markdown = formatMarkdownReceipt(receipt);
@@ -64,7 +73,7 @@ test("a failing census receipt names each failing test file and title, and no pa
       assert.ok(!markdown.includes(passing), `a passing test is named: "${passing}"`);
     }
     const daemon = receipt.stages.find((stage) => stage.name === "daemon");
-    assert.deepEqual(daemon.failedTests, {
+    assert.deepEqual(daemon?.failedTests, {
       shown: [
         { file: "test/fixture-unloadable-census.test.ts", title: null },
         { file: "test/fixture-fail-census.test.ts", title: "the fixture fails on purpose" },
@@ -72,7 +81,9 @@ test("a failing census receipt names each failing test file and title, and no pa
       ],
       omitted: 0,
     });
-    assert.equal(receipt.stages.find((stage) => stage.name === "cli").failedTests, undefined);
+    const cli = receipt.stages.find((stage) => stage.name === "cli");
+    assert.ok(cli);
+    assert.equal(cli.failedTests, undefined);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -82,7 +93,7 @@ test("a passing stage names no failing test, even when a test logged a FAIL-shap
     cwd: REPO_ROOT, env: {},
     runCommand: async (spec) => ({ exitCode: 0, stdout: spec.stage === "daemon" ? stdout : spec.stage.startsWith("git:head-") ? "abc123\n" : "", stderr: "" }),
   });
-  assert.equal(receipt.stages[0].status, "passed");
+  assert.equal(receipt.stages[0]?.status, "passed");
   assert.equal(receipt.stages[0].failedTests, undefined);
   assert.ok(!formatMarkdownReceipt(receipt).includes("failing tests"));
 });
@@ -100,5 +111,5 @@ test("past the cap, the receipt names the first failures and counts the rest", a
   assert.ok(markdown.includes("test/many-census.test.ts > failing case 20"), markdown);
   assert.ok(!markdown.includes("failing case 21"), markdown);
   assert.ok(markdown.includes("and 3 more failing tests"), markdown);
-  assert.equal(receipt.stages[0].failedTests.omitted, 3);
+  assert.equal(receipt.stages[0]?.failedTests?.omitted, 3);
 });
