@@ -19,9 +19,9 @@ import { nodeId as mintNodeId } from "../../../daemon/src/domain/node-id.js";
 import { parseInstant, timeTextOf } from "../../../daemon/src/domain/time-values.js";
 
 export const NOW = "2026-10-14T05:00:00.000Z";
-export const at = (min: number) => new Date(Date.parse("2026-10-14T04:00:00.000Z") + min * 60_000).toISOString();
+export const at = (min: number): string => new Date(Date.parse("2026-10-14T04:00:00.000Z") + min * 60_000).toISOString();
 
-export function seed(d: Database.Database) {
+export function seed(d: Database.Database): void {
   const samples = new SqliteUsageSamples(d);
   const ctx = (seat: string, source: string, minute: number, session: string | null, cost: number | null, input = 1000, output = 50) =>
     samples.appendContextSample({ nodeId: mintNodeId("n"), seatSession: seat, source, sampledAt: timeTextOf(at(minute)), totalInputTokens: input,

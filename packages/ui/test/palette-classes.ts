@@ -15,7 +15,7 @@ const PREFIXES = "text|bg|border|border-[trblxy]|ring|ring-offset|outline|divide
 
 /** One palette colour class: an optional variant chain (hover:, dark:, md:, ...), a colour utility, then white/black or a hue
  *  and shade, and an optional /opacity. The same pattern as the o9o.164 census. */
-export const PALETTE_CLASS = new RegExp(
+export const PALETTE_CLASS: RegExp = new RegExp(
   `(?<![\\w-])(?:[a-z0-9-]+:)*(?:${PREFIXES})-(?:white|black|(?:${HUES})-(?:50|[1-9]00|950))(?:/\\d+)?(?![\\w-])`,
   "g",
 );
@@ -23,7 +23,7 @@ export const PALETTE_CLASS = new RegExp(
 export type PaletteCounts = Record<string, number>;
 
 /** `<path relative to packages/ui>|<class>` -> occurrences, over every .ts and .tsx file under `srcDir`. */
-export function countPaletteClasses(uiDir: string, srcDir = join(uiDir, "src")): PaletteCounts {
+export function countPaletteClasses(uiDir: string, srcDir: string = join(uiDir, "src")): PaletteCounts {
   const counts: PaletteCounts = {};
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {

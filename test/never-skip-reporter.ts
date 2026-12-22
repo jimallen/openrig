@@ -29,14 +29,14 @@ export interface ReportedTest {
 }
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const ALLOWLIST_PATH = join(REPO_ROOT, "test", "never-skip-allowlist.json");
+export const ALLOWLIST_PATH: string = join(REPO_ROOT, "test", "never-skip-allowlist.json");
 
 /** How to read `when`: skipIf = the task is skipped WHEN it holds; runIf = it runs only when it holds (skipped when it does not);
  *  ctx.skip = the test body calls ctx.skip() under it; skip-in-if = an it.skip registered only inside `if (when)`. */
 export const ALLOW_KINDS = ["skipIf", "runIf", "ctx.skip", "skip-in-if"] as const;
 export interface AllowEntry { file: string; kind: (typeof ALLOW_KINDS)[number]; task?: string; taskPattern?: string; when: string }
 
-export function loadAllowlist(path = ALLOWLIST_PATH): AllowEntry[] {
+export function loadAllowlist(path: string = ALLOWLIST_PATH): AllowEntry[] {
   const entries = JSON.parse(readFileSync(path, "utf8")) as AllowEntry[];
   for (const e of entries) {
     if (typeof e.file !== "string" || typeof e.when !== "string" || !ALLOW_KINDS.includes(e.kind)

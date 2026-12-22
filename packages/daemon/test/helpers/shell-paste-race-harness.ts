@@ -12,8 +12,8 @@ import { PrivateCore } from "../hc-private-core.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./wait-timeout.js";
 import { must } from "./must.js";
 
-export const SHELLS = ["/bin/zsh", "/bin/bash"].filter((candidate) => existsSync(candidate));
-export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export const SHELLS: string[] = ["/bin/zsh", "/bin/bash"].filter((candidate) => existsSync(candidate));
+export const wait = (ms: number): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Raw mode, bracketed paste on (as Pi and Codex turn it on), writes its pid when ready, logs every byte it reads. With `repaint` it also draws
  *  about 20 times a second, which is what a real agent does and what makes the core hold a send for seconds. */
@@ -72,7 +72,23 @@ export async function until<T>(read: () => T | Promise<T>, accept: (value: T) =>
   }
 }
 
-export function createShellPasteRaceHarness(tag: string) {
+export interface ShellPasteRaceHarness {
+  core: PrivateCore;
+  root: string;
+  readonly client: HcClient;
+  readonly input: HcInput;
+  readonly stubPath: string;
+  hostFor: (shell: string) => HcHost;
+  seat: (shape?: Shape, shell?: string, repaint?: boolean) => Promise<Trial>;
+  teardown: (t: Trial) => Promise<void>;
+  readCount: (t: Trial) => number;
+  alive: (pid: number) => boolean;
+  race: (killAfterMs: number | null, shape?: Shape, shell?: string, repaint?: boolean) => Promise<Outcome>;
+  sweep: (offsets: number[], shape: Shape, shell: string, repaint?: boolean) => Promise<number[]>;
+  registerShapeSuite: (shapes: readonly Shape[]) => void;
+}
+
+export function createShellPasteRaceHarness(tag: string): ShellPasteRaceHarness {
   // The shared private core: its root comes from hcScratchBase (the run's scratch root), its socket path is measured against the limit before hc is
   // asked, and the isolation census knows its maker.
   const core = new PrivateCore(tag);

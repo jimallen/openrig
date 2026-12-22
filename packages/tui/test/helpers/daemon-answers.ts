@@ -19,7 +19,7 @@ import type { AddressInfo } from "node:net";
 export type DaemonAnswer = { readonly status: number; readonly body: string; readonly contentType?: string } | "no-answer";
 
 /** A route the answer server takes over: a method and the exact path, without its query (`GET /api/rigs/summary`). */
-export const ANSWER_ROUTE = /^(GET|POST|PUT|PATCH|DELETE) \/[^\s?#]*$/;
+export const ANSWER_ROUTE: RegExp = /^(GET|POST|PUT|PATCH|DELETE) \/[^\s?#]*$/;
 /** An answer body is a few lines of fixture text; anything bigger is not one. */
 export const ANSWER_BODY_MAX_BYTES = 65_536;
 const ANSWER_KEYS = new Set(["status", "body", "contentType"]);

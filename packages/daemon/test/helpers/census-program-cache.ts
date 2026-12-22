@@ -5,8 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-export const DAEMON_ROOT = fileURLToPath(new URL("../../", import.meta.url));
-export const DAEMON_SRC_ROOT = path.join(DAEMON_ROOT, "src");
+export const DAEMON_ROOT: string = fileURLToPath(new URL("../../", import.meta.url));
+export const DAEMON_SRC_ROOT: string = path.join(DAEMON_ROOT, "src");
 
 export interface CachedTsProgram {
   readonly files: readonly string[];

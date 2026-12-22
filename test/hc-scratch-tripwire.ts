@@ -39,7 +39,7 @@ export const ownsHcScratchRegistry = (env: EnvLike = process.env, pid: number = 
   !!env[HC_SCRATCH_REGISTRY_ENV] && env[HC_SCRATCH_REGISTRY_OWNER_ENV] === String(pid);
 
 /** Make the registry for this process, unless it already owns a live one. Returns its path. */
-export function createHcScratchRegistry(env: EnvLike = process.env, tmp: string): string {
+export function createHcScratchRegistry(env: EnvLike | undefined = process.env, tmp: string): string {
   const existing = env[HC_SCRATCH_REGISTRY_ENV];
   if (existing && ownsHcScratchRegistry(env) && fs.existsSync(existing)) return existing;
   const registry = fs.mkdtempSync(path.join(tmp, ".openrig-test-hc-registry-"));

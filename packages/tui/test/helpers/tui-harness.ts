@@ -35,7 +35,7 @@ import { checkDaemonAnswers, startDaemonAnswerServer, type DaemonAnswer, type Da
 import { formatRefusalMessage, parseJsonRefusalDocument, type DaemonRefusal } from "../../src/refusal.js";
 
 /** The shipped `rig` (the built CLI): what `rig tui` and the daemon run from. */
-export const RIG_BIN = resolve(import.meta.dirname, "../../../cli/dist/bin-wrapper.js");
+export const RIG_BIN: string = resolve(import.meta.dirname, "../../../cli/dist/bin-wrapper.js");
 /** Whether this host can run the harness: the CLI is built, an hc binary is installed, and /proc can enumerate processes (verify-sec2 F3). */
 export const canRunTuiHarness = (): boolean => existsSync(RIG_BIN) && findHc() !== null && canEnumerateProcesses();
 
@@ -52,7 +52,7 @@ export const STOP_MS = 10_000;
 /** workspaces-3xap: the screen of the ordinary views with its command line. The Startup screen (open until the first read of the daemon's rig list
  *  returns) draws "cmd ▸" too, and it takes the keys pressed on it and then stays open (a key during the read turns its automatic entry off), so a
  *  row that types waits for this, never for "cmd ▸" alone. */
-export const PAST_STARTUP = /^(?![\s\S]*START AND RETURN)[\s\S]*cmd ▸/;
+export const PAST_STARTUP: RegExp = /^(?![\s\S]*START AND RETURN)[\s\S]*cmd ▸/;
 
 interface TerminalInfo { address: string; argv: string[]; labels: Record<string, string>; created_ms: number; pid?: number | null }
 
@@ -98,7 +98,7 @@ export interface StartTuiHarnessOptions {
 const OPTION_KEYS = new Set(["cols", "rows", "topology", "stubScripts", "projectFixture", "sliceQitem", "breakReads", "boundWorkflow", "claimSliceQitem", "daemonAnswers"]);
 
 /** The harness's own fixture tree: the only place a topology, its culture file and its local agents may come from (verify-sec2 F2). */
-export const FIXTURE_ROOT = resolve(import.meta.dirname, "../../../daemon/test/fixtures/scenarios");
+export const FIXTURE_ROOT: string = resolve(import.meta.dirname, "../../../daemon/test/fixtures/scenarios");
 
 export interface TuiHarness {
   /** The harness's own run id, carried in its terminal's label. */
@@ -305,7 +305,7 @@ export function checkFixtureSource(name: string, root: string): string {
 }
 
 /** workspaces-9asy: the harness's own project fixtures: the only place a project may come from. */
-export const PROJECT_FIXTURE_ROOT = join(FIXTURE_ROOT, "projects");
+export const PROJECT_FIXTURE_ROOT: string = join(FIXTURE_ROOT, "projects");
 /** The mission and slice the staged project fixture holds (the names the fixture's folders carry). */
 export const HARNESS_PROJECT = "harness-project";
 export const HARNESS_MISSION = "harness-mission";

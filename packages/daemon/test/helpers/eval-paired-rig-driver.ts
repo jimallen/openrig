@@ -40,7 +40,7 @@ import { must } from "./must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** Canonical shipped shared-skills root containing U6's `skills/core/rig-graph`. */
-export const DEFAULT_SHARED_SKILLS_ROOT = path.resolve(HERE, "../../specs/agents/shared");
+export const DEFAULT_SHARED_SKILLS_ROOT: string = path.resolve(HERE, "../../specs/agents/shared");
 /** Canonical merged U6 EDG skill ref (`packages/daemon/specs/agents/shared/skills/core/rig-graph`). */
 export const DEFAULT_EDG_SKILL_REF = "skills/core/rig-graph";
 

@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 const DOMAIN = join(import.meta.dirname, "..", "src", "domain");
 
 /** Every name a file declares at its top level (interface, type, class, enum, function, variable), exported or not. */
-export function declaredNames(file: string, text = readFileSync(join(DOMAIN, file), "utf8")): string[] {
+export function declaredNames(file: string, text: string = readFileSync(join(DOMAIN, file), "utf8")): string[] {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const names: string[] = [];
   for (const st of sf.statements) {

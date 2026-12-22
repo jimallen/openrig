@@ -17,7 +17,7 @@ import type { JSX } from "react";
 
 type Step = "enter" | "validating" | "validated" | "configure" | "planning" | "planned" | "applying" | "done" | "error";
 
-interface ManifestInfo {
+export interface ManifestInfo {
   name: string;
   version: string;
   summary: string;
@@ -27,7 +27,7 @@ interface ManifestInfo {
   requirements: { cliTools: { name: string }[]; systemPackages: { name: string }[] };
 }
 
-interface PlanEntry {
+export interface PlanEntry {
   exportType: string;
   exportName: string;
   classification: string;
@@ -38,7 +38,7 @@ interface PlanEntry {
   policyStatus: string;
 }
 
-interface PlanResult {
+export interface PlanResult {
   packageName: string;
   packageVersion: string;
   entries: PlanEntry[];

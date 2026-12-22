@@ -4,8 +4,7 @@
     "outDir": "dist",
     "rootDir": "src",
     "lib": ["ES2022"],
-    "types": ["node"],
-    "isolatedDeclarations": true
+    "types": ["node"]
   },
   "include": ["src"],
   "exclude": ["dist", "test"]

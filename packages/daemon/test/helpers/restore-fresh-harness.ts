@@ -94,7 +94,7 @@ startup:
   actions: []
 `;
 
-export function writeRelease(dir: string, version: string) {
+export function writeRelease(dir: string, version: string): void {
   fs.mkdirSync(path.join(dir, "agents", "impl", "guidance"), { recursive: true });
   fs.writeFileSync(path.join(dir, "rig.yaml"), RIG());
   fs.writeFileSync(path.join(dir, "CULTURE.md"), `# culture ${version}\n`);

@@ -1,6 +1,6 @@
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, Outlet } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import type { JSX, ReactNode } from "react";
 
 /** Creates a fresh QueryClient for test isolation */
 function createTestQueryClient() {
@@ -20,7 +20,7 @@ export function createTestRouter(opts: {
   component: () => ReactNode;
   path?: string;
   initialPath?: string;
-}) {
+}): JSX.Element {
   const { component: Component, path = "/", initialPath } = opts;
   const queryClient = createTestQueryClient();
 
@@ -62,7 +62,7 @@ export function createAppTestRouter(opts: {
   routes: { path: string; component: () => ReactNode }[];
   initialPath?: string;
   rootComponent?: (props: { children: ReactNode }) => ReactNode;
-}) {
+}): JSX.Element {
   const queryClient = createTestQueryClient();
 
   const rootRoute = createRootRoute({

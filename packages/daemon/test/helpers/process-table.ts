@@ -11,7 +11,7 @@
 import { spawnSync } from "node:child_process";
 
 /** Far above any real table (1.9 MiB measured with 250 extra 7 KB argument lists); a read that would need more fails. */
-export const PROCESS_TABLE_MAX_BYTES = 256 * 1024 * 1024;
+export const PROCESS_TABLE_MAX_BYTES: number = 256 * 1024 * 1024;
 
 /** `ps <args>`'s whole output; throws when ps did not run to a clean exit (a cut, a signal, a failure), never returns part of it. */
 export function processTable(args: readonly string[], command = "ps"): string {

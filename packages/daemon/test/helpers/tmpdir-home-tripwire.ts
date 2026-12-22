@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
 
-export const TMPDIR_HOME_FILES = [".claude.json", path.join(".codex", "config.toml")] as const;
+export const TMPDIR_HOME_FILES: readonly [".claude.json", string] = [".claude.json", path.join(".codex", "config.toml")] as const;
 
 export type FileStat = { size: number; mtimeMs: number; ino: number } | null;
 

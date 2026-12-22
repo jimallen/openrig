@@ -10,7 +10,7 @@ import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 export { hcServerUntilUp };
 
-export const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
+export const HC: string = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
 /** A core of the test's own: its own HOME, session and XDG paths, so the host's core and the app are never contacted.
  *  Every pid this signals is read from this core's own `server.status` and checked against its environment first. */

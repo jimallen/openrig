@@ -5,7 +5,6 @@
     "rootDir": "src",
     "lib": ["ES2022"],
     "types": ["node"],
-    "isolatedDeclarations": true,
     "baseUrl": ".",
     "paths": {
       "@openrig/daemon/local-reading": ["../daemon/dist/local-reading-surface.d.ts"],

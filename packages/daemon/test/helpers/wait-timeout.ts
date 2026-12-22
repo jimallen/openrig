@@ -92,7 +92,7 @@ class WaitBound {
   /** The absolute ceiling: startedAt + min(baseMs x WAIT_CEILING_SCALE, the test's timeout less WAIT_CEILING_MARGIN_MS), and never before the scaled bound. */
   readonly ceiling: number;
 
-  constructor(startedAt: number, baseMs: number, reading: LoadReading, now: () => number, read: () => LoadReading = () => reading, testBudgetMs = Infinity) {
+  constructor(startedAt: number, baseMs: number, reading: LoadReading, now: () => number, read: () => LoadReading = () => reading, testBudgetMs: number = Infinity) {
     this.startedAt = startedAt;
     this.baseMs = baseMs;
     this.reading = reading;

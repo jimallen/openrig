@@ -28,10 +28,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { must } from "./must.js";
 
-export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-export const DAEMON_ROOT = path.join(REPO_ROOT, "packages/daemon");
+export const REPO_ROOT: string = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+export const DAEMON_ROOT: string = path.join(REPO_ROOT, "packages/daemon");
 export const DOMAIN_DIR = "src/domain";
-export const BASELINE_PATH = path.join(REPO_ROOT, "local/architecture/hexagonal-baseline.txt");
+export const BASELINE_PATH: string = path.join(REPO_ROOT, "local/architecture/hexagonal-baseline.txt");
 export const RULE_DOC = "local/architecture/hexagonal-boundary.md";
 export const SYNC_COMMAND = "node --import tsx packages/daemon/test/helpers/fork-hexagonal-boundary.ts sync";
 
@@ -387,12 +387,12 @@ export function violationsInSource(file: string, source: string): { violations: 
  * alone let a new .tsx, .mts or .cts domain file import anything, though tsc compiles all three. Derived from the
  * tsconfig, not listed, so the scan follows the build.
  */
-export function compiledDomainFiles(root = DAEMON_ROOT): string[] {
+export function compiledDomainFiles(root: string = DAEMON_ROOT): string[] {
   return compiledFilesUnder(DOMAIN_DIR, root);
 }
 
 /** The same question for any folder under src (the adapters, for the routes rule). */
-export function compiledFilesUnder(dir: string, root = DAEMON_ROOT): string[] {
+export function compiledFilesUnder(dir: string, root: string = DAEMON_ROOT): string[] {
   const read = ts.readConfigFile(path.join(DAEMON_ROOT, "tsconfig.json"), (p) => ts.sys.readFile(p));
   if (read.error || read.config === undefined) throw new Error("cannot read packages/daemon/tsconfig.json");
   const real = ts.parseJsonConfigFileContent(read.config, ts.sys, DAEMON_ROOT);
@@ -409,7 +409,7 @@ function scriptKind(fileName: string): ts.ScriptKind {
 }
 
 /** Every file under src/domain the daemon build compiles, relative to packages/daemon, sorted. */
-export function listDomainFiles(daemonRoot = DAEMON_ROOT): string[] {
+export function listDomainFiles(daemonRoot: string = DAEMON_ROOT): string[] {
   return compiledDomainFiles(daemonRoot);
 }
 
@@ -437,7 +437,7 @@ export interface DomainScan {
   perimeter: string[];
 }
 
-export function scanDomain(daemonRoot = DAEMON_ROOT): DomainScan {
+export function scanDomain(daemonRoot: string = DAEMON_ROOT): DomainScan {
   const allSrc = compiledFilesUnder("src", daemonRoot);
   const files = allSrc.filter((f) => f.startsWith(`${DOMAIN_DIR}/`));
   const compiled = new Set(allSrc);
@@ -497,7 +497,7 @@ export function unprovenAdapterImports(scan: AdapterRouteScan): (UnresolvedImpor
 }
 
 /** workspaces-pocg.16: the adapters (the driven side) import nothing from src/routes. No baseline: there is none to record. */
-export function scanAdapterRouteImports(daemonRoot = DAEMON_ROOT): AdapterRouteScan {
+export function scanAdapterRouteImports(daemonRoot: string = DAEMON_ROOT): AdapterRouteScan {
   const files = compiledFilesUnder(ADAPTERS_DIR, daemonRoot);
   const violations: Violation[] = [];
   const unresolved: (UnresolvedImport & { file: string })[] = [];
@@ -546,7 +546,7 @@ export function parseBaseline(text: string): BaselineEntry[] {
   return entries;
 }
 
-export const BASELINE_HEADER = [
+export const BASELINE_HEADER: string[] = [
   "# FORK-OWNED. OF-223 hexagonal-boundary baseline: the domain's known imports of adapters, src/db and infrastructure modules.",
   "# The rule and the porting procedure: local/architecture/hexagonal-boundary.md. Checked by packages/daemon/test/fork-hexagonal-boundary.test.ts.",
   "# One line per violation: <file under packages/daemon> <target> <value|type> <upstream|fork>, sorted. This file only shrinks,",
@@ -656,7 +656,7 @@ export function attributeToUpstream(violations: readonly Violation[], ...upstrea
 }
 
 /** `git show <ref>:packages/daemon/<file>`, or null when the ref has no such path. */
-export function gitUpstreamSource(ref: string, repoRoot = REPO_ROOT): (file: string) => string | null {
+export function gitUpstreamSource(ref: string, repoRoot: string = REPO_ROOT): (file: string) => string | null {
   return (file) => {
     try {
       return execFileSync("git", ["-C", repoRoot, "show", `${ref}:packages/daemon/${file}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
@@ -670,7 +670,7 @@ export function gitUpstreamSource(ref: string, repoRoot = REPO_ROOT): (file: str
  * The renames git detects between two commits under packages/daemon/src (`git diff -M`, the same default similarity a
  * merge uses), as old path -> new path relative to packages/daemon.
  */
-export function gitRenames(from: string, to: string, repoRoot = REPO_ROOT): Map<string, string> {
+export function gitRenames(from: string, to: string, repoRoot: string = REPO_ROOT): Map<string, string> {
   const out = execFileSync("git", ["-C", repoRoot, "diff", "-M", "--name-status", "--diff-filter=R", from, to, "--", "packages/daemon/src"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
   const renames: Map<string, string> = new Map();
   for (const line of out.split("\n")) {
@@ -686,7 +686,7 @@ export function gitRenames(from: string, to: string, repoRoot = REPO_ROOT): Map<
  * src/domain/claim-service.ts to src/domain/session-reconciler.ts, and a merge of upstream's main puts upstream's
  * claim-service.ts changes into session-reconciler.ts; by path alone they read as the fork's.
  */
-export function gitUpstreamSources(sha: string, base: string, repoRoot = REPO_ROOT): UpstreamCopies[] {
+export function gitUpstreamSources(sha: string, base: string, repoRoot: string = REPO_ROOT): UpstreamCopies[] {
   const forkRenamedFrom = new Map([...gitRenames(base, "HEAD", repoRoot)].map(([oldPath, newPath]) => [newPath, oldPath]));
   const upstreamRenamedTo = gitRenames(base, sha, repoRoot);
   const atSha = gitUpstreamSource(sha, repoRoot);

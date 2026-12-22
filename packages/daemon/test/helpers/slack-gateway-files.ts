@@ -15,9 +15,9 @@ import type { WsLike } from "../../src/domain/gateway/slack/socket-inbound.js";
 
 type TestDeliveryOpts = Omit<SubsystemSlackDeliveryOpts, "readLocalImage" | "monotonicClock"> & Partial<Pick<SubsystemSlackDeliveryOpts, "readLocalImage" | "monotonicClock">>;
 const readLocalImage = (ref: string) => defaultReadLocalImage(ref, NO_PROTECTED_PATHS);
-export const subsystemSlackDeliver = (opts: TestDeliveryOpts) => deliverWith({ readLocalImage, monotonicClock: nodeMonotonicClock, ...opts });
+export const subsystemSlackDeliver = (opts: TestDeliveryOpts): SubsystemDeliverFn => deliverWith({ readLocalImage, monotonicClock: nodeMonotonicClock, ...opts });
 type TestWireOpts = Omit<SlackWireOpts, "slackFiles" | "readLocalImage" | "inboundFiles" | "threadSeatMappings" | "socket" | "socketTime" | "clock" | "monotonicClock"> & Partial<Pick<SlackWireOpts, "slackFiles" | "readLocalImage" | "inboundFiles" | "threadSeatMappings" | "socket" | "socketTime" | "clock" | "monotonicClock">> & { wsFactory?: (url: string) => WsLike };
-export const buildSlackGatewayWire = (opts: TestWireOpts) => {
+export const buildSlackGatewayWire = (opts: TestWireOpts): GatewayWire => {
   const { wsFactory, socket, ...rest } = opts;
   const nodeSocket = createNodeSlackSocketPort();
   return wireWith({ clock: systemClock, slackFiles: nodeSlackConfigFiles, readLocalImage, inboundFiles: nodeSlackInboundFiles, threadSeatMappings: new SqliteThreadSeatMappings(sqliteDbForQueueRepo(opts.queueRepo)), ...rest,
@@ -27,6 +27,7 @@ export const buildSlackGatewayWire = (opts: TestWireOpts) => {
 };
 export { makeHumanReplyResolver } from "../../src/domain/gateway/slack/slack-subsystem.js";
 
-import { makeOperatorDeliveryEngine as operatorWith } from "../../src/domain/gateway/operator-delivery-engine.js";
+import { makeOperatorDeliveryEngine as operatorWith, type OperatorDeliveryEngine } from "../../src/domain/gateway/operator-delivery-engine.js";
+import type { SubsystemDeliverFn, GatewayWire } from "../../src/domain/gateway/gateway-subsystem.js";
 type OperatorDeps = Parameters<typeof operatorWith>[0];
-export const makeOperatorDeliveryEngine = (deps: Omit<OperatorDeps, "slackFiles"> & Partial<Pick<OperatorDeps, "slackFiles">>) => operatorWith({ slackFiles: nodeSlackConfigFiles, ...deps });
+export const makeOperatorDeliveryEngine = (deps: Omit<OperatorDeps, "slackFiles"> & Partial<Pick<OperatorDeps, "slackFiles">>): OperatorDeliveryEngine => operatorWith({ slackFiles: nodeSlackConfigFiles, ...deps });

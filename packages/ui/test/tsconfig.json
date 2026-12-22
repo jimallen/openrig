@@ -1,10 +1,9 @@
 {
-  "//": "The type-check project for this package's tests (the package tsconfig, widened to src + test). Lint gates it at 0 errors through typecheck:ui-tests, and the TypeScript language server uses it so editors open tests in their real project instead of an inferred one. The build does not read this file.",
+  "//": "The type-check project for this package's tests (the package tsconfig, widened to src + test). Lint gates it at 0 errors through typecheck:ui-tests, and the TypeScript language server uses it so editors open tests in their real project instead of an inferred one. The build does not read this file. declaration stays on beside noEmit (inherited): nothing is emitted, and the compiler refuses isolatedDeclarations without it (TS5069).",
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
     "rootDir": "../../..",
-    "declaration": false,
     "declarationMap": false,
     "sourceMap": false
   },

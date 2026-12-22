@@ -5,6 +5,6 @@ import { systemClock } from "../../src/adapters/system-clock.js";
 import type { Clock } from "../../src/domain/time-values.js";
 
 /** Test composition: give each aggregate the seat reader for its own database. */
-export function withSeatEffortReads<T extends { db: Database.Database }>(deps: T, seatEffortReads = new SqliteSeatReader(deps.db)): T & { clock: Clock; seatEffortReads: SqliteSeatReader; runningNameFacts: SqliteRunningNameFacts } {
+export function withSeatEffortReads<T extends { db: Database.Database }>(deps: T, seatEffortReads: SqliteSeatReader = new SqliteSeatReader(deps.db)): T & { clock: Clock; seatEffortReads: SqliteSeatReader; runningNameFacts: SqliteRunningNameFacts } {
   return { clock: systemClock, ...deps, seatEffortReads, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) };
 }

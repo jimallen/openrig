@@ -88,7 +88,7 @@ export const EVENT_TYPE_VECTOR: readonly (readonly [string, number])[] = [
   ["inbox.denied", 1],
 ];
 
-export const TOTAL_EVENTS = EVENT_TYPE_VECTOR.reduce((n, [, c]) => n + c, 0); // 219541
+export const TOTAL_EVENTS: number = EVENT_TYPE_VECTOR.reduce((n, [, c]) => n + c, 0); // 219541
 export const ACTIVE_RIGS = 10;
 export const ARCHIVED_RIGS = 17;
 export const ACTIVE_NODES = 75;

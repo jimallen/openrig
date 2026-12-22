@@ -6,12 +6,12 @@ import { appendFileSync, chmodSync, copyFileSync, mkdirSync, writeFileSync } fro
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const RELAY = fileURLToPath(new URL("../../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs", import.meta.url));
-export const CRASH_PRELOAD = fileURLToPath(new URL("./relay-crash-preload.cjs", import.meta.url));
+export const RELAY: string = fileURLToPath(new URL("../../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs", import.meta.url));
+export const CRASH_PRELOAD: string = fileURLToPath(new URL("./relay-crash-preload.cjs", import.meta.url));
 export const SEAT = "dev-impl@rig1";
 export const NONCE = "0123456789abcdef0123";
 
-export function marker(id: string, nonce = NONCE): string {
+export function marker(id: string, nonce: string = NONCE): string {
   return `[openrig-msg ${id}:${nonce}]`;
 }
 

@@ -1,5 +1,4 @@
 {
-  "//": "isolatedDeclarations stays off for ui (Jim, 2026-12-10, oi4t.11 option A): the router in routes.tsx and its routeTree keep their inferred types. daemon, cli and tui turn it on; scripts/tsconfig-isolated-declarations.test.mjs pins the split.",
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "dist",

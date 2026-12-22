@@ -87,7 +87,7 @@ export const HC_SCRATCH_ROOT_ENV = "OPENRIG_TEST_SCRATCH_ROOT";
 
 export const PRIVATE_CORE_ENV_KEYS = ["PATH", "HOME", "HC_SESSION", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"] as const;
 export type PrivateCoreEnvKey = (typeof PRIVATE_CORE_ENV_KEYS)[number];
-export const OVERLAY_KEYS = [...PRIVATE_CORE_ENV_KEYS, "HC_TERMINAL_ID"] as const;
+export const OVERLAY_KEYS: readonly [...typeof PRIVATE_CORE_ENV_KEYS, "HC_TERMINAL_ID"] = [...PRIVATE_CORE_ENV_KEYS, "HC_TERMINAL_ID"];
 export type OverlayKey = (typeof OVERLAY_KEYS)[number];
 
 /** Construct the private core environment without inheriting ambient HC selectors. */

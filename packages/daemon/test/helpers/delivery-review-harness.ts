@@ -27,18 +27,19 @@ import { sessionName as mintSessionName } from "../../src/domain/session-name.js
 import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./test-seat-binding.js";
+import type { NodeId, RigId } from "../../src/domain/types.js";
 const HELPERS_DIR = dirname(fileURLToPath(import.meta.url));
-export const TEST_DIR = resolve(HELPERS_DIR, "..");
-export const DAEMON_DIR = resolve(TEST_DIR, "..");
-export const CHILD = resolve(HELPERS_DIR, "delivery-daemon.ts");
-export const SEATPY = resolve(HELPERS_DIR, "delivery_seat.py");
-export const RELAY = resolve(DAEMON_DIR, "assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
-export const SHIM = resolve(HELPERS_DIR, "delivery-relay-delay.cjs");
-export const PAUSE_SHIM = resolve(HELPERS_DIR, "delivery-relay-pause.cjs");
+export const TEST_DIR: string = resolve(HELPERS_DIR, "..");
+export const DAEMON_DIR: string = resolve(TEST_DIR, "..");
+export const CHILD: string = resolve(HELPERS_DIR, "delivery-daemon.ts");
+export const SEATPY: string = resolve(HELPERS_DIR, "delivery_seat.py");
+export const RELAY: string = resolve(DAEMON_DIR, "assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
+export const SHIM: string = resolve(HELPERS_DIR, "delivery-relay-delay.cjs");
+export const PAUSE_SHIM: string = resolve(HELPERS_DIR, "delivery-relay-pause.cjs");
 /** The relay as OF-229 shipped it (d05bcda2), byte for byte: gate version 2, which does not read a resend's label.
  *  Stored as non-JS fixture data so ESLint never rewrites its frozen historical bytes; fixture() copies it to a temp .cjs before launch. */
-export const RELAY_OF229 = resolve(HELPERS_DIR, "relay-of229.fixture");
-export const RUNNER = resolve(DAEMON_DIR, "src/adapters/pi-runner.ts");
+export const RELAY_OF229: string = resolve(HELPERS_DIR, "relay-of229.fixture");
+export const RUNNER: string = resolve(DAEMON_DIR, "src/adapters/pi-runner.ts");
 export const TOKEN = "delivery-token";
 
 let serial = 0;
@@ -47,7 +48,52 @@ let serial = 0;
  *  handed the same number before this file's daemon binds it, as two copies of this file once were. */
 const freePort = (): number => claimTestPortSync();
 
-export function createDeliveryReviewHarness(tag: string) {
+/** One seat under test: its files, store, address and the reads and writes a row drives it with. */
+export interface DeliveryReviewFixture {
+  dir: string;
+  db: string;
+  name: string;
+  lead: string;
+  seen: string;
+  gateDir: string;
+  address: string;
+  qport: number;
+  rigId: RigId;
+  nodeId: NodeId;
+  launch: (ackDelay?: number | null) => Promise<void>;
+  bindTerminal: (terminalAddress: string) => void;
+  withDb: <T>(fn: (c: ReturnType<typeof createDb>) => T) => T;
+  log: () => string[];
+  hop: () => string[];
+  flag: (f: string, text?: string) => void;
+  read: (key: string) => Record<string, unknown>;
+  tryRead: (key: string) => Record<string, unknown> | undefined;
+  accept: (key: string, body?: string, extra?: { sender?: string; occupantGeneration?: string }) => void;
+}
+
+export interface DeliveryReviewHarness {
+  core: PrivateCore;
+  HOME: string;
+  readonly CODEX_SEAT: string;
+  readonly CLAUDE_SEAT: string;
+  fixture: (flags?: string[], runtime?: string, relay?: string) => DeliveryReviewFixture;
+  daemon: (s: DeliveryReviewFixture, crash?: string, env?: NodeJS.ProcessEnv) => ChildProcess;
+  failed: (s: DeliveryReviewFixture) => void;
+  hopSaw: (s: DeliveryReviewFixture, line: string, ms?: number) => Promise<void>;
+  healthSays: (s: DeliveryReviewFixture, ...words: string[]) => Promise<void>;
+  state: (s: DeliveryReviewFixture, id: string, want: string, ms?: number) => Promise<Record<string, unknown> | undefined>;
+  agent: (s: DeliveryReviewFixture, id: string) => string[];
+  wait: (ms: number) => Promise<unknown>;
+  screen: (s: DeliveryReviewFixture) => Promise<string>;
+  queueItems: (s: DeliveryReviewFixture) => { d: string; body: string }[];
+  http: (s: DeliveryReviewFixture, path: string, body?: unknown, as?: string | null) => { status: number; text: string };
+  withEndpoint: (s: DeliveryReviewFixture) => Promise<void>;
+  recordSeen: (s: DeliveryReviewFixture, id: string, nonce: string, extra: Record<string, unknown>) => void;
+  deadPid: () => number;
+  userRecord: (text: string) => string;
+}
+
+export function createDeliveryReviewHarness(tag: string): DeliveryReviewHarness {
   const core = new PrivateCore(tag);
   let children: ChildProcess[] = [];
   let fixtureDbs: ReturnType<typeof createDb>[] = [];
@@ -79,7 +125,7 @@ export function createDeliveryReviewHarness(tag: string) {
 
   afterAll(() => { core.stop(); });
 
-  function fixture(flags: string[] = [], runtime = "codex", relay = RELAY) {
+  function fixture(flags: string[] = [], runtime = "codex", relay = RELAY): DeliveryReviewFixture {
     const dir = mkdtempSync(join(core.root, "w-"));
     for (const f of flags) writeFileSync(join(dir, f), "");
     writeFileSync(join(dir, "seat.log"), "");
@@ -134,7 +180,7 @@ export function createDeliveryReviewHarness(tag: string) {
     };
   }
 
-  type F = ReturnType<typeof fixture>;
+  type F = DeliveryReviewFixture;
 
   function daemon(s: F, crash = "none", env: NodeJS.ProcessEnv = {}): ChildProcess {
     const err: string[] = [];
@@ -211,6 +257,3 @@ export function createDeliveryReviewHarness(tag: string) {
     userRecord,
   };
 }
-
-export type DeliveryReviewHarness = ReturnType<typeof createDeliveryReviewHarness>;
-export type DeliveryReviewFixture = ReturnType<DeliveryReviewHarness["fixture"]>;

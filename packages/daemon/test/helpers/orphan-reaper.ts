@@ -178,7 +178,7 @@ export const LSTART_TO_SECONDS_AWK = `{ if (NF != 5 || $4 !~ /^[0-9][0-9]:[0-9][
 
 // `kill-server` runs in the background: against a stopped (starved) server the client never returns, and a watchdog waiting
 // on it would never reach the targets after it.
-export const WATCHDOG = `LC_ALL=C; export LC_ALL
+export const WATCHDOG: string = `LC_ALL=C; export LC_ALL
 owner=$1; ownerstart=$2; startsrc=$3; cap=$4; armed=$5; shift 5
 protected=" 1 $$ $armed "
 lstart_key() { awk '${LSTART_TO_SECONDS_AWK}'; }

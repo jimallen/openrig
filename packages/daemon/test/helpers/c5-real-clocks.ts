@@ -7,4 +7,4 @@ export const c5ClockFromDate = (now: () => Date): Clock => ({ now: () => instant
 /** Adapts canonical test timestamp text to the shared wall-clock port. */
 export const c5ClockFromIso = (now: () => string): Clock => ({ now: () => parseInstant(now()) });
 /** Follows Vitest fake timers in transcript cadence tests. */
-export const c5FakeTimerMonotonicClock = { nowMs: () => Date.now() };
+export const c5FakeTimerMonotonicClock = { nowMs: (): number => Date.now() };

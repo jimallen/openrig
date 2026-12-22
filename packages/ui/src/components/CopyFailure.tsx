@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type JSX } from "react";
 
 /** Offer the exact text for manual copying when clipboard access fails. */
-export function CopyFailure({ failure }: { failure: { text: string } }) {
+export function CopyFailure({ failure }: { failure: { text: string } }): JSX.Element {
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     field.current?.focus();

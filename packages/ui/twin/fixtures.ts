@@ -21,6 +21,7 @@ import type { LaunchPlan } from "../src/hooks/useLaunchPlan.js";
 import type { HostsResponse } from "../src/hooks/useHosts.js";
 import type { PackageInfo, InstallSummary } from "../src/hooks/usePackageDetail.js";
 import type { SettingsResponse, ResolvedSetting } from "../src/hooks/useSettings.js";
+import type { ManifestInfo, PlanResult } from "../src/components/PackageInstallFlow.js";
 
 export const rigSummary: RigSummary[] = [
   { id: "rig_alpha", name: "acme-build", nodeCount: 11, hasServices: true, latestSnapshotAt: "2025-09-01T01:40:00.000Z", latestSnapshotId: "snap_a_204" },
@@ -233,7 +234,7 @@ export const steeringPayload: SteeringPayload = {
 };
 
 // Panel 2: MISSION_BRIEF.md content (pinned schema — byte-exact headers + order).
-export const missionBriefMd = [
+export const missionBriefMd: string = [
   "# release-1.0.0 — Brief (example)",
   "_An example workspace observability brief._",
   "",
@@ -371,15 +372,15 @@ export const installsByPackage: Record<string, InstallSummary[]> = {
 
 // workspaces-o9o.119: the install flow (/packages/install) driven to its plan: a valid package, then a plan with one entry of every
 // policy status, so the plan table renders each status's colour (the noop one was text-foreground-muted/50).
-export const packageValidateResult = {
+export const packageValidateResult: { valid: boolean; manifest: ManifestInfo } = {
   valid: true,
   manifest: {
     name: "comms-relay", version: "1.4.0", summary: "Relay seat and its startup files", runtimes: ["claude-code"],
-    exportCounts: { skills: 2, guidance: 2, agents: 1 }, roles: [], requirements: { cliTools: [], systemPackages: [] },
+    exportCounts: { skills: 2, guidance: 2, agents: 1, hooks: 0, mcp: 0 }, roles: [], requirements: { cliTools: [], systemPackages: [] },
   },
 };
 
-export const packagePlanResult = {
+export const packagePlanResult: PlanResult = {
   packageName: "comms-relay", packageVersion: "1.4.0",
   entries: [
     { exportType: "skill", exportName: "relay-handoff", classification: "safe_projection", targetPath: ".claude/skills/relay-handoff", deferred: false, policyStatus: "approved" },

@@ -16,6 +16,9 @@ import {
   Outlet,
   useParams,
   useSearch,
+  type Register,
+  type RootRoute,
+  type Route,
 } from "@tanstack/react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { DaemonHealthProvider } from "./components/DaemonHealthProvider.js";
@@ -76,7 +79,7 @@ import {
 } from "./components/lab/VellumBackgroundLab.js";
 
 // Root route — wraps everything in AppShell
-const rootRoute = createRootRoute({
+const rootRoute: RootRoute<Register> = createRootRoute({
   component: () => (
     <QueryClientProvider client={queryClient}>
       <DaemonHealthProvider>
@@ -528,10 +531,71 @@ const steeringRedirectRoute = createRoute({
 // Route tree
 // =====================================================================
 
+/** One route under the root, by its path: links and params are typed from it. */
+type AppRoute<TPath extends string, TSearchValidator = undefined> = Route<unknown, RootRoute<Register>, TPath, TPath, string, TPath, TSearchValidator>;
+type WorkflowInstanceSearch = (search: Record<string, unknown>) => { step?: string | undefined };
+
+/** Every route of the tree, in the order addChildren takes them. The compiler refuses a list that does not match the routes below. */
+type AppRoutes = readonly [
+  AppRoute<"/">,
+  AppRoute<"/topology">,
+  AppRoute<"/topology/rig/$rigId">,
+  AppRoute<"/topology/pod/$rigId/$podName">,
+  AppRoute<"/topology/seat/$rigId/$logicalId">,
+  AppRoute<"/for-you">,
+  AppRoute<"/project">,
+  AppRoute<"/project/mission/$missionId">,
+  AppRoute<"/project/slice/$sliceId">,
+  AppRoute<"/agents">,
+  AppRoute<"/fleet">,
+  AppRoute<"/workflows">,
+  AppRoute<"/workflow/instance/$instanceId", WorkflowInstanceSearch>,
+  AppRoute<"/specs">,
+  AppRoute<"/specs/applications">,
+  AppRoute<"/specs/skills">,
+  AppRoute<"/specs/plugins">,
+  AppRoute<"/specs/skills/$skillToken">,
+  AppRoute<"/specs/skills/$skillToken/file/$fileToken">,
+  AppRoute<"/plugins/$pluginId">,
+  AppRoute<"/files">,
+  AppRoute<"/specs/$specKind/$specName">,
+  AppRoute<"/settings">,
+  AppRoute<"/settings/policies">,
+  AppRoute<"/settings/log">,
+  AppRoute<"/settings/status">,
+  AppRoute<"/search">,
+  AppRoute<"/lab/project-graphics-preview">,
+  AppRoute<"/lab/card-previews">,
+  AppRoute<"/lab/vellum-lab">,
+  AppRoute<"/lab/vellum-bg/a-large">,
+  AppRoute<"/lab/vellum-bg/b-small">,
+  AppRoute<"/lab/vellum-bg/c-allover">,
+  AppRoute<"/rigs/$rigId">,
+  AppRoute<"/rigs/$rigId/nodes/$logicalId">,
+  AppRoute<"/import">,
+  AppRoute<"/packages">,
+  AppRoute<"/packages/install">,
+  AppRoute<"/packages/$packageId">,
+  AppRoute<"/bootstrap">,
+  AppRoute<"/agents/validate">,
+  AppRoute<"/specs/rig">,
+  AppRoute<"/specs/agent">,
+  AppRoute<"/specs/library/$entryId">,
+  AppRoute<"/discovery">,
+  AppRoute<"/bundles/inspect">,
+  AppRoute<"/bundles/install">,
+  AppRoute<"/context">,
+  AppRoute<"/mission-control">,
+  AppRoute<"/slices">,
+  AppRoute<"/slices/$name">,
+  AppRoute<"/progress">,
+  AppRoute<"/steering">,
+];
+
 // Exported so the OPR.0.4.1.11.1 digital-twin harness can build its own router with a
 // MEMORY history (a static double-clickable intent.html has no server path to match) over
 // the SAME real route tree — no forked components.
-export const routeTree = rootRoute.addChildren([
+export const routeTree: ReturnType<typeof rootRoute.addChildren<AppRoutes>> = rootRoute.addChildren([
   // Canon destinations
   indexRoute,
   topologyRoute,
@@ -590,7 +654,7 @@ export const routeTree = rootRoute.addChildren([
   steeringRedirectRoute,
 ]);
 
-export const router = createRouter({ routeTree });
+export const router: ReturnType<typeof createRouter<typeof routeTree>> = createRouter({ routeTree });
 
 declare module "@tanstack/react-router" {
   interface Register {

@@ -34,7 +34,7 @@ export type CredentialExposureRule = "argv-credential" | "argv-credential-flag" 
 export interface CredentialExposureFinding { rule: CredentialExposureRule; file: string; line: number; text: string }
 export interface CredentialExposureScan { files: number; execCalls: number; writeCalls: number; findings: CredentialExposureFinding[] }
 
-export const CREDENTIAL_NAME = /(token|bearer|secret|password|api_?key)/i;
+export const CREDENTIAL_NAME: RegExp = /(token|bearer|secret|password|api_?key)/i;
 const CREDENTIAL_FLAG = /(^|\s)--?(token|bearer|auth-token|api-key|apikey|password|secret)(=|\s|$)/i;
 const SAFE_MODE = /\b0o[0-7]?[46]00\b|\b384\b|\b256\b/;
 

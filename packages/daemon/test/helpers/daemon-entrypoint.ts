@@ -23,7 +23,7 @@ export const TEST_DAEMON_BIND_HOST = "127.0.0.1";
 /** The daemon's loopback test listener (workspaces-06u5 D2): it listens on TEST_DAEMON_BIND_HOST only. */
 export const TEST_DAEMON_LISTENER = "loopback";
 
-export const DAEMON_ENTRYPOINT = path.resolve(import.meta.dirname, "../../src/index.ts");
+export const DAEMON_ENTRYPOINT: string = path.resolve(import.meta.dirname, "../../src/index.ts");
 
 /** A free loopback port (the only interface a test daemon binds), claimed for this test process so no other test process is handed it
  *  before the daemon binds it (workspaces-o9o.81). The spawn still retries on a lost race with anything outside the suites. */

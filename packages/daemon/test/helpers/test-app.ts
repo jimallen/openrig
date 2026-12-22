@@ -60,11 +60,11 @@ import { bindingTerminalAddressSchema } from "../../src/db/migrations/121_bindin
 import { rigNonInterruptiveSchema } from "../../src/db/migrations/095_rig_non_interruptive.js";
 import { mockShellCommand } from "./shell-command-mock.js";
 import { stubOf } from "./tmux-stub.js";
-import { vi } from "vitest";
+import { vi, type Mock } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../../src/db/connection.js";
 import { SqliteAttentionBoard } from "../../src/adapters/sqlite-attention-board.js";
-import { migrate } from "../../src/db/migrate.js";
+import { migrate, type Migration } from "../../src/db/migrate.js";
 import { coreSchema } from "../../src/db/migrations/001_core_schema.js";
 import { bindingsSessionsSchema } from "../../src/db/migrations/002_bindings_sessions.js";
 import { eventsSchema } from "../../src/db/migrations/003_events.js";
@@ -212,7 +212,7 @@ import { InstallVerifier } from "../../src/domain/install-verifier.js";
 import { PodBundleSourceResolver } from "../../src/domain/bundle/bundle-source-resolver.js";
 import { AgentActivityStore } from "../../src/domain/agent-activity-store.js";
 import { SeatAttentionReconciler } from "../../src/domain/seat-attention-reconciler.js";
-import { createApp, createAppWithWebSocket } from "../../src/server.js";
+import { createApp, createAppWithWebSocket, type CreateAppDeps } from "../../src/server.js";
 import { SqliteMissionControlDestinations } from "../../src/adapters/sqlite-mission-control-destinations.js";
 import { SqliteSavedStartupContexts } from "../../src/adapters/sqlite-saved-startup-contexts.js";
 import fs from "node:fs";
@@ -253,10 +253,22 @@ import { bundleIo, resolverIo } from "./bundle-io.js";
 import { routeBundleContents } from "../../src/domain/bundle/bundle-content-routing.js";
 import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
 import { nodeBootstrapSpecFile } from "../../src/adapters/node-bootstrap-spec-file.js";
+import type { ComposedRestore } from "../../src/adapters/sqlite-restore-composition.js";
+import type { ComposedRigRepository } from "../../src/adapters/compose-rig-repository.js";
+import type { ComposedQueueRepository } from "../../src/adapters/sqlite-queue-ports.js";
+import type { ComposedNodeLauncher } from "../../src/adapters/sqlite-lifecycle-a-composition.js";
+import type { ComposedPackageInstallService } from "../../src/adapters/sqlite-install-repository.js";
+import type { ComposedAttentionBoard } from "../../src/adapters/sqlite-attention-board.js";
+import type { ComposedRigSpecExporter, ComposedRigSpecPreflight } from "../../src/adapters/sqlite-rigspec-composition.js";
+import type { ComposedPodRigInstantiator, ComposedRigInstantiator } from "../../src/adapters/sqlite-running-name-composition.js";
+import type { NodeListenerOptions } from "../../src/adapters/node-websocket.js";
+import type { RigId } from "../../src/domain/rig-id.js";
+import type { ReconcileResult } from "../../src/domain/reconciler.js";
+import type { SeatDelivery, TerminalResult } from "../../src/domain/seat-terminal.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
-export const migrationsForFullTestDb = [coreSchema, bindingsSessionsSchema, eventsSchema, snapshotsSchema, checkpointsSchema, resumeMetadataSchema, nodeSpecFieldsSchema, packagesSchema, installJournalSchema, journalSeqSchema, bootstrapSchema, discoverySchema, discoveryFkFix, agentspecRebootSchema, startupContextSchema, chatMessagesSchema, podNamespaceSchema, contextUsageSchema, externalCliAttachmentSchema, rigServicesSchema, seatHandoverObservabilitySchema, nodeCodexConfigProfileSchema, nodePermissionPolicySchema, rigPermissionPolicySchema, nodePolicyProvenanceSchema, rigPolicyProvenanceSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, rigPolicySchema, rigArchiveSchema, resumeProvenanceSchema, resumeVerificationSchema, seatIdentityVerdictsSchema, selfHostIdentitySchema, occupantTenuresSchema, daemonLifecycleSchema, watchdogJobsSchema, occupantGenerationStampsSchema, projectionManifestSchema, watchdogTargetGenerationSchema, appliedLaunchObservationsSchema, appliedLaunchObservationInvalidationsSchema, threadSeatMapSchema, queueTransitionWakesSchema, nodeSessionSourceSchema, scopedOperatingPostureSchema, humanNotificationIntentSchema, reviewReadIndexesSchema, inventoryEventIndexesSchema, rigClaudeManagedBlockFileSchema, nodePermissionSelectionsSchema, humanReplyToSchema, humanQuestionsSchema, nodeEffortSchema, rigNonInterruptiveSchema, rigInstallRootSchema, threadPartMapSchema, queueTransitionsQitemIdOrderSchema, queueItemsRecoveryTagsSchema, resumeRotationSchema, nodeRemoteControlSchema, sessionStopIntentSchema, nodeEffortChoiceSchema, sessionRestorePolicyBackfillSchema, sessionFreshStartSchema, rigSpecSourceSchema, nodeCodexMcpServersSchema, rsiWakeStateSchema, nodePdaBindingSchema, nodeEnvPassthroughSchema, bindingTerminalAddressSchema, occupantConversationSchema, nodeModelOverridesSchema, nodePiLinkOperatorModelsSchema, seatQuestionsSchema, nodeClaudeConfigDirSchema, sessionClaudeConfigDirSchema, nodeAskInModalSchema, pluginCopyClaimsSchema, nodeCodeModeSchema, seatCredentialsSchema, queueItemsCreatedIndexSchema, nodeTaskRefSchema, personaLaunchProvenanceSchema, pendingRenewalSchema, rigManagedBlockDestinationsSchema, nodeSeatMcpServersSchema, watchdogDeliveryRetrySchema, nodePiSkillsSchema, queueItemsDestinationNodeSchema, queueRecoveryLinksSchema, nodeChromeSchema, bootstrapRunSettlementSchema, edgGraphsAndCertificatesSchema, queueNudgeFailureClassSchema, edgGraphsCodeModeSchema, edgGraphsFallbackCauseSchema, codeModeExecInvocationsSchema];
+export const migrationsForFullTestDb: Migration[] = [coreSchema, bindingsSessionsSchema, eventsSchema, snapshotsSchema, checkpointsSchema, resumeMetadataSchema, nodeSpecFieldsSchema, packagesSchema, installJournalSchema, journalSeqSchema, bootstrapSchema, discoverySchema, discoveryFkFix, agentspecRebootSchema, startupContextSchema, chatMessagesSchema, podNamespaceSchema, contextUsageSchema, externalCliAttachmentSchema, rigServicesSchema, seatHandoverObservabilitySchema, nodeCodexConfigProfileSchema, nodePermissionPolicySchema, rigPermissionPolicySchema, nodePolicyProvenanceSchema, rigPolicyProvenanceSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, rigPolicySchema, rigArchiveSchema, resumeProvenanceSchema, resumeVerificationSchema, seatIdentityVerdictsSchema, selfHostIdentitySchema, occupantTenuresSchema, daemonLifecycleSchema, watchdogJobsSchema, occupantGenerationStampsSchema, projectionManifestSchema, watchdogTargetGenerationSchema, appliedLaunchObservationsSchema, appliedLaunchObservationInvalidationsSchema, threadSeatMapSchema, queueTransitionWakesSchema, nodeSessionSourceSchema, scopedOperatingPostureSchema, humanNotificationIntentSchema, reviewReadIndexesSchema, inventoryEventIndexesSchema, rigClaudeManagedBlockFileSchema, nodePermissionSelectionsSchema, humanReplyToSchema, humanQuestionsSchema, nodeEffortSchema, rigNonInterruptiveSchema, rigInstallRootSchema, threadPartMapSchema, queueTransitionsQitemIdOrderSchema, queueItemsRecoveryTagsSchema, resumeRotationSchema, nodeRemoteControlSchema, sessionStopIntentSchema, nodeEffortChoiceSchema, sessionRestorePolicyBackfillSchema, sessionFreshStartSchema, rigSpecSourceSchema, nodeCodexMcpServersSchema, rsiWakeStateSchema, nodePdaBindingSchema, nodeEnvPassthroughSchema, bindingTerminalAddressSchema, occupantConversationSchema, nodeModelOverridesSchema, nodePiLinkOperatorModelsSchema, seatQuestionsSchema, nodeClaudeConfigDirSchema, sessionClaudeConfigDirSchema, nodeAskInModalSchema, pluginCopyClaimsSchema, nodeCodeModeSchema, seatCredentialsSchema, queueItemsCreatedIndexSchema, nodeTaskRefSchema, personaLaunchProvenanceSchema, pendingRenewalSchema, rigManagedBlockDestinationsSchema, nodeSeatMcpServersSchema, watchdogDeliveryRetrySchema, nodePiSkillsSchema, queueItemsDestinationNodeSchema, queueRecoveryLinksSchema, nodeChromeSchema, bootstrapRunSettlementSchema, edgGraphsAndCertificatesSchema, queueNudgeFailureClassSchema, edgGraphsCodeModeSchema, edgGraphsFallbackCauseSchema, codeModeExecInvocationsSchema];
 
 /**
  * P24 — the DECLARED exclusions for {@link migrationsForFullTestDb}. That list is deliberately a
@@ -338,7 +350,34 @@ export function createFullTestDb(): Database.Database {
 }
 
 /** Plain own members of the tmux fixture, for tests that build a modified fake. */
-export function mockTmuxAdapterMembers() {
+type OkMock = Mock<() => Promise<{ ok: true }>>;
+type EmptyListMock = Mock<() => Promise<never[]>>;
+
+export interface MockTmuxAdapterMembers {
+  terminalOptionDefaultsSupported: true;
+  createSession: OkMock;
+  killSession: OkMock;
+  listSessions: EmptyListMock;
+  listWindows: EmptyListMock;
+  listPanes: () => Promise<never[]>;
+  listClients: EmptyListMock;
+  switchClient: OkMock;
+  switchClientWindow: OkMock;
+  probeSession: typeof probeSessionFromHasSession;
+  hasSession: Mock<() => Promise<boolean>>;
+  readonly sendMessage: SeatDelivery["sendMessage"];
+  sendText: OkMock;
+  readonly submitInput: SeatDelivery["submitInput"];
+  sendKeys: OkMock;
+  startPipePane: OkMock;
+  setSessionOption: OkMock;
+  markSeatIdentity: Mock<() => Promise<void>>;
+  clearSeatIdentity: Mock<() => Promise<void>>;
+  getSessionOption: Mock<() => Promise<null>>;
+  sendShellCommand: Mock<(target: string, command: string) => Promise<TerminalResult>>;
+}
+
+export function mockTmuxAdapterMembers(): MockTmuxAdapterMembers {
   const members = {
     terminalOptionDefaultsSupported: true,
     createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -389,6 +428,71 @@ function readyRuntimeAdapter(runtime: string): RuntimeAdapter {
     launchHarness: () => Promise.resolve({ ok: true }),
     checkReady: () => Promise.resolve({ ready: true }),
   };
+}
+
+/** What createTestApp hands a test: the app, the dependencies it was built from, and the services behind them on the same connection. */
+export interface TestApp {
+  /** rigRepo beside them: createApp takes the composed repository, tests read this one. */
+  appDependencies: CreateAppDeps & { rigRepo: RigRepository };
+  composedRigRepo: ComposedRigRepository;
+  seatLookup: SqliteSeatLookup;
+  piUsage: () => SqlitePiUsage;
+  queueRepo: ComposedQueueRepository;
+  seatHandoverPersistence: ReturnType<typeof seatPersistence>["seatHandoverPersistence"];
+  seatLifecycleStore: CreateAppDeps["seatLifecycleStore"];
+  seatLifecycleStoreFor: ReturnType<typeof seatPersistence>["seatLifecycleStoreFor"];
+  app: ReturnType<typeof createApp>;
+  listenerOptions: (() => NodeListenerOptions) | undefined;
+  hostEnvironment: HostEnvironment;
+  fileIo: CreateAppDeps["fileIo"];
+  protectedPaths: ProtectedPaths;
+  listProcesses: CreateAppDeps["listProcesses"];
+  resolveHomeDirByPid: CreateAppDeps["resolveHomeDirByPid"];
+  generationCensus: CreateAppDeps["generationCensus"];
+  generationThreadIds: CreateAppDeps["generationThreadIds"];
+  authProbe: AuthProbe;
+  rigRepo: RigRepository;
+  sessionRegistry: SessionRegistry;
+  sessionRecords: SqliteSessionRecords;
+  launchGenerations: CreateAppDeps["launchGenerations"];
+  eventBus: EventBus;
+  nodeLauncher: ComposedNodeLauncher;
+  snapshotRepo: SqliteSnapshotRepository;
+  snapshotCapture: SqliteSeatRehydrateCapture;
+  checkpointStore: SqliteCheckpointStore;
+  restoreOrchestrator: ComposedRestore["orchestrator"];
+  composedRestore: ComposedRestore;
+  archivedRigReconciler: { reconcile: (rigId: RigId) => Promise<ReconcileResult> };
+  rigEdges: RigEdgeService;
+  rigSpecExporter: ComposedRigSpecExporter["service"];
+  rigSpecPreflight: ComposedRigSpecPreflight["service"];
+  composedRigSpecExporter: ComposedRigSpecExporter;
+  composedRigSpecPreflight: ComposedRigSpecPreflight;
+  rigInstantiator: ComposedRigInstantiator;
+  packageRepo: PackageRepository;
+  installRepo: InstallRepository;
+  installEngine: InstallEngine;
+  installVerifier: InstallVerifier;
+  packageInstallService: ComposedPackageInstallService;
+  bootstrapOrchestrator: BootstrapOrchestrator;
+  bootstrapRepo: BootstrapRepository;
+  discoveryRepo: SqliteDiscoveryRepository;
+  sessionReconciler: ReturnType<typeof composeSessionReconciler>;
+  rigExpansionService: RigExpansionService;
+  rigLifecycleService: ReturnType<typeof composeRigLifecycleService>;
+  seatInventory: ReturnType<typeof inventoryOver>;
+  attentionBoard: ComposedAttentionBoard;
+  seatWriter: CreateAppDeps["seatWriter"];
+  psProjectionService: PsProjectionService;
+  upRouter: UpCommandRouter;
+  teardownOrchestrator: RigTeardownOrchestrator;
+  podInstantiator: ComposedPodRigInstantiator;
+  podBundleSourceResolver: PodBundleSourceResolver;
+  db: Database.Database;
+  tmuxAdapter: TmuxAdapter;
+  bundleIo: typeof bundleIo;
+  agentActivityStore: AgentActivityStore;
+  startupOrchestrator: ReturnType<typeof composeStartupOrchestrator>;
 }
 
 export function createTestApp(
@@ -467,7 +571,7 @@ export function createTestApp(
      * `startNode` / inspect node_startup_context end-to-end.
      */
   },
-) {
+): TestApp {
   const composedRigRepo = composeRigRepository(db);
   const rigRepo = composedRigRepo.repository;
   const seatLookup = new SqliteSeatLookup(db);

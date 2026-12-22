@@ -10,11 +10,11 @@ import { registerPrivateHcRoot } from "./private-hc-target.js";
 import { waitBound, waitTimedOut } from "./wait-timeout.js";
 
 /** The `hc` on PATH, or "" when there is none (the real-core suites skip). */
-export const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
+export const HC: string = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
 /** A core of its own: private HOME, XDG paths and HC_SESSION under a temp root, never the default core or the app. */
 export class PrivateCore {
-  readonly root = realpathSync(mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), "hcp-")));
+  readonly root: string = realpathSync(mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), "hcp-")));
   readonly env: NodeJS.ProcessEnv;
   client!: HcClient;
   /** workspaces-o9o.163: reaps this core if the worker dies before stop() (private-core-guard.ts). */

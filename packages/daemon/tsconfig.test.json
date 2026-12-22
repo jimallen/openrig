@@ -1,11 +1,9 @@
 {
-  "//": "isolatedDeclarations is false here: the flag checks the declarations a build emits, this project only type-checks (declaration false, noEmit), and the compiler refuses the flag with declaration false (TS5069).",
+  "//": "declaration stays on beside noEmit (inherited): nothing is emitted, and the compiler refuses isolatedDeclarations without it (TS5069).",
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
     "rootDir": "../..",
-    "declaration": false,
-    "isolatedDeclarations": false,
     "declarationMap": false,
     "sourceMap": false,
     "types": ["node"]
