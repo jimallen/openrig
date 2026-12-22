@@ -41,9 +41,13 @@ const staticText = (node: ts.Node): string | null =>
 
 interface TmuxCall { file: string; line: number; noConfig: boolean; versionProbe: boolean }
 
+function parseSourceFile(file: string, source: string): ts.SourceFile {
+  return ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, /\.(js|mjs)$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+}
+
 /** Every exec call whose program is the literal `tmux` (or a path ending /tmux), with whether its argv carries -f /dev/null. */
-export function tmuxExecCalls(file: string, source: string): TmuxCall[] {
-  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, /\.(js|mjs)$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+export function tmuxExecCalls(file: string, source: string, preParsed?: ts.SourceFile): TmuxCall[] {
+  const sf = preParsed ?? parseSourceFile(file, source);
   const out: TmuxCall[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && node.arguments.length > 0) {
@@ -81,8 +85,8 @@ const literalText = (node: ts.Node): string | null =>
  * operand is read when it is a string or template literal, or an identifier bound to one in the same file; one built at run time
  * is not read (a boundary, said in the hand-back). Each command runs from `tmux` to the next shell separator.
  */
-export function dashCScriptTmux(file: string, source: string): { file: string; line: number; command: string; noConfig: boolean }[] {
-  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, /\.(js|mjs)$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+export function dashCScriptTmux(file: string, source: string, preParsed?: ts.SourceFile): { file: string; line: number; command: string; noConfig: boolean }[] {
+  const sf = preParsed ?? parseSourceFile(file, source);
   const consts: Map<string, ts.Node> = new Map();
   const collect = (node: ts.Node): void => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && literalText(node.initializer) !== null) consts.set(node.name.text, node.initializer);
@@ -127,17 +131,35 @@ const NOT_RUN: Record<string, string> = {
   "packages/daemon/test/terminal-provider-ride.test.ts": "expected values in a layout plan (toEqual); the test runs no command, and `tmux attach` starts no server",
 };
 
+/** Whole-test-tree AST scan limit: parses 3,700+ test files (3.6 to 4.6 s alone, >20 s under load 40-60; workspaces-9eojs). */
+const FULL_TREE_AST_TIMEOUT_MS = 120_000;
+
 describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4bm)", () => {
   const files = testFiles();
-  const read = (f: string): string => fs.readFileSync(path.join(REPO_ROOT, f), "utf8");
+  const sourceCache: Map<string, string> = new Map();
+  const astCache: Map<string, ts.SourceFile> = new Map();
+  const read = (f: string): string => {
+    const cached = sourceCache.get(f);
+    if (cached !== undefined) return cached;
+    const text = fs.readFileSync(path.join(REPO_ROOT, f), "utf8");
+    sourceCache.set(f, text);
+    return text;
+  };
+  const parse = (f: string): ts.SourceFile => {
+    const cached = astCache.get(f);
+    if (cached !== undefined) return cached;
+    const sf = parseSourceFile(f, read(f));
+    astCache.set(f, sf);
+    return sf;
+  };
 
   it("A. every exec of tmux (other than a -V probe) passes an argv holding -f /dev/null", () => {
-    const calls = files.flatMap((f) => tmuxExecCalls(f, read(f)));
+    const calls = files.flatMap((f) => tmuxExecCalls(f, read(f), parse(f)));
     // Positive control: the population, across the helpers and the real-tmux suites.
     expect(calls.filter((c) => !c.versionProbe).length).toBeGreaterThanOrEqual(15);
     expect(calls.some((c) => c.file === "packages/daemon/test/hermetic-tmux.test.ts" && c.noConfig)).toBe(true);
     expect(calls.filter((c) => !c.versionProbe && !c.noConfig).map((c) => `${c.file}:${String(c.line)}`)).toEqual([]);
-  });
+  }, FULL_TREE_AST_TIMEOUT_MS);
 
   it("B. every sh -c tmux string carries -f /dev/null, and so does the scaffold's tmux wrapper", () => {
     const strings = files.flatMap((f) => shellTmuxStrings(f, read(f)));
@@ -151,19 +173,19 @@ describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4
     const f = "packages/daemon/test/helpers/orphan-reaper.ts";
     const watchdogLine = read(f).split("\n").findIndex((l) => l.includes('tmux -S "$2" kill-server')) + 1;
     expect(watchdogLine, "the WATCHDOG template's tmux line exists").toBeGreaterThan(0);
-    const seen = [...tmuxExecCalls(f, read(f)), ...shellTmuxStrings(f, read(f)), ...dashCScriptTmux(f, read(f))];
+    const seen = [...tmuxExecCalls(f, read(f), parse(f)), ...shellTmuxStrings(f, read(f)), ...dashCScriptTmux(f, read(f), parse(f))];
     expect(seen.map((s) => `${s.file}:${String(s.line)}`)).toContain(`${f}:${String(watchdogLine)}`);
   });
 
   it("every tmux command in a -c script carries -f /dev/null or is a listed client command on an owned socket, and the list is exact", () => {
-    const commands = files.flatMap((f) => dashCScriptTmux(f, read(f)));
+    const commands = files.flatMap((f) => dashCScriptTmux(f, read(f), parse(f)));
     const key = (c: { file: string; command: string }): string => `${c.file}: ${c.command}`;
     // Positive control: the scaffold-server fixtures (with -f), the watchdog (without) and the ride's layout data.
     expect(commands.length, "positive control").toBeGreaterThanOrEqual(4);
     expect(commands.some((c) => c.noConfig), "positive control: a -c script holding -f /dev/null").toBe(true);
     expect(commands.filter((c) => !c.noConfig && !(c.file in NOT_RUN) && !(key(c) in CLIENT_ON_OWNED_SOCKET)).map((c) => `${c.file}:${String(c.line)} ${c.command}`)).toEqual([]);
     expect([...new Set(commands.filter((c) => key(c) in CLIENT_ON_OWNED_SOCKET).map(key))].sort(), "the list is exact").toEqual(Object.keys(CLIENT_ON_OWNED_SOCKET).sort());
-  });
+  }, FULL_TREE_AST_TIMEOUT_MS);
 
   it("the -c instrument: it reads a literal, a template and a same-file const, keeps 2>&1 inside a command, and reads no run-time operand", () => {
     expect(dashCScriptTmux("x.ts", 'spawn("/bin/sh", ["-c", "tmux -S s kill-server >/dev/null 2>&1 & echo"]);')).toEqual([{ file: "x.ts", line: 1, command: "tmux -S s kill-server >/dev/null 2>&1", noConfig: false }]);
