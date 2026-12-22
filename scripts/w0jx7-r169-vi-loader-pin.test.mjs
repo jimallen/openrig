@@ -18,6 +18,10 @@ const REPO_ROOT = resolve(import.meta.dirname, "..");
 const GATE_SCRIPT = join(REPO_ROOT, "scripts", "run-merge-gate.sh");
 const VITEST_BIN = join(REPO_ROOT, "node_modules", ".bin", "vitest");
 
+/**
+ * @param {string} binDir
+ * @param {string} logFile
+ */
 function makeStubNpxBin(binDir, logFile) {
   mkdirSync(binDir, { recursive: true });
   writeFileSync(
@@ -45,6 +49,12 @@ function makeStubNpxBin(binDir, logFile) {
   return binDir;
 }
 
+/**
+ * @param {string} root
+ * @param {string} targetTestFile
+ * @param {string} targetTestSource
+ * @param {{ verifyWithRealVitest?: boolean }} [options]
+ */
 function makeViFixture(root, targetTestFile, targetTestSource, { verifyWithRealVitest = false } = {}) {
   const wt = join(root, "wt");
   const nightlyDir = join(root, "nightly");
@@ -138,8 +148,8 @@ test("r169-pin-1: vi.importActual of a changed leaf is SELECTED under default sh
       {
         encoding: "utf8",
         env: {
-          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${npxBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -164,7 +174,7 @@ test("r169-pin-1: vi.importActual of a changed leaf is SELECTED under default sh
     const stageLogs = join(root, "logs-stage");
     const stageNpxLog = join(root, "npx-stage.jsonl");
     const stageBin = makeStubNpxBin(join(root, "bin-stage"), stageNpxLog);
-    const stageEnv = { PATH: `${stageBin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" };
+    const stageEnv = { PATH: `${stageBin}:${process.env["PATH"] ?? ""}`, HOME: process.env["HOME"] ?? "" };
     const rSel = spawnSync("bash", [GATE_SCRIPT, "--stage", "select", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
     assert.equal(rSel.status, 0, rSel.stdout + rSel.stderr);
     const rD1 = spawnSync("bash", [GATE_SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
@@ -201,8 +211,8 @@ test("r169-pin-2: vi.mock literal target of a changed leaf is SELECTED through d
       {
         encoding: "utf8",
         env: {
-          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${npxBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -266,6 +276,10 @@ test("r169-pin-3: selectGatePlan resolves literal vi.importActual/importMock/moc
       'import { vi } from "vitest";\nexport const p = vi.importActual<Record<string, () => void>>("../src/domain/pure.js");\n',
     ],
   ]);
+  /**
+   * @param {string} fromFile
+   * @param {string} spec
+   */
   const resolveImport = (fromFile, spec) => {
     if (spec === "../src/domain/changed.js") return "packages/daemon/src/domain/changed.ts";
     if (spec === "../src/domain/wrapper.js") return "packages/daemon/src/domain/wrapper.ts";

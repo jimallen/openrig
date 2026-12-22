@@ -23,6 +23,13 @@ const REPO_ROOT = resolve(import.meta.dirname, "..");
 const GATE_SCRIPT = join(REPO_ROOT, "scripts", "run-merge-gate.sh");
 const GRAPH_RUNNER = join(REPO_ROOT, "scripts", "merge-gate-graph.mjs");
 
+/** @param {ReturnType<typeof validateSelectionPlan>} result */
+const refusalCode = (result) => (result.ok ? null : result.code);
+
+/**
+ * @param {string} binDir
+ * @param {string} logFile
+ */
 function makeStubNpxBin(binDir, logFile) {
   mkdirSync(binDir, { recursive: true });
   writeFileSync(
@@ -50,6 +57,7 @@ function makeStubNpxBin(binDir, logFile) {
   return binDir;
 }
 
+/** @param {string} root */
 function makeLeafFixtureRepo(root) {
   const wt = join(root, "wt");
   const nightlyDir = join(root, "nightly");
@@ -111,8 +119,8 @@ test("w0jx7-1: run-merge-gate.sh defaults to reach-only without --reach-only, an
       {
         encoding: "utf8",
         env: {
-          PATH: `${defBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${defBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -142,8 +150,8 @@ test("w0jx7-1: run-merge-gate.sh defaults to reach-only without --reach-only, an
       {
         encoding: "utf8",
         env: {
-          PATH: `${fullBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${fullBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -170,8 +178,8 @@ test("w0jx7-1: run-merge-gate.sh defaults to reach-only without --reach-only, an
       {
         encoding: "utf8",
         env: {
-          PATH: `${env0Bin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${env0Bin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_REACH_ONLY: "0",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
@@ -212,11 +220,13 @@ test("w0jx7-2: default reach-only falls back to full suite on missing nightly, s
     writeFileSync(join(staleDir, "2026-12-16.md"), `# Nightly full gate, 2026-12-16\n\n- **Verdict: GREEN**\n- Started ${oldIso}, ended ${oldIso}, wall 10s (0 min)\n`);
     writeFileSync(join(redDir, "2026-12-18.md"), `# Nightly full gate, 2026-12-18\n\n- **Verdict: RED (gate exit 1)**\n- Started ${freshIso}, ended ${freshIso}, wall 10s (0 min)\n`);
 
-    for (const [label, dir, pat] of [
+    /** @type {[label: string, dir: string, pat: RegExp][]} */
+    const nightlyCases = [
       ["missing", missingDir, /nightly MISSING/],
       ["stale", staleDir, /nightly STALE/],
       ["red", redDir, /nightly RED/],
-    ]) {
+    ];
+    for (const [label, dir, pat] of nightlyCases) {
       const log = join(root, `npx-${label}.jsonl`);
       const bin = makeStubNpxBin(join(root, `bin-${label}`), log);
       const r = spawnSync(
@@ -225,8 +235,8 @@ test("w0jx7-2: default reach-only falls back to full suite on missing nightly, s
         {
           encoding: "utf8",
           env: {
-            PATH: `${bin}:${process.env.PATH ?? ""}`,
-            HOME: process.env.HOME ?? "",
+            PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+            HOME: process.env["HOME"] ?? "",
             MERGE_GATE_PYTHON_SETUP_CMD: "true",
             MERGE_GATE_BUILD_CMD: "true",
             MERGE_GATE_LINT_CMD: "true",
@@ -258,8 +268,8 @@ test("w0jx7-2: default reach-only falls back to full suite on missing nightly, s
       {
         encoding: "utf8",
         env: {
-          PATH: `${artBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${artBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -289,7 +299,7 @@ test("w0jx7-3: --stage select + suite stages pin one headRef selection across sh
     const logs = join(root, "logs");
     const binLog = join(root, "npx-stage.jsonl");
     const bin = makeStubNpxBin(join(root, "bin-stage"), binLog);
-    const env = { PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" };
+    const env = { PATH: `${bin}:${process.env["PATH"] ?? ""}`, HOME: process.env["HOME"] ?? "" };
 
     const rSel = spawnSync("bash", [GATE_SCRIPT, "--stage", "select", "--worktree", wt, "--log-dir", logs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env });
     assert.equal(rSel.status, 0, rSel.stdout + rSel.stderr);
@@ -318,7 +328,7 @@ test("w0jx7-3: --stage select + suite stages pin one headRef selection across sh
     const driftBin = makeStubNpxBin(join(root, "bin-drift"), driftBinLog);
     const rDrift = spawnSync("bash", [GATE_SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", driftLogs, "--workers", "2"], {
       encoding: "utf8",
-      env: { PATH: `${driftBin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" },
+      env: { PATH: `${driftBin}:${process.env["PATH"] ?? ""}`, HOME: process.env["HOME"] ?? "" },
     });
     assert.equal(rDrift.status, 0, rDrift.stdout + rDrift.stderr);
     assert.match(rDrift.stderr, /gate-selector: fallback:.*headRef/i);
@@ -338,12 +348,14 @@ test("w0jx7-4: merge-gate-graph.mjs defaults to reach-only (with select stage) a
   assert.match(setupDefault.label, /\(reach-only\)/);
   assert.equal(setupDefault.nodes.some((n) => n.id === "select"), true);
   const selectNode = setupDefault.nodes.find((n) => n.id === "select");
+  assert.ok(selectNode);
   assert.ok(selectNode.argv.includes("--stage") && selectNode.argv.includes("select"));
   assert.ok(selectNode.argv.includes("--reach-only"));
 
   const d1Default = buildGateGraph({ ...opts, part: "daemon-1" });
   assert.match(d1Default.label, /\(reach-only\)/);
   const d1Node = d1Default.nodes.find((n) => n.id === "suite-daemon-1");
+  assert.ok(d1Node);
   assert.ok(d1Node.argv.includes("--reach-only"));
   assert.ok(!d1Node.argv.includes("--full"));
 
@@ -351,10 +363,11 @@ test("w0jx7-4: merge-gate-graph.mjs defaults to reach-only (with select stage) a
   const setupFull = buildGateGraph({ ...opts, part: "setup", full: true });
   assert.match(setupFull.label, /\(full\)/);
   const selectFull = setupFull.nodes.find((n) => n.id === "select");
+  assert.ok(selectFull);
   assert.ok(selectFull.argv.includes("--full"));
   const d1Full = buildGateGraph({ ...opts, part: "daemon-1", full: true });
   assert.match(d1Full.label, /\(full\)/);
-  assert.ok(d1Full.nodes.find((n) => n.id === "suite-daemon-1").argv.includes("--full"));
+  assert.ok(d1Full.nodes.find((n) => n.id === "suite-daemon-1")?.argv.includes("--full"));
 
   // CLI print & env MERGE_GATE_REACH_ONLY=0
   const rPrintDef = spawnSync(process.execPath, [GRAPH_RUNNER, "print", "--part", "daemon-1", "--sha", sha, "--label", "g999", "--worktree", "/w/wt", "--log-dir", "/w/log", "--heavy-run", "/w/hr"], { encoding: "utf8" });
@@ -402,7 +415,7 @@ process.exit(0);
     chmodSync(bin, 0o755);
     const rRun = spawnSync(process.execPath, [GRAPH_RUNNER, "run", "--sha", sha, "--label", "g999", "--worktree", wt, "--log-dir", logDir, "--heavy-run", "/w/hr", "--workers", "6"], {
       encoding: "utf8",
-      env: { PATH: `${dirname(bin)}:${process.env.PATH ?? ""}` },
+      env: { PATH: `${dirname(bin)}:${process.env["PATH"] ?? ""}` },
     });
     assert.equal(rRun.status, 0, rRun.stdout + rRun.stderr);
     assert.match(rRun.stdout, /^graph-gate mode=reach-only \(excluded 1 slow files: daemon=1 cli=0 tui=0\) exit=0$/m);
@@ -426,10 +439,10 @@ test("w0jx7-5: F001 fail-closed HEAD pinning rejects empty HEAD (non-git worktre
 
   // Pure core: empty expectedHead or null/short headRef MUST fail closed with HEAD_DRIFT
   assert.equal(validateSelectionPlan(reachPlan, "").ok, false);
-  assert.equal(validateSelectionPlan(reachPlan, "").code, "HEAD_DRIFT");
+  assert.equal(refusalCode(validateSelectionPlan(reachPlan, "")), "HEAD_DRIFT");
   assert.equal(validateSelectionPlan({ ...reachPlan, headRef: null }, "").ok, false);
-  assert.equal(validateSelectionPlan({ ...reachPlan, headRef: null }, "").code, "HEAD_DRIFT");
-  assert.equal(validateSelectionPlan({ ...reachPlan, headRef: "not-a-sha" }, validSha).code, "HEAD_DRIFT");
+  assert.equal(refusalCode(validateSelectionPlan({ ...reachPlan, headRef: null }, "")), "HEAD_DRIFT");
+  assert.equal(refusalCode(validateSelectionPlan({ ...reachPlan, headRef: "not-a-sha" }, validSha)), "HEAD_DRIFT");
   assert.equal(appendExcludedFlagsToCommand("npx vitest run", { ...reachPlan, headRef: null }, "daemon", "").ok, false);
   assert.equal(validateSelectionPlan(reachPlan, validSha).ok, true);
 
@@ -445,7 +458,7 @@ test("w0jx7-5: F001 fail-closed HEAD pinning rejects empty HEAD (non-git worktre
     const bin = makeStubNpxBin(join(root, "bin-f001"), binLog);
     const r = spawnSync("bash", [GATE_SCRIPT, "--stage", "suite-daemon-1", "--worktree", nonGitWt, "--log-dir", logs, "--workers", "2"], {
       encoding: "utf8",
-      env: { PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" },
+      env: { PATH: `${bin}:${process.env["PATH"] ?? ""}`, HOME: process.env["HOME"] ?? "" },
     });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stderr, /gate-selector: fallback:.*headRef/i);
@@ -465,7 +478,7 @@ test("w0jx7-5: F001 fail-closed HEAD pinning rejects empty HEAD (non-git worktre
     writeFileSync(join(sameHeadLogs, "gate-selection.json"), JSON.stringify({ ...reachPlan, headRef: headSha }));
     const shBinLog = join(root, "npx-same-head.jsonl");
     const shBin = makeStubNpxBin(join(root, "bin-same-head"), shBinLog);
-    const shEnv = { PATH: `${shBin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" };
+    const shEnv = { PATH: `${shBin}:${process.env["PATH"] ?? ""}`, HOME: process.env["HOME"] ?? "" };
     const rSelErr = spawnSync("bash", [join(fakeScripts, "run-merge-gate.sh"), "--stage", "select", "--worktree", wt, "--log-dir", sameHeadLogs, "--workers", "2"], { encoding: "utf8", env: shEnv });
     assert.equal(rSelErr.status, 0, rSelErr.stdout + rSelErr.stderr);
     assert.equal(JSON.parse(readFileSync(join(sameHeadLogs, "gate-selection.json"), "utf8")).mode, "full");
@@ -490,7 +503,9 @@ test("w0jx7-6: F002 unified selection-plan schema, corrupt/drifted/missing summa
   assert.deepEqual(fullPlan.changedIdentifiers, []);
   assert.deepEqual(fullPlan.arteryHits, []);
   assert.equal(typeof fullPlan.nightly.status, "string");
-  for (const pkg of ["daemon", "cli", "tui"]) {
+  /** @type {import("./gate-selector-core.mjs").GatePackage[]} */
+  const gatePackages = ["daemon", "cli", "tui"];
+  for (const pkg of gatePackages) {
     assert.equal(fullPlan.packages[pkg].total, 0);
     assert.equal(fullPlan.packages[pkg].censusCount, 0);
     assert.equal(fullPlan.packages[pkg].fastCount, 0);
@@ -533,7 +548,7 @@ test("w0jx7-6: F002 unified selection-plan schema, corrupt/drifted/missing summa
   try {
     const rSh = spawnSync("bash", [GATE_SCRIPT, "--worktree", root, "--log-dir", join(root, "logs-sh"), "--full"], {
       encoding: "utf8",
-      env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", MERGE_GATE_REACH_ONLY: "bogus" },
+      env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "", MERGE_GATE_REACH_ONLY: "bogus" },
     });
     assert.equal(rSh.status, 2);
     assert.match(rSh.stderr, /MERGE_GATE_REACH_ONLY must be 0 or 1/);
@@ -541,7 +556,7 @@ test("w0jx7-6: F002 unified selection-plan schema, corrupt/drifted/missing summa
     // --help prints usage even when MERGE_GATE_REACH_ONLY is invalid
     const rHelp = spawnSync("bash", [GATE_SCRIPT, "--help"], {
       encoding: "utf8",
-      env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", MERGE_GATE_REACH_ONLY: "bogus" },
+      env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "", MERGE_GATE_REACH_ONLY: "bogus" },
     });
     assert.equal(rHelp.status, 0, rHelp.stderr);
     assert.match(rHelp.stdout, /run-merge-gate\.sh/);
@@ -580,7 +595,7 @@ test("w0jx7-6: F002 unified selection-plan schema, corrupt/drifted/missing summa
     chmodSync(bin, 0o755);
     const rHalt = spawnSync(process.execPath, [GRAPH_RUNNER, "run", "--sha", validSha, "--label", "g999", "--worktree", wt, "--log-dir", logDir, "--heavy-run", "/w/hr", "--workers", "6"], {
       encoding: "utf8",
-      env: { PATH: `${dirname(bin)}:${process.env.PATH ?? ""}` },
+      env: { PATH: `${dirname(bin)}:${process.env["PATH"] ?? ""}` },
     });
     assert.equal(rHalt.status, 1);
     assert.match(rHalt.stdout, /^graph-gate mode=unselected \(no gate-selection\.json\) exit=1$/m);
@@ -672,8 +687,8 @@ test("w0jx7-7: R156 F1 keeps subprocess/runtime-invoked slow tests selected whil
       {
         encoding: "utf8",
         env: {
-          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${npxBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -702,7 +717,7 @@ test("w0jx7-7: R156 F1 keeps subprocess/runtime-invoked slow tests selected whil
     const stageLogs = join(root, "logs-r156-stage");
     const stageNpxLog = join(root, "npx-r156-stage.jsonl");
     const stageBin = makeStubNpxBin(join(root, "bin-r156-stage"), stageNpxLog);
-    const stageEnv = { PATH: `${stageBin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" };
+    const stageEnv = { PATH: `${stageBin}:${process.env["PATH"] ?? ""}`, HOME: process.env["HOME"] ?? "" };
     const rStageSel = spawnSync("bash", [GATE_SCRIPT, "--stage", "select", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
     assert.equal(rStageSel.status, 0, rStageSel.stdout + rStageSel.stderr);
     const rStageD1 = spawnSync("bash", [GATE_SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
@@ -725,6 +740,10 @@ test("w0jx7-7: R156 F1 keeps subprocess/runtime-invoked slow tests selected whil
       ["packages/daemon/test/direct-control.real.test.ts", 'import { changedLeaf } from "../src/domain/changed.js";\nconsole.log(changedLeaf);\n'],
       ["packages/daemon/test/pure-static-unrelated.real.test.ts", 'import { pureThing } from "../src/domain/pure.js";\nconsole.log(pureThing());\n'],
     ]);
+    /**
+     * @param {string} fromFile
+     * @param {string} spec
+     */
     const resolveImport = (fromFile, spec) => {
       if (fromFile === "packages/daemon/test/via-helper.real.test.ts" && spec === "./helpers/spawner.js") {
         return "packages/daemon/test/helpers/spawner.ts";

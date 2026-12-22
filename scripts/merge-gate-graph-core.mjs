@@ -22,6 +22,33 @@
 // head-after at exit 0, so a part with any red stage halts there and `rig graph run` exits 2, its packet naming the
 // first red stage in `rig graph resume <id> --from <stage>`.
 
+/**
+ * The options of one gate. Every value may come straight from the command line: gateOptionProblems checks them.
+ * @typedef {{
+ *   sha: string,
+ *   label: string,
+ *   worktree: string,
+ *   logDir: string,
+ *   heavyRun: string,
+ *   workers: number,
+ *   full?: boolean,
+ *   base?: string,
+ *   nightlyDir?: string,
+ * }} GateOptions
+ * @typedef {GateOptions & { part: string }} GatePartOptions
+ * @typedef {{ op: "always" } | { op: "all_deps_exit_code", eq: number } | { op: "exit_code", node: string, eq: number }} GateGuard
+ * @typedef {{ guard?: GateGuard, parallel_safe?: boolean }} GateNodeExtra
+ * @typedef {{ id: string, kind: "exec", argv: string[], depends_on?: string[] } & GateNodeExtra} GateNode
+ * @typedef {{
+ *   version: 1,
+ *   graph_id: string,
+ *   label: string,
+ *   limits: { max_wall_ms: number, default_timeout_ms: number, max_output_bytes: number },
+ *   conflict_policy: "fail_closed",
+ *   nodes: GateNode[],
+ * }} GateGraph
+ */
+
 export const PARTS = ["setup", "daemon-1", "daemon-2", "clitui"];
 
 /** The EDG wall budget and step timeout every part uses: the 30-minute ceiling. */
@@ -33,6 +60,7 @@ const LABEL_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,54}$/;
 /** The stages whose exit codes decide whether the chain goes on after `setup` (fail-fast, as the full gate). */
 export const SETUP_FAIL_FAST_STAGES = ["select", "build", "python-setup", "lint"];
 
+/** @param {GateOptions} opts */
 function modeFlags(opts) {
   const flags = [opts.full === true ? "--full" : "--reach-only"];
   if (typeof opts.base === "string" && opts.base.length > 0) flags.push("--base", opts.base);
@@ -40,6 +68,10 @@ function modeFlags(opts) {
   return flags;
 }
 
+/**
+ * @param {GateOptions} opts
+ * @param {string} stage
+ */
 function stageArgv(opts, stage) {
   const suiteStage = stage === "suite-daemon-1" || stage === "suite-daemon-2" || stage === "suite-cli" || stage === "suite-tui";
   return [
@@ -50,6 +82,7 @@ function stageArgv(opts, stage) {
   ];
 }
 
+/** @param {GateOptions} opts */
 function selectArgv(opts) {
   return [
     "bash", "scripts/run-merge-gate.sh", "--stage", "select",
@@ -58,6 +91,7 @@ function selectArgv(opts) {
   ];
 }
 
+/** @param {GateOptions} opts */
 function verifyHeadArgv(opts) {
   return [
     "bash", "scripts/run-merge-gate.sh", "--stage", "verify-head", "--expect-head", opts.sha,
@@ -65,13 +99,20 @@ function verifyHeadArgv(opts) {
   ];
 }
 
-/** Check the options a gate graph is built from; returns a list of problems (empty when valid). */
+/**
+ * Check the options a gate graph is built from; returns a list of problems (empty when valid).
+ * @param {GatePartOptions} opts
+ * @returns {string[]}
+ */
 export function gateOptionProblems(opts) {
+  /** @type {string[]} */
   const problems = [];
   if (!PARTS.includes(opts.part)) problems.push(`part must be one of ${PARTS.join(", ")}`);
   if (typeof opts.sha !== "string" || !SHA_RE.test(opts.sha)) problems.push("sha must be a full 40-hex commit id");
   if (typeof opts.label !== "string" || !LABEL_RE.test(opts.label)) problems.push("label must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,54}$");
-  for (const key of ["worktree", "logDir", "heavyRun"]) {
+  /** @type {("worktree" | "logDir" | "heavyRun")[]} */
+  const pathOptions = ["worktree", "logDir", "heavyRun"];
+  for (const key of pathOptions) {
     if (typeof opts[key] !== "string" || !opts[key].startsWith("/")) problems.push(`${key} must be an absolute path`);
   }
   if (opts.nightlyDir !== undefined && (typeof opts.nightlyDir !== "string" || !opts.nightlyDir.startsWith("/"))) {
@@ -87,19 +128,35 @@ export function gateOptionProblems(opts) {
   return problems;
 }
 
-/** The graph id of one part of one gate: `<label>-<part>`. */
+/**
+ * The graph id of one part of one gate: `<label>-<part>`.
+ * @param {string} label
+ * @param {string} part
+ */
 export function graphIdOf(label, part) {
   return `${label}-${part}`;
 }
 
-/** Build the EDG spec (a plain object, serialised as JSON) for one part of the gate. Throws on invalid options. */
+/**
+ * Build the EDG spec (a plain object, serialised as JSON) for one part of the gate. Throws on invalid options.
+ * @param {GatePartOptions} opts
+ * @returns {GateGraph}
+ */
 export function buildGateGraph(opts) {
   const problems = gateOptionProblems(opts);
   if (problems.length > 0) throw new Error(`merge-gate-graph: ${problems.join("; ")}`);
+  /**
+   * @param {string} id
+   * @param {string[]} argv
+   * @param {string[]} dependsOn
+   * @param {GateNodeExtra} [extra]
+   * @returns {GateNode}
+   */
   const exec = (id, argv, dependsOn, extra = {}) => ({
     id, kind: "exec", argv, ...(dependsOn.length > 0 ? { depends_on: dependsOn } : {}), ...extra,
   });
   const nodes = [exec("verify-head", verifyHeadArgv(opts), [])];
+  /** @type {string[]} */
   let stages;
   if (opts.part === "setup") {
     nodes.push(exec("select", selectArgv(opts), ["verify-head"]));

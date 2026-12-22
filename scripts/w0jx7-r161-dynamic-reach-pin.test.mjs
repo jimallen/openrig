@@ -18,6 +18,10 @@ scrubInheritedGitEnv();
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const GATE_SCRIPT = join(REPO_ROOT, "scripts", "run-merge-gate.sh");
 
+/**
+ * @param {string} binDir
+ * @param {string} logFile
+ */
 function makeStubNpxBin(binDir, logFile) {
   mkdirSync(binDir, { recursive: true });
   writeFileSync(
@@ -45,6 +49,12 @@ function makeStubNpxBin(binDir, logFile) {
   return binDir;
 }
 
+/**
+ * @param {string} root
+ * @param {string} runtimeTestFile
+ * @param {string} runtimeTestSource
+ * @param {(wt: string) => void} [extraSetup]
+ */
 function makeSubprocessFixture(root, runtimeTestFile, runtimeTestSource, extraSetup) {
   const wt = join(root, "wt");
   const nightlyDir = join(root, "nightly");
@@ -140,8 +150,8 @@ test("r161-pin-1: built-in subprocess runner test is SELECTED under default reac
       {
         encoding: "utf8",
         env: {
-          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${npxBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -181,6 +191,7 @@ test("r161-pin-2: external process-helper (shelljs.exec) test is SELECTED under 
       "});",
       "",
     ].join("\n");
+    /** @param {string} wt */
     const installLocalShelljs = (wt) => {
       const pkgDir = join(wt, "node_modules", "shelljs");
       mkdirSync(pkgDir, { recursive: true });
@@ -207,8 +218,8 @@ test("r161-pin-2: external process-helper (shelljs.exec) test is SELECTED under 
       {
         encoding: "utf8",
         env: {
-          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${npxBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -233,7 +244,7 @@ test("r161-pin-2: external process-helper (shelljs.exec) test is SELECTED under 
     const stageLogs = join(root, "logs-stage");
     const stageNpxLog = join(root, "npx-stage.jsonl");
     const stageBin = makeStubNpxBin(join(root, "bin-stage"), stageNpxLog);
-    const stageEnv = { PATH: `${stageBin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" };
+    const stageEnv = { PATH: `${stageBin}:${process.env["PATH"] ?? ""}`, HOME: process.env["HOME"] ?? "" };
     const rSel = spawnSync("bash", [GATE_SCRIPT, "--stage", "select", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
     assert.equal(rSel.status, 0, rSel.stdout + rSel.stderr);
     const rD1 = spawnSync("bash", [GATE_SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
@@ -277,7 +288,12 @@ test("r161-pin-3: selectGatePlan allowlist selects any unknown external import (
       ].join("\n"),
     ],
   ]);
+  /**
+   * @param {string} fromFile
+   * @param {string} spec
+   */
   const resolveImport = (fromFile, spec) => {
+    /** @type {Record<string, string>} */
     const table = {
       "packages/daemon/test/deep-unknown-ext.real.test.ts\0./helpers/layer-a.js": "packages/daemon/test/helpers/layer-a.ts",
       "packages/daemon/test/helpers/layer-a.ts\0./layer-b.js": "packages/daemon/test/helpers/layer-b.ts",

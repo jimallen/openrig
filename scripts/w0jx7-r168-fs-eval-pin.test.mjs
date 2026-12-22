@@ -17,6 +17,10 @@ scrubInheritedGitEnv();
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const GATE_SCRIPT = join(REPO_ROOT, "scripts", "run-merge-gate.sh");
 
+/**
+ * @param {string} binDir
+ * @param {string} logFile
+ */
 function makeStubNpxBin(binDir, logFile) {
   mkdirSync(binDir, { recursive: true });
   writeFileSync(
@@ -44,6 +48,11 @@ function makeStubNpxBin(binDir, logFile) {
   return binDir;
 }
 
+/**
+ * @param {string} root
+ * @param {string} targetTestFile
+ * @param {string} targetTestSource
+ */
 function makeFsFixture(root, targetTestFile, targetTestSource) {
   const wt = join(root, "wt");
   const nightlyDir = join(root, "nightly");
@@ -135,8 +144,8 @@ test("r168-pin-1: node:fs + eval of a changed source file is SELECTED under defa
       {
         encoding: "utf8",
         env: {
-          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${npxBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -161,7 +170,7 @@ test("r168-pin-1: node:fs + eval of a changed source file is SELECTED under defa
     const stageLogs = join(root, "logs-stage");
     const stageNpxLog = join(root, "npx-stage.jsonl");
     const stageBin = makeStubNpxBin(join(root, "bin-stage"), stageNpxLog);
-    const stageEnv = { PATH: `${stageBin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" };
+    const stageEnv = { PATH: `${stageBin}:${process.env["PATH"] ?? ""}`, HOME: process.env["HOME"] ?? "" };
     const rSel = spawnSync("bash", [GATE_SCRIPT, "--stage", "select", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
     assert.equal(rSel.status, 0, rSel.stdout + rSel.stderr);
     const rD1 = spawnSync("bash", [GATE_SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
@@ -199,8 +208,8 @@ test("r168-pin-2: node:fs source-text read without eval is also SELECTED while p
       {
         encoding: "utf8",
         env: {
-          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${npxBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -261,6 +270,10 @@ test("r168-pin-3: selectGatePlan excludes I/O built-ins and detects eval, indire
       ].join("\n"),
     ],
   ]);
+  /**
+   * @param {string} fromFile
+   * @param {string} spec
+   */
   const resolveImport = (fromFile, spec) => {
     if (fromFile === "packages/daemon/test/pure-no-io.real.test.ts" && spec === "../src/domain/pure.js") {
       return "packages/daemon/src/domain/pure.ts";

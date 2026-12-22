@@ -15,9 +15,19 @@ const RUNNER = join(REPO_ROOT, "scripts", "merge-gate-graph.mjs");
 const SHA = "5499bd91f1c94f1b4392d698f38528238855a194";
 const BASE = { sha: SHA, label: "g999", worktree: "/w/cos-release7", logDir: "/w/gates/g999-tip", heavyRun: "/w/heavy-run", workers: 6 };
 
-const byId = (spec) => Object.fromEntries(spec.nodes.map((n) => [n.id, n]));
+/**
+ * Look up nodes by id. A missing node fails, so a check for an absent field cannot pass on an absent node.
+ * @param {import("./merge-gate-graph-core.mjs").GateGraph} spec
+ * @returns {(id: string) => import("./merge-gate-graph-core.mjs").GateNode}
+ */
+const byId = (spec) => (id) => {
+  const node = spec.nodes.find((n) => n.id === id);
+  assert.ok(node, `${spec.graph_id} has no node ${id}`);
+  return node;
+};
 
 test("r5ix2 + w0jx7: each part is the gate's stages in order (reach-only default with select stage), heavy stages through heavy-run", () => {
+  /** @type {Record<string, string[]>} */
   const expected = {
     setup: ["verify-head", "select", "build", "python-setup", "lint", "test-repo", "head-after", "green"],
     "daemon-1": ["verify-head", "suite-daemon-1", "head-after", "green"],
@@ -52,50 +62,50 @@ test("r5ix2 + w0jx7: each part is the gate's stages in order (reach-only default
 
 test("r5ix2 + w0jx7: setup stages chain fail-fast (select -> build -> python-setup -> lint -> test-repo); test stages need only verify-head; only cli and tui run in parallel", () => {
   const setup = byId(buildGateGraph({ ...BASE, part: "setup" }));
-  assert.deepEqual(setup.select.depends_on, ["verify-head"]);
-  assert.deepEqual(setup.build.depends_on, ["select"]);
-  assert.deepEqual(setup["python-setup"].depends_on, ["build"]);
-  assert.deepEqual(setup.lint.depends_on, ["python-setup"]);
-  assert.deepEqual(setup["test-repo"].depends_on, ["lint"]);
-  for (const id of ["select", "build", "python-setup", "lint", "test-repo"]) assert.equal(setup[id].guard, undefined, id); // default: all deps exit 0
+  assert.deepEqual(setup("select").depends_on, ["verify-head"]);
+  assert.deepEqual(setup("build").depends_on, ["select"]);
+  assert.deepEqual(setup("python-setup").depends_on, ["build"]);
+  assert.deepEqual(setup("lint").depends_on, ["python-setup"]);
+  assert.deepEqual(setup("test-repo").depends_on, ["lint"]);
+  for (const id of ["select", "build", "python-setup", "lint", "test-repo"]) assert.equal(setup(id).guard, undefined, id); // default: all deps exit 0
   const daemon1 = byId(buildGateGraph({ ...BASE, part: "daemon-1" }));
-  assert.deepEqual(daemon1["suite-daemon-1"].depends_on, ["verify-head"]);
-  assert.equal(daemon1["suite-daemon-1"].guard, undefined);
-  assert.deepEqual(daemon1.green.depends_on, ["suite-daemon-1", "head-after"]); // shard 1's graph is green only at shard 1 exit 0
+  assert.deepEqual(daemon1("suite-daemon-1").depends_on, ["verify-head"]);
+  assert.equal(daemon1("suite-daemon-1").guard, undefined);
+  assert.deepEqual(daemon1("green").depends_on, ["suite-daemon-1", "head-after"]); // shard 1's graph is green only at shard 1 exit 0
   const daemon2 = byId(buildGateGraph({ ...BASE, part: "daemon-2" }));
-  assert.deepEqual(daemon2["suite-daemon-2"].depends_on, ["verify-head"]);
-  assert.equal(daemon2["suite-daemon-2"].guard, undefined);
-  assert.deepEqual(daemon2.census.depends_on, ["suite-daemon-2"]);
-  assert.deepEqual(daemon2.census.guard, { op: "exit_code", node: "verify-head", eq: 0 }); // runs whatever the shard's exit
-  assert.deepEqual(daemon2.green.depends_on, ["suite-daemon-2", "census", "head-after"]);
+  assert.deepEqual(daemon2("suite-daemon-2").depends_on, ["verify-head"]);
+  assert.equal(daemon2("suite-daemon-2").guard, undefined);
+  assert.deepEqual(daemon2("census").depends_on, ["suite-daemon-2"]);
+  assert.deepEqual(daemon2("census").guard, { op: "exit_code", node: "verify-head", eq: 0 }); // runs whatever the shard's exit
+  assert.deepEqual(daemon2("green").depends_on, ["suite-daemon-2", "census", "head-after"]);
   const clitui = byId(buildGateGraph({ ...BASE, part: "clitui" }));
   for (const id of ["suite-cli", "suite-tui"]) {
-    assert.deepEqual(clitui[id].depends_on, ["verify-head"]);
-    assert.equal(clitui[id].parallel_safe, true);
+    assert.deepEqual(clitui(id).depends_on, ["verify-head"]);
+    assert.equal(clitui(id).parallel_safe, true);
   }
   for (const part of PARTS) {
     const spec = buildGateGraph({ ...BASE, part });
     const nodes = byId(spec);
     assert.deepEqual(spec.nodes.filter((n) => n.parallel_safe).map((n) => n.id), part === "clitui" ? ["suite-cli", "suite-tui"] : []);
-    assert.deepEqual(nodes["head-after"].guard, { op: "always" });
-    const stages = nodes["head-after"].depends_on;
-    assert.deepEqual(nodes.green.depends_on, [...stages, "head-after"]);
-    assert.deepEqual(nodes.green.guard, { op: "all_deps_exit_code", eq: 0 });
+    assert.deepEqual(nodes("head-after").guard, { op: "always" });
+    const stages = nodes("head-after").depends_on ?? [];
+    assert.deepEqual(nodes("green").depends_on, [...stages, "head-after"]);
+    assert.deepEqual(nodes("green").guard, { op: "all_deps_exit_code", eq: 0 });
   }
 });
 
 test("r5ix2 review F2: at --workers 1 the clitui part runs tui after cli, as the full gate does; from 2 they run side by side", () => {
   const one = byId(buildGateGraph({ ...BASE, workers: 1, part: "clitui" }));
-  assert.deepEqual(one["suite-cli"].depends_on, ["verify-head"]);
-  assert.deepEqual(one["suite-tui"].depends_on, ["suite-cli"]);
-  assert.deepEqual(one["suite-tui"].guard, { op: "exit_code", node: "verify-head", eq: 0 }); // runs whatever cli's exit
-  for (const id of ["suite-cli", "suite-tui"]) assert.equal(one[id].parallel_safe, undefined, id);
-  assert.deepEqual(one["head-after"].depends_on, ["suite-cli", "suite-tui"]);
-  assert.deepEqual(one.green.depends_on, ["suite-cli", "suite-tui", "head-after"]);
+  assert.deepEqual(one("suite-cli").depends_on, ["verify-head"]);
+  assert.deepEqual(one("suite-tui").depends_on, ["suite-cli"]);
+  assert.deepEqual(one("suite-tui").guard, { op: "exit_code", node: "verify-head", eq: 0 }); // runs whatever cli's exit
+  for (const id of ["suite-cli", "suite-tui"]) assert.equal(one(id).parallel_safe, undefined, id);
+  assert.deepEqual(one("head-after").depends_on, ["suite-cli", "suite-tui"]);
+  assert.deepEqual(one("green").depends_on, ["suite-cli", "suite-tui", "head-after"]);
   const two = byId(buildGateGraph({ ...BASE, workers: 2, part: "clitui" }));
   for (const id of ["suite-cli", "suite-tui"]) {
-    assert.deepEqual(two[id].depends_on, ["verify-head"]);
-    assert.equal(two[id].parallel_safe, true);
+    assert.deepEqual(two(id).depends_on, ["verify-head"]);
+    assert.equal(two(id).parallel_safe, true);
   }
 });
 
@@ -114,6 +124,7 @@ test("r5ix2: the chain stops after setup only when a fail-fast stage is not gree
 
 test("r5ix2: gate options are refused unless sha, label, paths and workers are exact", () => {
   assert.deepEqual(gateOptionProblems({ ...BASE, part: "setup" }), []);
+  /** @type {[change: Partial<import("./merge-gate-graph-core.mjs").GatePartOptions>, message: RegExp][]} */
   const bad = [
     [{ part: "suites" }, /part must be one of/],
     [{ sha: SHA.slice(0, 12) }, /sha must be a full 40-hex/],
@@ -129,7 +140,7 @@ test("r5ix2: gate options are refused unless sha, label, paths and workers are e
   for (const [change, message] of bad) {
     const problems = gateOptionProblems({ ...BASE, part: "setup", ...change });
     assert.equal(problems.length, 1, JSON.stringify(change));
-    assert.match(problems[0], message);
+    assert.match(problems[0] ?? "", message);
     assert.throws(() => buildGateGraph({ ...BASE, part: "setup", ...change }), message);
   }
 });
@@ -155,6 +166,12 @@ test("r5ix2: every part passes the real EDG validator (packages/daemon dist) wit
 
 // A fake `rig` that records each call and plays a scripted outcome per part: it writes the <stage>.exit files the
 // real stages would, then exits as `rig graph run` would (0 complete, 2 halted).
+/** @typedef {{ rc: number, from?: string, exits: Record<string, number> }} PartOutcome */
+
+/**
+ * @param {string} root
+ * @param {Record<string, PartOutcome>} outcomes
+ */
 function fakeRig(root, outcomes) {
   const script = join(root, "fake-rig.cjs");
   writeFileSync(script, `
@@ -174,12 +191,17 @@ process.exit(outcome.rc);
   return bin;
 }
 
+/**
+ * @param {string} root
+ * @param {Record<string, PartOutcome>} outcomes
+ * @param {string} [logDir]
+ */
 function runChain(root, outcomes, logDir = join(root, "gate")) {
   const worktree = join(root, "wt");
   mkdirSync(worktree, { recursive: true });
   const r = spawnSync(process.execPath, [RUNNER, "run", "--sha", SHA, "--label", "g999", "--worktree", worktree, "--log-dir", logDir,
     "--heavy-run", "/w/heavy-run", "--workers", "6"], {
-    encoding: "utf8", env: { PATH: `${dirname(fakeRig(root, outcomes))}:${process.env.PATH ?? ""}` },
+    encoding: "utf8", env: { PATH: `${dirname(fakeRig(root, outcomes))}:${process.env["PATH"] ?? ""}` },
   });
   const calls = existsSync(join(root, "calls.txt")) ? readFileSync(join(root, "calls.txt"), "utf8").trim().split("\n") : [];
   return { r, calls, worktree, logDir };

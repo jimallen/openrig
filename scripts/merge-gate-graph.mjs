@@ -21,11 +21,19 @@ import { resolveGateMode, summarizeSelectionPlan } from "./gate-selector-core.mj
 
 const USAGE = "usage: merge-gate-graph.mjs print --part <setup|daemon-1|daemon-2|clitui> | run; with --sha --label --worktree --log-dir --heavy-run [--workers 1..6] [--full|--reach-only] [--base <ref>] [--nightly-dir <abs>]";
 
+/** @typedef {import("./merge-gate-graph-core.mjs").GatePartOptions} GatePartOptions */
+
+/**
+ * A required option that is not given stays an empty string, which gateOptionProblems refuses.
+ * @param {string[]} argv
+ */
 function parseArgs(argv) {
   const [command, ...rest] = argv;
-  const opts = { workers: 6 };
+  /** @type {GatePartOptions} */
+  const opts = { part: "", sha: "", label: "", worktree: "", logDir: "", heavyRun: "", workers: 6 };
   let sawFull = false;
   let sawReachOnly = false;
+  /** @type {Record<string, "part" | "sha" | "label" | "worktree" | "logDir" | "heavyRun" | "workers" | "base" | "nightlyDir">} */
   const names = {
     "--part": "part",
     "--sha": "sha",
@@ -38,7 +46,7 @@ function parseArgs(argv) {
     "--nightly-dir": "nightlyDir",
   };
   for (let i = 0; i < rest.length; i += 1) {
-    const flag = rest[i];
+    const flag = rest[i] ?? "";
     if (flag === "--full") {
       sawFull = true;
       continue;
@@ -50,15 +58,21 @@ function parseArgs(argv) {
     const key = names[flag];
     const value = rest[i + 1];
     if (key === undefined || value === undefined) return { error: `unknown or incomplete argument: ${flag}` };
-    opts[key] = key === "workers" ? Number(value) : value;
+    if (key === "workers") opts.workers = Number(value);
+    else opts[key] = value;
     i += 1;
   }
-  const mode = resolveGateMode({ envReachOnly: process.env.MERGE_GATE_REACH_ONLY, sawFull, sawReachOnly });
+  const mode = resolveGateMode({ envReachOnly: process.env["MERGE_GATE_REACH_ONLY"], sawFull, sawReachOnly });
   if (!mode.ok) return { error: mode.error };
   opts.full = mode.full;
   return { command, opts };
 }
 
+/**
+ * @param {string} logDir
+ * @param {boolean} requestedFull
+ * @param {string} expectedHead
+ */
 function summarizeGateMode(logDir, requestedFull, expectedHead) {
   if (requestedFull) return summarizeSelectionPlan(null, { requestedFull: true }).label;
   const selPath = join(logDir, "gate-selection.json");
@@ -72,6 +86,10 @@ function summarizeGateMode(logDir, requestedFull, expectedHead) {
   return summarizeSelectionPlan(plan, { expectedHead }).label;
 }
 
+/**
+ * @param {string} logDir
+ * @param {string} stage
+ */
 function readStageExit(logDir, stage) {
   const file = join(logDir, `${stage}.exit`);
   if (!existsSync(file)) return null;
@@ -79,6 +97,7 @@ function readStageExit(logDir, stage) {
   return /^[0-9]+$/.test(text) ? Number(text) : null;
 }
 
+/** @param {GatePartOptions} opts */
 function runChain(opts) {
   if (existsSync(opts.logDir) && readdirSync(opts.logDir).length > 0) {
     console.error(`merge-gate-graph: log dir ${opts.logDir} is not empty; each gate needs a fresh one`);
@@ -110,7 +129,7 @@ function runChain(opts) {
 
 function main() {
   const parsed = parseArgs(process.argv.slice(2));
-  if (parsed.error || (parsed.command !== "print" && parsed.command !== "run")) {
+  if (parsed.error !== undefined || (parsed.command !== "print" && parsed.command !== "run")) {
     console.error(parsed.error ?? USAGE);
     return 2;
   }

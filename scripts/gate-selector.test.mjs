@@ -65,6 +65,7 @@ test("SHARED_ARTERIES pins all eight required artery categories and excludes ord
     "daemon-entry-and-composition-roots",
   ]);
 
+  /** @type {[file: string, arteryId: string][]} */
   const positiveCases = [
     ["test/hermetic-env.setup.ts", "test-helpers-and-harnesses"],
     ["packages/daemon/test/helpers/scenario-daemon.ts", "test-helpers-and-harnesses"],
@@ -106,7 +107,7 @@ test("SHARED_ARTERIES pins all eight required artery categories and excludes ord
   for (const [file, expectedId] of positiveCases) {
     const hits = matchSharedArteries([file]);
     assert.ok(hits.length >= 1, `expected ${file} to match shared artery ${expectedId}`);
-    assert.equal(hits[0].arteryId, expectedId, `expected ${file} -> ${expectedId}, got ${hits[0].arteryId}`);
+    assert.equal(hits[0]?.arteryId, expectedId, `expected ${file} -> ${expectedId}, got ${hits[0]?.arteryId}`);
   }
 
   // Dynamic package.json bin entries catch any future bin source even outside static filenames.
@@ -118,7 +119,7 @@ test("SHARED_ARTERIES pins all eight required artery categories and excludes ord
     extraEntryFiles: ["packages/foo/src/custom-entry.ts"],
   });
   assert.equal(dynamicBinHits.length, 1);
-  assert.equal(dynamicBinHits[0].arteryId, "daemon-entry-and-composition-roots");
+  assert.equal(dynamicBinHits[0]?.arteryId, "daemon-entry-and-composition-roots");
 
   const nonArteryLeafFiles = [
     "packages/daemon/src/domain/policies/parked-owner-lifecycle.ts",
@@ -138,6 +139,11 @@ test("repo census: every shared non-test harness under packages/*/test/ and ever
     .map((d) => d.name)
     .sort();
 
+  /**
+   * @param {string} dir
+   * @param {string[]} [out]
+   * @returns {string[]}
+   */
   const walk = (dir, out = []) => {
     if (!existsSync(dir)) return out;
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -157,6 +163,10 @@ test("repo census: every shared non-test harness under packages/*/test/ and ever
     }
   }
   const importedSharedHarnesses = new Set();
+  /**
+   * @param {string} fromAbs
+   * @param {string} spec
+   */
   const resolveLocal = (fromAbs, spec) => {
     const base = resolve(dirname(fromAbs), spec);
     const stem = base.replace(/\.[cm]?js$/, "");
@@ -207,7 +217,9 @@ test("repo census: every shared non-test harness under packages/*/test/ and ever
       const re = /["']((?:\.\.?\/|test\/)[^"']+)["']/g;
       let m;
       while ((m = re.exec(cfgSrc)) !== null) {
-        const resolved = resolveLocal(cfgPath, m[1]);
+        const setupSpec = m[1];
+        assert.ok(setupSpec, `${cfgPath}: the setup file pattern matched without a path`);
+        const resolved = resolveLocal(cfgPath, setupSpec);
         if (resolved && /^packages\/[^/]+\/test\//.test(resolved)) {
           importedSharedHarnesses.add(resolved);
         }
@@ -352,6 +364,10 @@ test("selectGatePlan narrows only slow non-census files via import graph and cha
     ["packages/tui/test/tui-unrelated.real.test.ts", '// unrelated tui real test\n'],
   ]);
 
+  /**
+   * @param {string} fromFile
+   * @param {string} spec
+   */
   const resolveImport = (fromFile, spec) => {
     if (fromFile === "packages/daemon/test/widget-transitive.real.test.ts" && spec === "../src/domain/widget-caller.js") {
       return "packages/daemon/src/domain/widget-caller.ts";
@@ -543,7 +559,7 @@ test("selectGatePlan catches selector errors (throwing resolveImport, throwing f
   // 3. Malformed (non-string) diffText -> full suite, zero exclusions
   const badDiffPlan = selectGatePlan({
     ...baseInput,
-    diffText: { not: "a string" },
+    diffText: JSON.parse('{"not":"a string"}'),
   });
   assert.equal(badDiffPlan.mode, "full");
   assert.ok(badDiffPlan.fallbackReasons.some((r) => r.includes("selector error: diffText must be a string")));
@@ -615,8 +631,8 @@ test("gate-selector CLI selects reaching slow tests in a real fixture git repo a
 
     const plan = JSON.parse(readFileSync(jsonOut, "utf8"));
     assert.equal(plan.mode, "reach-only");
-    assert.deepEqual(plan.packages.daemon.selectedSlow.map((s) => s.pkgRel), ["test/leaf-reach.real.test.ts"]);
-    assert.deepEqual(plan.packages.daemon.excludedSlow.map((s) => s.pkgRel), ["test/other-skip.real.test.ts"]);
+    assert.deepEqual(plan.packages.daemon.selectedSlow.map(/** @param {{ pkgRel: string }} s */ (s) => s.pkgRel), ["test/leaf-reach.real.test.ts"]);
+    assert.deepEqual(plan.packages.daemon.excludedSlow.map(/** @param {{ pkgRel: string }} s */ (s) => s.pkgRel), ["test/other-skip.real.test.ts"]);
 
     // Editing a dynamic package.json "bin" entry target outside static filenames triggers full fallback through gate-selector.mjs.
     writeFileSync(
@@ -639,7 +655,7 @@ test("gate-selector CLI selects reaching slow tests in a real fixture git repo a
     assert.equal(resBin.status, 0, resBin.stdout + resBin.stderr);
     const binPlan = JSON.parse(readFileSync(jsonOut, "utf8"));
     assert.equal(binPlan.mode, "full");
-    assert.ok(binPlan.arteryHits.some((h) => h.file === "packages/cli/src/custom-entry.ts"));
+    assert.ok(binPlan.arteryHits.some(/** @param {{ file: string }} h */ (h) => h.file === "packages/cli/src/custom-entry.ts"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

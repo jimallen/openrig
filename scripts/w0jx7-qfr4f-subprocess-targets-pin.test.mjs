@@ -19,6 +19,10 @@ const REPO_ROOT = resolve(import.meta.dirname, "..");
 const GATE_SCRIPT = join(REPO_ROOT, "scripts", "run-merge-gate.sh");
 const VITEST_BIN = join(REPO_ROOT, "node_modules", ".bin", "vitest");
 
+/**
+ * @param {string} binDir
+ * @param {string} logFile
+ */
 function makeStubNpxBin(binDir, logFile) {
   mkdirSync(binDir, { recursive: true });
   writeFileSync(
@@ -46,6 +50,12 @@ function makeStubNpxBin(binDir, logFile) {
   return binDir;
 }
 
+/**
+ * @param {string} root
+ * @param {string} changeFile
+ * @param {string} changeBody
+ * @param {{ verifyRealVitestTest?: string | null }} [options]
+ */
 function makeSubprocessFixture(root, changeFile, changeBody, { verifyRealVitestTest = null } = {}) {
   const wt = join(root, "wt");
   const nightlyDir = join(root, "nightly");
@@ -166,8 +176,8 @@ test("qfr4f-pin-1: declared subprocess slow tests are SKIPPED on an unrelated di
       {
         encoding: "utf8",
         env: {
-          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${npxBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -199,7 +209,7 @@ test("qfr4f-pin-1: declared subprocess slow tests are SKIPPED on an unrelated di
     const stageLogs = join(root, "logs-stage");
     const stageNpxLog = join(root, "npx-stage.jsonl");
     const stageBin = makeStubNpxBin(join(root, "bin-stage"), stageNpxLog);
-    const stageEnv = { PATH: `${stageBin}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "" };
+    const stageEnv = { PATH: `${stageBin}:${process.env["PATH"] ?? ""}`, HOME: process.env["HOME"] ?? "" };
     const rSel = spawnSync("bash", [GATE_SCRIPT, "--stage", "select", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
     assert.equal(rSel.status, 0, rSel.stdout + rSel.stderr);
     const rD1 = spawnSync("bash", [GATE_SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", stageLogs, "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir], { encoding: "utf8", env: stageEnv });
@@ -243,8 +253,8 @@ test("qfr4f-pin-2: a declared subprocess test reaching a changed transitive leaf
       {
         encoding: "utf8",
         env: {
-          PATH: `${npxBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${npxBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -327,6 +337,10 @@ test("qfr4f-pin-3: selectGatePlan resolves declared subprocess targets into impo
       '// @gate-subprocess-targets: none\nimport { x } from "./missing-helper.js";\nvoid x;\n',
     ],
   ]);
+  /**
+   * @param {string} fromFile
+   * @param {string} spec
+   */
   const resolveImport = (fromFile, spec) => {
     if (fromFile === "packages/daemon/src/domain/entry-reaches.ts" && spec === "./changed.js") {
       return "packages/daemon/src/domain/changed.ts";
@@ -457,7 +471,11 @@ test("qfr4f-pin-4: selectGatePlan rejects wrong none, omitted helper target, mis
       ].join("\n"),
     ],
   ]);
-  const resolveImport = (fromFile, spec) => {
+  /**
+   * @param {string} _fromFile
+   * @param {string} spec
+   */
+  const resolveImport = (_fromFile, spec) => {
     if (spec === "./helpers/shared-harness.js") return "packages/daemon/test/helpers/shared-harness.ts";
     if (fileSources.has(spec)) return spec;
     return null;
@@ -544,10 +562,20 @@ test("qfr4f-pin-5: reach-only gate fails closed across the entire R189 spawner-a
     { name: "unknown third-party spawner pkg", body: `import {run} from "tinyspawn"; run(process.execPath, ${nodeArgs});`, mode: "fail-closed" },
   ];
 
+  /**
+   * @param {string} declHeader
+   * @param {{ readonly body: string, readonly helperSrc?: string | undefined }} row
+   * @param {string} changedFile
+   */
   const runCase = (declHeader, row, changedFile) => {
     const src = `${declHeader}\n${row.body}\n`;
+    /** @param {string} f */
     const read = (f) =>
       f === sf ? src : f === helper ? (row.helperSrc ?? "") : f === target ? "export const v = 1;\n" : f === unrelated ? "export const u = 1;\n" : "";
+    /**
+     * @param {string} from
+     * @param {string} spec
+     */
     const resolveImport = (from, spec) => (spec === "./helpers/spawner-r189.js" && from === sf ? helper : null);
     return selectGatePlan({
       baseRef: "a".repeat(40),
@@ -580,7 +608,7 @@ test("qfr4f-pin-5: reach-only gate fails closed across the entire R189 spawner-a
       assert.equal(declOnUnrelated.packages.daemon.excludedSlow.length, 1, `${row.name} recognized static form with exact target should SKIP on unrelated diff`);
       const declOnTarget = runCase(`// @gate-subprocess-targets: ${target}`, row, target);
       assert.equal(declOnTarget.packages.daemon.selectedSlow.length, 1, `${row.name} recognized static form must RUN when target changes`);
-      assert.equal(declOnTarget.packages.daemon.selectedSlow[0].reason, `import-graph:${target}`, row.name);
+      assert.equal(declOnTarget.packages.daemon.selectedSlow[0]?.reason, `import-graph:${target}`, row.name);
     }
   }
 });
@@ -593,7 +621,13 @@ test("qfr4f-pin-6: R192 rules R1/R2/R3 close inline -e spawner/argv/env, later r
   const launcher = "packages/daemon/src/adapters/qfr4f-launcher.mjs";
   const unrelated = "packages/daemon/src/adapters/qfr4f-unrelated.ts";
 
+  /**
+   * @param {string} src
+   * @param {string} changedFile
+   * @param {Record<string, string>} [extraFiles]
+   */
   const runPlan = (src, changedFile, extraFiles = {}) => {
+    /** @type {Record<string, string>} */
     const files = {
       [sf]: src,
       [target]: "module.exports = 1;\n",
@@ -639,7 +673,7 @@ test("qfr4f-pin-6: R192 rules R1/R2/R3 close inline -e spawner/argv/env, later r
     const p = runPlan(gapRow2, chg);
     assert.equal(p.mode, "reach-only");
     assert.equal(p.packages.daemon.selectedSlow.length, 1, `R192 gap row 2 (${chg}) must RUN when second repo arg omitted`);
-    assert.match(p.packages.daemon.selectedSlow[0].reason, /incomplete-subprocess-declaration:.*activity-relay\.cjs/);
+    assert.match(p.packages.daemon.selectedSlow[0]?.reason ?? "", /incomplete-subprocess-declaration:.*activity-relay\.cjs/);
   }
   // Positive control for row 2: once BOTH clean script and target are declared, unrelated skips and target-change selects by import-graph.
   const gapRow2Complete = gapRow2.replace(`// @gate-subprocess-targets: ${launcher}`, `// @gate-subprocess-targets: ${launcher}, ${target}`);
@@ -647,6 +681,7 @@ test("qfr4f-pin-6: R192 rules R1/R2/R3 close inline -e spawner/argv/env, later r
   assert.equal(runPlan(gapRow2Complete, target).packages.daemon.selectedSlow[0]?.reason, `import-graph:${target}`);
 
   // Additional R1/R2/R3 cases:
+  /** @type {[label: string, src: string][]} */
   const mustRunCases = [
     ["R1: external binary with repo path arg", `// @gate-subprocess-targets: none\nimport {spawnSync} from 'node:child_process';\nspawnSync('git', ['hash-object', '${target}']);`],
     ["R1: outer JSON argv carries repo path", `// @gate-subprocess-targets: ${launcher}\nimport {spawnSync} from 'node:child_process';\nspawnSync(process.execPath, ['${launcher}', JSON.stringify([process.execPath, '${target}'])]);`],
@@ -684,8 +719,17 @@ test("qfr4f-pin-7: R200 Round-5 recursive helper/launcher R3 analysis forces RUN
   const fixedChild = "packages/daemon/src/adapters/r200-fixed-child.mjs";
   const unrelated = "packages/daemon/src/adapters/r200-unrelated.ts";
 
+  /**
+   * @param {Record<string, string>} files
+   * @param {string} changedFile
+   */
   const runPlan = (files, changedFile) => {
+    /** @type {Record<string, string>} */
     const allFiles = { [unrelated]: "export const u = 1;\n", ...files };
+    /**
+     * @param {string} from
+     * @param {string} spec
+     */
     const resolveImport = (from, spec) => {
       if (spec === "./r200-sub-helper.mjs" && from === launcher) return subHelper;
       if (spec === "./r200-fixed-child.mjs" && from === launcher) return fixedChild;
@@ -714,7 +758,7 @@ test("qfr4f-pin-7: R200 Round-5 recursive helper/launcher R3 analysis forces RUN
   );
   assert.equal(r200DynamicLauncher.mode, "reach-only");
   assert.equal(r200DynamicLauncher.packages.daemon.selectedSlow.length, 1, "R200 dynamic launcher must RUN on unrelated diff");
-  assert.match(r200DynamicLauncher.packages.daemon.selectedSlow[0].reason, /underivable-subprocess-target:.*r200-launcher\.mjs/);
+  assert.match(r200DynamicLauncher.packages.daemon.selectedSlow[0]?.reason ?? "", /underivable-subprocess-target:.*r200-launcher\.mjs/);
 
   // 2. Generic JSON-argv launcher (like R192 orphan-reaper-launcher.mjs)
   const genericJsonLauncher = runPlan(
@@ -725,7 +769,7 @@ test("qfr4f-pin-7: R200 Round-5 recursive helper/launcher R3 analysis forces RUN
     unrelated,
   );
   assert.equal(genericJsonLauncher.packages.daemon.selectedSlow.length, 1, "generic JSON-argv launcher must RUN");
-  assert.match(genericJsonLauncher.packages.daemon.selectedSlow[0].reason, /underivable-subprocess-target:.*r200-launcher\.mjs/);
+  assert.match(genericJsonLauncher.packages.daemon.selectedSlow[0]?.reason ?? "", /underivable-subprocess-target:.*r200-launcher\.mjs/);
 
   // 3. 2-hop chained launcher (test -> launcher -> launcherB -> spawn(process.execPath, [process.argv[2]]))
   const twoHopLauncher = runPlan(
@@ -737,7 +781,7 @@ test("qfr4f-pin-7: R200 Round-5 recursive helper/launcher R3 analysis forces RUN
     unrelated,
   );
   assert.equal(twoHopLauncher.packages.daemon.selectedSlow.length, 1, "2-hop chained dynamic launcher must RUN");
-  assert.match(twoHopLauncher.packages.daemon.selectedSlow[0].reason, /underivable-subprocess-target:.*r200-launcher-b\.mjs/);
+  assert.match(twoHopLauncher.packages.daemon.selectedSlow[0]?.reason ?? "", /underivable-subprocess-target:.*r200-launcher-b\.mjs/);
 
   // 4. Launcher importing a sub-helper that spawns env-derived script
   const importedSubLauncher = runPlan(
@@ -749,7 +793,7 @@ test("qfr4f-pin-7: R200 Round-5 recursive helper/launcher R3 analysis forces RUN
     unrelated,
   );
   assert.equal(importedSubLauncher.packages.daemon.selectedSlow.length, 1, "launcher importing dynamic sub-helper must RUN");
-  assert.match(importedSubLauncher.packages.daemon.selectedSlow[0].reason, /underivable-subprocess-target:.*r200-sub-helper\.mjs/);
+  assert.match(importedSubLauncher.packages.daemon.selectedSlow[0]?.reason ?? "", /underivable-subprocess-target:.*r200-sub-helper\.mjs/);
 
   // 5. Launcher with argv-derived --import loader flag before static child
   const argvLoaderLauncher = runPlan(
@@ -785,7 +829,7 @@ test("qfr4f-pin-7: R200 Round-5 recursive helper/launcher R3 analysis forces RUN
     unrelated,
   );
   assert.equal(missingTransitive.packages.daemon.selectedSlow.length, 1, "omitting transitive fixed child must RUN");
-  assert.match(missingTransitive.packages.daemon.selectedSlow[0].reason, /incomplete-subprocess-declaration:.*r200-fixed-child\.mjs/);
+  assert.match(missingTransitive.packages.daemon.selectedSlow[0]?.reason ?? "", /incomplete-subprocess-declaration:.*r200-fixed-child\.mjs/);
 
   // 7b. Declaring BOTH launcher and fixedChild skips on unrelated diff and RUNS when either changes
   const completeFixedFiles = {
@@ -801,13 +845,22 @@ test("qfr4f-pin-7: R200 Round-5 recursive helper/launcher R3 analysis forces RUN
   // sibling src helper (./r204-helper.mjs) whose spawn takes an env-derived script -> MUST RUN;
   // data-only sibling src helper control -> MUST SKIP on unrelated diff.
   const srcSiblingHelper = "packages/daemon/src/adapters/r204-helper.mjs";
+  /**
+   * @param {string} siblingSrc
+   * @param {string} [changedFile]
+   */
   const runSrcSiblingPlan = (siblingSrc, changedFile = unrelated) => {
+    /** @type {Record<string, string>} */
     const allFiles = {
       [sf]: `// @gate-subprocess-targets: ${launcher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${launcher}']);\n`,
       [launcher]: "import { run } from './r204-helper.mjs';\nrun();\n",
       [srcSiblingHelper]: siblingSrc,
       [unrelated]: "export const u = 1;\n",
     };
+    /**
+     * @param {string} from
+     * @param {string} spec
+     */
     const resolveImport = (from, spec) => (spec === "./r204-helper.mjs" && from === launcher ? srcSiblingHelper : null);
     return selectGatePlan({
       baseRef: "a".repeat(40),
@@ -826,7 +879,7 @@ test("qfr4f-pin-7: R200 Round-5 recursive helper/launcher R3 analysis forces RUN
   );
   assert.equal(r204DynamicSibling.mode, "reach-only");
   assert.equal(r204DynamicSibling.packages.daemon.selectedSlow.length, 1, "R204 F1 src sibling helper with env-derived spawn must RUN");
-  assert.match(r204DynamicSibling.packages.daemon.selectedSlow[0].reason, /underivable-subprocess-target:.*r204-helper\.mjs/);
+  assert.match(r204DynamicSibling.packages.daemon.selectedSlow[0]?.reason ?? "", /underivable-subprocess-target:.*r204-helper\.mjs/);
 
   const r204DataOnlySibling = runSrcSiblingPlan("export function run() { return 42; }\n");
   assert.equal(r204DataOnlySibling.packages.daemon.excludedSlow.length, 1, "R204 F1 data-only src sibling helper control must SKIP on unrelated diff");
@@ -848,7 +901,12 @@ test("qfr4f-pin-8: R206 per-root cache-key neutrality and invalidation across mu
     },
   ];
 
+  /**
+   * @param {string} dynamicLauncherSrc
+   * @param {import("./gate-selector-core.mjs").GateAnalysisCache | null} [sharedCache]
+   */
   const runBoth = (dynamicLauncherSrc, sharedCache = null) => {
+    /** @type {Record<string, string>} */
     const files = {
       [fixedTest]: `// @gate-subprocess-targets: ${fixedLauncher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${fixedLauncher}']);\n`,
       [dynamicTest]: `// @gate-subprocess-targets: ${dynamicLauncher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${dynamicLauncher}']);\n`,
@@ -873,6 +931,7 @@ test("qfr4f-pin-8: R206 per-root cache-key neutrality and invalidation across mu
   const dynSrc = "import { spawn } from 'node:child_process';\nspawn(process.execPath, [process.env.SCRIPT]);\n";
   const dataSrc = "console.log('data-only');\n";
 
+  /** @type {(import("./gate-selector-core.mjs").GateAnalysisCache | null)[]} */
   const caches = [null];
   if (typeof coreMod.createGateAnalysisCache === "function") {
     caches.push(coreMod.createGateAnalysisCache());
@@ -924,6 +983,7 @@ test("qfr4f-pin-8b (workspaces-39r49 L871): shared analysisCache invalidates clo
   ];
   const dynSrc = "import { spawn } from 'node:child_process';\nspawn(process.execPath, [process.env.SCRIPT]);\n";
   const dataSrc = "console.log('data-only');\n";
+  /** @type {Record<string, string>} */
   const files = {
     [fixedTest]: `// @gate-subprocess-targets: ${fixedLauncher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${fixedLauncher}']);\n`,
     [dynamicTest]: `// @gate-subprocess-targets: ${dynamicLauncher}\nimport { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, ['${dynamicLauncher}']);\n`,
@@ -938,7 +998,7 @@ test("qfr4f-pin-8b (workspaces-39r49 L871): shared analysisCache invalidates clo
     changedFiles: [unrelated],
     diffText: `diff --git a/${unrelated} b/${unrelated}\n+export const y = 2;\n`,
     packageTests: { daemon: [fixedTest, dynamicTest], cli: [], tui: [] },
-    fileSources: { get: (f) => files[f] },
+    fileSources: { get: /** @param {string} f */ (f) => files[f] },
     resolveImport: stableResolveImport,
     nightlyEntries: nightly,
     nowMs: Date.now(),

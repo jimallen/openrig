@@ -36,6 +36,7 @@
     "scripts/gate-selector-core.mjs",
     "scripts/gate-selector-declarations.test.mjs",
     "scripts/gate-selector.mjs",
+    "scripts/gate-selector.test.mjs",
     "scripts/gate-tiers.mjs",
     "scripts/gate-tiers.test.mjs",
     "scripts/handback-check-graph-core.mjs",
@@ -47,9 +48,13 @@
     "scripts/hermetic-fixture-git.test.mjs",
     "scripts/hermetic-relaunch.test.mjs",
     "scripts/hermetic-reuse-short-state.test.mjs",
+    "scripts/merge-gate-graph-core.mjs",
+    "scripts/merge-gate-graph.mjs",
+    "scripts/merge-gate-graph.test.mjs",
     "scripts/portability-report.mjs",
     "scripts/portability-report.test.mjs",
     "scripts/run-handback-check.mjs",
+    "scripts/run-merge-gate.test.mjs",
     "scripts/seat-path-preload-git.test.mjs",
     "scripts/seat-path-preload.mjs",
     "scripts/seat-path.mjs",
@@ -57,6 +62,12 @@
     "scripts/test-credential-literals.test.mjs",
     "scripts/test-workspaces.test.mjs",
     "scripts/trace-due-portability.test.mjs",
-    "scripts/trace-due.test.mjs"
+    "scripts/trace-due.test.mjs",
+    "scripts/w0jx7-qfr4f-subprocess-targets-pin.test.mjs",
+    "scripts/w0jx7-r161-dynamic-reach-pin.test.mjs",
+    "scripts/w0jx7-r168-fs-eval-pin.test.mjs",
+    "scripts/w0jx7-r169-vi-loader-pin.test.mjs",
+    "scripts/w0jx7-r173-vi-template-failclosed-pin.test.mjs",
+    "scripts/w0jx7-reach-only-default.test.mjs"
   ]
 }

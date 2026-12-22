@@ -11,6 +11,10 @@ scrubInheritedGitEnv();
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const SCRIPT = join(REPO_ROOT, "scripts", "run-merge-gate.sh");
 
+/**
+ * @param {string} root
+ * @param {string[]} [censusNames]
+ */
 function makeFixtureRepo(root, censusNames = ["sample-census.test.ts"]) {
   const wt = join(root, "wt");
   const logs = join(root, "logs");
@@ -32,12 +36,18 @@ function makeFixtureRepo(root, censusNames = ["sample-census.test.ts"]) {
   return { wt, logs };
 }
 
+/**
+ * @param {string} wt
+ * @param {string} logs
+ * @param {NodeJS.ProcessEnv} [envExtra]
+ * @param {string} [workers]
+ */
 function runGate(wt, logs, envExtra = {}, workers = "6") {
   return spawnSync("bash", [SCRIPT, "--worktree", wt, "--log-dir", logs, "--workers", workers], {
     encoding: "utf8",
     env: {
-      PATH: process.env.PATH ?? "",
-      HOME: process.env.HOME ?? "",
+      PATH: process.env["PATH"] ?? "",
+      HOME: process.env["HOME"] ?? "",
       ...envExtra,
     },
   });
@@ -271,6 +281,10 @@ test("run-merge-gate census set comparison uses LC_ALL=C so UTF-8 locale collati
   }
 });
 
+/**
+ * @param {string} root
+ * @param {string} argvLogPath
+ */
 function makeStubNpxBin(root, argvLogPath) {
   const binDir = join(root, "stub-bin");
   mkdirSync(binDir, { recursive: true });
@@ -295,6 +309,7 @@ function makeStubNpxBin(root, argvLogPath) {
   return binDir;
 }
 
+/** @param {string} root */
 function makeQlw7FixtureRepo(root) {
   const wt = join(root, "wt");
   const nightlyDir = join(root, "nightly");
@@ -355,8 +370,8 @@ test("workspaces-qlw7 + w0jx7: selector is ON by default (narrowing only slow no
       {
         encoding: "utf8",
         env: {
-          PATH: `${fullBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${fullBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -398,8 +413,8 @@ test("workspaces-qlw7 + w0jx7: selector is ON by default (narrowing only slow no
       {
         encoding: "utf8",
         env: {
-          PATH: `${optInBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${optInBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -438,8 +453,8 @@ test("workspaces-qlw7 + w0jx7: selector is ON by default (narrowing only slow no
       {
         encoding: "utf8",
         env: {
-          PATH: `${arteryBin}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${arteryBin}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_REACH_ONLY: "1",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
@@ -480,10 +495,12 @@ test("workspaces-qlw7 + w0jx7: selector is ON by default (narrowing only slow no
 
     // Reset repo to leaf-only commit (no artery touched) so nightly is the SOLE fallback trigger.
     execFileSync("git", ["reset", "--hard", "HEAD~1"], { env: hermeticGitEnv(), cwd: wt });
-    for (const [label, dir, expectedPat] of [
+    /** @type {[label: string, dir: string, expectedPat: RegExp][]} */
+    const nightlyCases = [
       ["red", redDir, /nightly RED/],
       ["stale", staleDir, /nightly STALE/],
-    ]) {
+    ];
+    for (const [label, dir, expectedPat] of nightlyCases) {
       const nLog = join(root, `npx-${label}.jsonl`);
       const nBin = makeStubNpxBin(join(root, `bin-${label}`), nLog);
       const rNightly = spawnSync(
@@ -492,8 +509,8 @@ test("workspaces-qlw7 + w0jx7: selector is ON by default (narrowing only slow no
         {
           encoding: "utf8",
           env: {
-            PATH: `${nBin}:${process.env.PATH ?? ""}`,
-            HOME: process.env.HOME ?? "",
+            PATH: `${nBin}:${process.env["PATH"] ?? ""}`,
+            HOME: process.env["HOME"] ?? "",
             MERGE_GATE_PYTHON_SETUP_CMD: "true",
             MERGE_GATE_BUILD_CMD: "true",
             MERGE_GATE_LINT_CMD: "true",
@@ -559,8 +576,8 @@ test("workspaces-qlw7 F1: selector non-zero exit or corrupt gate-selection.json 
       {
         encoding: "utf8",
         env: {
-          PATH: `${binA}:${process.env.PATH ?? ""}`,
-          HOME: process.env.HOME ?? "",
+          PATH: `${binA}:${process.env["PATH"] ?? ""}`,
+          HOME: process.env["HOME"] ?? "",
           MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
@@ -625,8 +642,8 @@ test("workspaces-qlw7 F1: selector non-zero exit or corrupt gate-selection.json 
         {
           encoding: "utf8",
           env: {
-            PATH: `${binB}:${process.env.PATH ?? ""}`,
-            HOME: process.env.HOME ?? "",
+            PATH: `${binB}:${process.env["PATH"] ?? ""}`,
+            HOME: process.env["HOME"] ?? "",
             MERGE_GATE_PYTHON_SETUP_CMD: "true",
             MERGE_GATE_BUILD_CMD: "true",
             MERGE_GATE_LINT_CMD: "true",
@@ -660,17 +677,29 @@ test("workspaces-qlw7 F1: selector non-zero exit or corrupt gate-selection.json 
 });
 
 // workspaces-r5ix2: --stage runs exactly one stage, so an Executable Decision Graph can run the gate a stage per node.
+/**
+ * @param {string} wt
+ * @param {string} logs
+ * @param {string} stage
+ * @param {NodeJS.ProcessEnv} [envExtra]
+ * @param {string[]} [extraArgs]
+ * @param {string} [workers]
+ */
 function runStage(wt, logs, stage, envExtra = {}, extraArgs = [], workers = "6") {
   return spawnSync("bash", [SCRIPT, "--worktree", wt, "--log-dir", logs, "--workers", workers, "--stage", stage, ...extraArgs], {
     encoding: "utf8",
-    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...envExtra },
+    env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "", ...envExtra },
   });
 }
 
+/** @param {string} root */
 function markerCmds(root) {
+  /** @type {Record<string, string>} */
   const cmds = {};
-  for (const [name, key] of [["build", "MERGE_GATE_BUILD_CMD"], ["python-setup", "MERGE_GATE_PYTHON_SETUP_CMD"], ["lint", "MERGE_GATE_LINT_CMD"],
-    ["test-repo", "MERGE_GATE_TEST_REPO_CMD"], ["suite-daemon", "MERGE_GATE_DAEMON_CMD"], ["suite-cli", "MERGE_GATE_CLI_CMD"], ["suite-tui", "MERGE_GATE_TUI_CMD"]]) {
+  /** @type {[stage: string, variable: string][]} */
+  const stageCommands = [["build", "MERGE_GATE_BUILD_CMD"], ["python-setup", "MERGE_GATE_PYTHON_SETUP_CMD"], ["lint", "MERGE_GATE_LINT_CMD"],
+    ["test-repo", "MERGE_GATE_TEST_REPO_CMD"], ["suite-daemon", "MERGE_GATE_DAEMON_CMD"], ["suite-cli", "MERGE_GATE_CLI_CMD"], ["suite-tui", "MERGE_GATE_TUI_CMD"]];
+  for (const [name, key] of stageCommands) {
     cmds[key] = `touch "${join(root, `ran-${name}`)}"; echo "${name}-output"`;
   }
   return cmds;
@@ -727,6 +756,13 @@ test("workspaces-r5ix2: --stage suite-cli and suite-tui each take their half of 
 
 // Run a daemon stage for real, its command printing `text` (vitest-style file lines) and exiting `code`, so the
 // stage writes its log and its <stage>.exit exactly as a gate run does.
+/**
+ * @param {string} wt
+ * @param {string} logs
+ * @param {string} stage
+ * @param {string} text
+ * @param {number} [code]
+ */
 function daemonStage(wt, logs, stage, text, code = 0) {
   const r = runStage(wt, logs, stage, { MERGE_GATE_DAEMON_CMD: `printf '%s' '${text}'; exit ${String(code)}` });
   assert.equal(r.status, code, r.stdout + r.stderr);
@@ -754,12 +790,13 @@ test("workspaces-r5ix2: --stage census checks the census set from the log dir's 
 });
 
 // A fake npx first on PATH that prints its arguments, so a row can read the stage's real default command.
+/** @param {string} root */
 function fakeNpx(root) {
   const bin = join(root, "bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "npx"), '#!/bin/sh\necho "npx $* shard-env=${MERGE_GATE_DAEMON_SHARD:-unset}"\n');
   chmodSync(join(bin, "npx"), 0o755);
-  return `${bin}:${process.env.PATH ?? ""}`;
+  return `${bin}:${process.env["PATH"] ?? ""}`;
 }
 
 test("workspaces-r5ix2: suite-daemon-1 and suite-daemon-2 run vitest shards 1/2 and 2/2 with the full worker budget", () => {
@@ -767,7 +804,9 @@ test("workspaces-r5ix2: suite-daemon-1 and suite-daemon-2 run vitest shards 1/2 
   try {
     const { wt } = makeFixtureRepo(root);
     const path = fakeNpx(root);
-    for (const [stage, shard] of [["suite-daemon-1", "1/2"], ["suite-daemon-2", "2/2"]]) {
+    /** @type {[stage: string, shard: string][]} */
+    const shardStages = [["suite-daemon-1", "1/2"], ["suite-daemon-2", "2/2"]];
+    for (const [stage, shard] of shardStages) {
       const logs = join(root, `logs-${stage}`);
       const r = runStage(wt, logs, stage, { PATH: path });
       assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -866,7 +905,7 @@ test("workspaces-r5ix2 review F1: a stage killed before it records its exit leav
     const killed = spawnSync("bash", [SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", logs, "--workers", "6"], {
       encoding: "utf8", timeout: 1500, killSignal: "SIGKILL",
       // it has already logged its census file, so only the missing exit marker can fail the census
-      env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", MERGE_GATE_DAEMON_CMD: "printf ' ✓ test/a-census.test.ts (1 test) 5ms\\n'; sleep 4" },
+      env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "", MERGE_GATE_DAEMON_CMD: "printf ' ✓ test/a-census.test.ts (1 test) 5ms\\n'; sleep 4" },
     });
     assert.equal(killed.signal, "SIGKILL");
     assert.equal(existsSync(join(logs, "suite-daemon-1.exit")), false);
@@ -905,6 +944,7 @@ test("workspaces-r5ix2 + w0jx7: --stage refuses an unknown stage, a verify-head 
   const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-args-"));
   try {
     const { wt, logs } = makeFixtureRepo(root);
+    /** @type {[args: string[], message: RegExp][]} */
     const cases = [
       [["--stage", "deploy"], /unknown --stage: deploy/],
       [["--stage", "verify-head"], /--stage verify-head needs --expect-head/],
@@ -914,7 +954,7 @@ test("workspaces-r5ix2 + w0jx7: --stage refuses an unknown stage, a verify-head 
     ];
     for (const [args, message] of cases) {
       const r = spawnSync("bash", [SCRIPT, "--worktree", wt, "--log-dir", logs, ...args], {
-        encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", MERGE_GATE_LINT_CMD: `touch "${join(root, "ran")}"` },
+        encoding: "utf8", env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "", MERGE_GATE_LINT_CMD: `touch "${join(root, "ran")}"` },
       });
       assert.equal(r.status, 2, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
       assert.match(r.stderr, message);
