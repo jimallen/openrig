@@ -383,6 +383,34 @@ test("exact-line allowances reach content and derived scans and are recorded in 
   });
 });
 
+test("a package whose npm file listing is over 1 MiB is read whole (workspaces-77ohv)", () => {
+  withFixture(({ repo, rules, review, receipt }) => {
+    const publicFile = join(repo, "public/guide.md");
+    write(publicFile, "Generic product guidance.\n");
+    // Long directory names reach the size with few files. The listing repeats every path, so the paths alone put it over the limit.
+    const deep = join("dist", ...["a", "b", "c"].map((letter) => letter.repeat(200)));
+    for (let index = 0; index < 1800; index += 1) write(join(repo, deep, String(index) + ".js"), "export {};\n");
+    commitAll(repo, "a package with a long file listing");
+    const cutSha = gitHead(repo);
+    writeFileSync(review, JSON.stringify({
+      surfaces: [{
+        path: "public/guide.md",
+        sha256: sha256(publicFile),
+        verdict: "ship",
+        reason: "Generic product guidance.",
+        candidateDispositions: [],
+      }],
+    }));
+
+    const result = runGate({ repo, rules, review, receipt, cutSha });
+    // Only the start: a failure prints the whole listing.
+    assert.equal(result.status, 0, result.stderr.slice(0, 300));
+    const output = JSON.parse(readFileSync(receipt, "utf8"));
+    assert.equal(output.treeClassPartition.derivedPathCount, 1800);
+    assert.ok(output.fullScan.artifactFiles.join("").length > 1024 * 1024, "positive control: the paths alone are over 1 MiB");
+  });
+});
+
 test("the release ceremony names the gate and its durable receipt", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
   assert.equal(pkg.scripts["gate:substance"], "node scripts/check-substance-gate.mjs");
@@ -471,7 +499,8 @@ function runGate({ repo, rules, review, receipt, cutSha, gate = GATE }) {
     "--receipt", receipt,
     "--judge", "dev-qa@fixture",
     "--cut-sha", cutSha,
-  ], { encoding: "utf8" });
+    // A gate that fails can print the whole npm listing.
+  ], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
 /**
@@ -489,7 +518,7 @@ function write(path, content) {
  */
 function commitAll(repo, message) {
   execFileSync("git", ["add", "."], { env: hermeticGitEnv(), cwd: repo });
-  execFileSync("git", ["commit", "-m", message], { env: hermeticGitEnv(), cwd: repo });
+  execFileSync("git", ["commit", "-q", "-m", message], { env: hermeticGitEnv(), cwd: repo });
 }
 
 /** @param {string} repo */

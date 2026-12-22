@@ -213,6 +213,8 @@ function derivePackageArtifacts(packageRoot) {
   const packed = spawnSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
     cwd: packageRoot,
     encoding: "utf8",
+    // The JSON lists every packed file and is over spawnSync's 1 MiB default.
+    maxBuffer: 64 * 1024 * 1024,
   });
   if (packed.status !== 0) {
     throw new Error(`npm artifact enumeration failed:\n${packed.stderr || packed.stdout || `exit ${packed.status}`}`);
