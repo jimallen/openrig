@@ -19,9 +19,55 @@ import {
   scanInternalLeaks,
 } from "./internal-leak-scanner.mjs";
 
+/**
+ * @typedef {import("./internal-leak-scanner.mjs").LeakRules} LeakRules
+ * @typedef {{
+ *   repo: string,
+ *   packageRoot: string,
+ *   rules: string,
+ *   review: string,
+ *   receipt: string,
+ *   surfaceManifest: string,
+ *   judge: string,
+ *   cutSha: string,
+ * }} GateOptions
+ * @typedef {{ kind: string, line: number, value: string }} Candidate a passage a person has to judge
+ * @typedef {{
+ *   path: string,
+ *   bytes: Buffer,
+ *   sha256: string,
+ *   candidates: Candidate[],
+ *   structuralFindings: { class: string, line: number, value: string }[],
+ * }} Surface
+ * @typedef {{
+ *   status: "pass",
+ *   artifactFileCount: number,
+ *   scannedFileCount: number,
+ *   findingCount: number,
+ *   scannedFiles: string[],
+ * }} ScanResult
+ */
+
+/**
+ * One judgment as the review file gives it: only its path is checked on reading, bindReview checks the rest.
+ * @typedef {{ path: string, sha256?: unknown, reason?: unknown, verdict?: unknown, candidateDispositions?: unknown }} Judgment
+ */
+
+/**
+ * One disposition as the review file gives it, checked where it is used.
+ * @typedef {{ kind?: unknown, line?: unknown, value?: unknown, disposition?: unknown } | null | undefined} Disposition
+ */
+
+/**
+ * @param {unknown} error
+ * @returns {string}
+ */
+const messageOf = (error) => (error instanceof Error ? error.message : String(error));
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIX = "Genericize the content, cite its public home, or re-home it to the internal pack root.";
 const REFUSAL_VERDICTS = new Set(["instance-fact", "internal-path", "position-knowledge", "lore-class"]);
+/** @type {(keyof LeakRules)[]} */
 const RULE_FIELDS = [
   "path_prefixes",
   "seat_and_rig_patterns",
@@ -101,6 +147,10 @@ function main(argv = process.argv.slice(2)) {
   writeFileSync(options.receipt, `${JSON.stringify(receipt, null, 2)}\n`);
 }
 
+/**
+ * @param {string} repo
+ * @param {string} cutSha
+ */
 function assertCleanCut(repo, cutSha) {
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
   if (head !== cutSha) {
@@ -115,7 +165,12 @@ function assertCleanCut(repo, cutSha) {
   }
 }
 
+/**
+ * @param {readonly string[]} argv
+ * @returns {GateOptions}
+ */
 function parseArguments(argv) {
+  /** @type {Record<string, string>} */
   const values = {};
   for (let index = 0; index < argv.length; index += 2) {
     const key = argv[index];
@@ -125,10 +180,17 @@ function parseArguments(argv) {
     }
     values[key.slice(2)] = value;
   }
-  for (const required of ["review", "receipt", "judge", "cut-sha"]) {
-    if (!values[required]) throw new Error(`--${required} is required`);
-  }
-  const repo = resolve(values.repo ?? ".");
+  /** @param {string} name */
+  const required = (name) => {
+    const value = values[name];
+    if (!value) throw new Error(`--${name} is required`);
+    return value;
+  };
+  const review = required("review");
+  const receipt = required("receipt");
+  const judge = required("judge");
+  const cutSha = required("cut-sha");
+  const repo = resolve(values["repo"] ?? ".");
   const packageRoot = resolve(values["package-root"] ?? join(repo, "packages/cli"));
   if (packageRoot !== repo && !packageRoot.startsWith(`${repo}/`)) {
     throw new Error(`package root must be inside the cut repository: ${packageRoot}`);
@@ -136,15 +198,16 @@ function parseArguments(argv) {
   return {
     repo,
     packageRoot,
-    rules: resolve(values.rules ?? join(repo, "scripts/internal-tokens.generated.json")),
-    review: resolve(values.review),
-    receipt: resolve(values.receipt),
+    rules: resolve(values["rules"] ?? join(repo, "scripts/internal-tokens.generated.json")),
+    review: resolve(review),
+    receipt: resolve(receipt),
     surfaceManifest: resolve(values["surface-manifest"] ?? join(packageRoot, "daemon/substance-surfaces.json")),
-    judge: values.judge,
-    cutSha: values["cut-sha"],
+    judge,
+    cutSha,
   };
 }
 
+/** @param {string} packageRoot */
 function derivePackageArtifacts(packageRoot) {
   if (!existsSync(packageRoot)) throw new Error(`package root not found: ${packageRoot}`);
   const packed = spawnSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
@@ -158,19 +221,28 @@ function derivePackageArtifacts(packageRoot) {
   try {
     parsed = JSON.parse(packed.stdout);
   } catch (error) {
-    throw new Error(`npm artifact enumeration did not return JSON: ${error.message}`, { cause: error });
+    throw new Error(`npm artifact enumeration did not return JSON: ${messageOf(error)}`, { cause: error });
   }
   const rawFiles = parsed?.[0]?.files;
   if (!Array.isArray(rawFiles)) throw new Error("npm artifact enumeration returned no files array");
-  const files = rawFiles.map((entry) => entry?.path).filter((path) => typeof path === "string");
+  const files = rawFiles.map((entry) => entry?.path).filter(
+    /**
+     * @param {unknown} path
+     * @returns {path is string}
+     */
+    (path) => typeof path === "string",
+  );
   if (files.length !== rawFiles.length || files.length === 0) {
     throw new Error("npm artifact enumeration contains an empty or invalid file path");
   }
   return [...new Set(files.map(normalizeSafeRelativePath))].sort();
 }
 
+/** @param {readonly string[]} artifactFiles */
 function partitionPackageArtifacts(artifactFiles) {
+  /** @type {string[]} */
   const derived = [];
+  /** @type {string[]} */
   const content = [];
   for (const path of artifactFiles) {
     const target = path.startsWith("dist/")
@@ -183,6 +255,10 @@ function partitionPackageArtifacts(artifactFiles) {
   return { content, derived };
 }
 
+/**
+ * @param {LeakRules} rules
+ * @returns {LeakRules}
+ */
 function selectDerivedRules(rules) {
   return {
     path_prefixes: (rules.path_prefixes ?? []).filter((entry) =>
@@ -196,6 +272,10 @@ function selectDerivedRules(rules) {
   };
 }
 
+/**
+ * @param {LeakRules} rules
+ * @returns {Record<string, number>}
+ */
 function countActiveRules(rules) {
   return Object.fromEntries(
     RULE_FIELDS.flatMap((field) => {
@@ -205,6 +285,10 @@ function countActiveRules(rules) {
   );
 }
 
+/**
+ * @param {string} path
+ * @returns {string[]}
+ */
 function readSurfaceRoots(path) {
   const manifest = readJson(path, "surface manifest");
   if (manifest?.schemaVersion !== 1 || !Array.isArray(manifest.roots) || manifest.roots.length === 0) {
@@ -213,6 +297,13 @@ function readSurfaceRoots(path) {
   return [...new Set(manifest.roots.map(normalizeSafeRelativePath))].sort();
 }
 
+/**
+ * @param {string} packageRoot
+ * @param {readonly string[]} roots
+ * @param {readonly string[]} artifactFiles
+ * @param {LeakRules} rules
+ * @returns {Surface[]}
+ */
 function enumerateSurfaces(packageRoot, roots, artifactFiles, rules) {
   const surfacePaths = artifactFiles.filter((path) =>
     roots.some((root) => path === root || path.startsWith(`${root}/`)),
@@ -243,6 +334,13 @@ function enumerateSurfaces(packageRoot, roots, artifactFiles, rules) {
   });
 }
 
+/**
+ * @param {GateOptions} options
+ * @param {string} treeClass
+ * @param {readonly string[]} artifactFiles
+ * @param {LeakRules} rules
+ * @returns {ScanResult}
+ */
 function runArtifactScan(options, treeClass, artifactFiles, rules) {
   const findings = [];
   const scannedFiles = [];
@@ -267,6 +365,11 @@ function runArtifactScan(options, treeClass, artifactFiles, rules) {
   };
 }
 
+/**
+ * @param {GateOptions} options
+ * @param {readonly string[]} artifactFiles
+ * @returns {ScanResult}
+ */
 function runFullArtifactScan(options, artifactFiles) {
   const temp = mkdtempSync(join(tmpdir(), "openrig-substance-scan-"));
   const filesManifest = join(temp, "artifact-files.json");
@@ -302,6 +405,7 @@ function runFullArtifactScan(options, artifactFiles) {
   }
 }
 
+/** @param {ScanResult} scan */
 function summarizeBlockingScan(scan) {
   return {
     status: scan.status,
@@ -311,6 +415,7 @@ function summarizeBlockingScan(scan) {
   };
 }
 
+/** @param {unknown} path */
 function normalizeSafeRelativePath(path) {
   const normalized = String(path).replaceAll("\\", "/").replace(/^\.\//, "");
   if (normalized === "" || normalized.startsWith("/") || normalized.split("/").includes("..")) {
@@ -319,6 +424,7 @@ function normalizeSafeRelativePath(path) {
   return normalized;
 }
 
+/** @param {readonly Surface[]} surfaces */
 function refuseStructuralFindings(surfaces) {
   const findings = surfaces.flatMap((surface) =>
     surface.structuralFindings.map((finding) => ({ path: surface.path, ...finding })),
@@ -332,10 +438,15 @@ function refuseStructuralFindings(surfaces) {
   ].join("\n"));
 }
 
+/**
+ * @param {readonly Surface[]} surfaces
+ * @param {{ surfaces?: unknown } | null} review
+ */
 function bindReview(surfaces, review) {
   if (!review || !Array.isArray(review.surfaces)) {
     throw new Error("review must contain a surfaces array of per-file judgments");
   }
+  /** @type {Map<string, Judgment>} */
   const byPath = new Map();
   for (const entry of review.surfaces) {
     if (!entry || typeof entry !== "object" || typeof entry.path !== "string") {
@@ -361,7 +472,7 @@ function bindReview(surfaces, review) {
       errors.push(`${surface.path}: judgment reason is required`);
     }
     if (judgment.verdict !== "ship") {
-      if (REFUSAL_VERDICTS.has(judgment.verdict)) {
+      if (typeof judgment.verdict === "string" && REFUSAL_VERDICTS.has(judgment.verdict)) {
         errors.push(
           `${surface.path}: classifier verdict ${judgment.verdict}: ${judgment.reason || "no reason supplied"}. Fix: ${FIX}`,
         );
@@ -372,9 +483,11 @@ function bindReview(surfaces, review) {
       }
       continue;
     }
+    /** @type {Disposition[]} */
     const remainingDispositions = Array.isArray(judgment.candidateDispositions)
       ? [...judgment.candidateDispositions]
       : [];
+    /** @type {Disposition[]} */
     const matchedDispositions = [];
     for (const candidate of surface.candidates) {
       const dispositionIndex = remainingDispositions.findIndex(
@@ -407,7 +520,12 @@ function bindReview(surfaces, review) {
   return result;
 }
 
+/**
+ * @param {string} text
+ * @returns {Candidate[]}
+ */
 function collectCandidates(text) {
+  /** @type {[kind: string, pattern: RegExp][]} */
   const patterns = [
     ["absolute-path", /(?:~\/|\/(?:Users|home|var|tmp|etc)\/)[^\s"'`]+/g],
     ["port", /(?:\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0))?:\d{2,5}\b/g],
@@ -428,12 +546,21 @@ function collectCandidates(text) {
   return candidates;
 }
 
+/**
+ * @param {string} token
+ * @param {"path" | "content"} kind
+ * @param {LeakRules} rules
+ */
 function classifyLeak(token, kind, rules) {
   if (kind === "path" || rules.path_prefixes?.includes(token) || rules.internal_path_globs?.includes(token)) return "internal-path";
   if (rules.seat_and_rig_patterns?.includes(token) || rules.charged_terms?.includes(token)) return "position-knowledge";
   return "instance-fact";
 }
 
+/**
+ * @param {string} path
+ * @param {string} text
+ */
 function declaresLoreTaxonomy(path, text) {
   let yaml;
   if (/\.ya?ml$/i.test(path)) yaml = text;
@@ -447,22 +574,27 @@ function declaresLoreTaxonomy(path, text) {
   }
 }
 
+/** @param {Disposition} candidate */
 function candidateKey(candidate) {
   return `${candidate?.kind ?? ""}\u0000${candidate?.line ?? ""}\u0000${candidate?.value ?? ""}`;
 }
 
+/**
+ * @param {string} path
+ * @param {string} label
+ */
 function readJson(path, label) {
   if (!existsSync(path)) throw new Error(`${label} file not found: ${path}`);
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new Error(`${label} file is not valid JSON: ${(error).message}`, { cause: error });
+    throw new Error(`${label} file is not valid JSON: ${messageOf(error)}`, { cause: error });
   }
 }
 
 try {
   main();
 } catch (error) {
-  process.stderr.write(`${error.message}\n`);
+  process.stderr.write(`${messageOf(error)}\n`);
   process.exitCode = 1;
 }

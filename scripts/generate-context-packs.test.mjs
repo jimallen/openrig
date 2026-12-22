@@ -14,6 +14,7 @@ scrubInheritedGitEnv();
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..");
 const GEN = join(HERE, "generate-context-packs.mjs");
+/** @param {string} p */
 const distUrl = (p) => pathToFileURL(join(REPO, "packages/daemon/dist/domain/context-packs", p)).href;
 const { parseManifest } = await import(distUrl("manifest-parser.js"));
 const { ContextPackLibraryService } = await import(distUrl("context-pack-library-service.js"));
@@ -21,18 +22,37 @@ const { assembleBundle } = await import(distUrl("bundle-assembler.js"));
 const { createNodeContextPackShelf } = await import(pathToFileURL(join(REPO, "packages/daemon/dist/adapters/node-context-pack-shelf.js")).href);
 const nodeShelf = createNodeContextPackShelf();
 const { systemClock } = await import(pathToFileURL(join(REPO, "packages/daemon/dist/adapters/system-clock.js")).href);
+/** @param {string} p */
 const nodeReadFile = (p) => nodeShelf.readFileText(p);
-const { EXCLUDES } = await import(pathToFileURL(join(HERE, "mirror-skills.mjs")).href);
+const mirror = await import(pathToFileURL(join(HERE, "mirror-skills.mjs")).href);
+/** @type {readonly string[]} */
+const EXCLUDES = mirror.EXCLUDES;
 const REAL_SKILLS = join(REPO, "packages/daemon/specs/agents/shared/skills");
 const REAL_PLUGIN_SKILLS = join(REPO, "packages/daemon/assets/plugins/openrig-core/skills");
 const REAL_STATIC_PACKS = join(REPO, "packages/daemon/context-packs-src");
 
+/**
+ * What a failed generator run left: execFileSync throws an Error that carries the exit status and the output.
+ * @param {unknown} error
+ * @returns {{ status: unknown, stderr: string }}
+ */
+function failedRun(error) {
+  assert.ok(error instanceof Error && "status" in error && "stderr" in error, `not a failed generator run: ${String(error)}`);
+  return { status: error.status, stderr: String(error.stderr) };
+}
+
 // Independent computation of the mirror's exclude-only ship set on a real tree —
 // the discriminator that catches any narrowing of the projection (r2 HIGH-1).
+/**
+ * @param {string} dir
+ * @param {string} [rel]
+ * @returns {string[]}
+ */
 function mirrorShipSet(dir, rel = "") {
   const names = new Set(EXCLUDES.filter((p) => !p.includes("/") && !p.includes("*")));
   const dirs = new Set(EXCLUDES.filter((p) => p.endsWith("/")).map((p) => p.replace(/\/+$/, "")));
   const globs = EXCLUDES.filter((p) => p.startsWith("*.")).map((p) => p.slice(1));
+  /** @type {string[]} */
   const out = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.isDirectory()) {
@@ -44,6 +64,11 @@ function mirrorShipSet(dir, rel = "") {
   return out.sort();
 }
 
+/**
+ * @param {string} root
+ * @param {string} rel
+ * @param {{ name: string, description: string, files?: Record<string, string> }} spec
+ */
 function skill(root, rel, { name, description, files }) {
   const dir = join(root, rel);
   mkdirSync(dir, { recursive: true });
@@ -52,6 +77,11 @@ function skill(root, rel, { name, description, files }) {
   for (const [fname, content] of Object.entries(files || {})) writeFileSync(join(dir, fname), content);
 }
 
+/**
+ * @param {string} source
+ * @param {string} out
+ * @param {readonly string[]} [args]
+ */
 function run(source, out, args = []) {
   return execFileSync("node", [GEN, ...args], {
     encoding: "utf8",
@@ -59,10 +89,14 @@ function run(source, out, args = []) {
   });
 }
 
+/**
+ * @param {string} out
+ * @param {readonly string[]} [args]
+ */
 function runProduction(out, args = []) {
   const env = { ...process.env };
-  delete env.OPENRIG_SKILLS_SOURCE;
-  delete env.OPENRIG_STATIC_PACKS_SOURCE;
+  delete env["OPENRIG_SKILLS_SOURCE"];
+  delete env["OPENRIG_STATIC_PACKS_SOURCE"];
   return execFileSync("node", [GEN, ...args], {
     encoding: "utf8",
     env: { ...env, OPENRIG_PACKS_OUT: out, OPENRIG_PACKAGE_VERSION: "0.5.3" },
@@ -107,7 +141,7 @@ test("generates a valid, daemon-parseable pack per skill; SKILL.md is the instru
     // the .sh/.ts helpers ARE packed + copied (mirror ship set — served as text);
     // the mirror EXCLUDES (feedback.md, *.local.md) are dropped.
     const m2 = parseManifest(readFileSync(join(out, "skills/process/tdd/manifest.yaml"), "utf8"), "m2");
-    const paths = m2.files.map((f) => f.path);
+    const paths = m2.files.map(/** @param {{ path: string }} f */ (f) => f.path);
     assert.ok(paths.includes("SKILL.md"));
     assert.ok(paths.includes("anti-patterns.md"));
     assert.ok(paths.includes("notes..md"));
@@ -117,7 +151,7 @@ test("generates a valid, daemon-parseable pack per skill; SKILL.md is the instru
     assert.ok(existsSync(join(out, "skills/process/tdd/helper.sh")), "helper.sh must be copied");
     assert.ok(!paths.includes("feedback.md"), "feedback.md is a mirror EXCLUDE");
     assert.ok(!paths.includes("notes.local.md"), "*.local.md is a mirror EXCLUDE");
-    assert.equal(m2.files.find((f) => f.path === "helper.sh").role, "reference");
+    assert.equal(m2.files.find(/** @param {{ path: string }} f */ (f) => f.path === "helper.sh").role, "reference");
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
@@ -139,9 +173,10 @@ test("MALFORMED PROJECTION FAILS THE BUILD — a '..' content path is rejected a
       runWithStatic(source, staticSource, out);
     } catch (err) {
       failed = true;
-      assert.equal(err.status, 1, "exit code must be 1 (build failure)");
-      assert.match(String(err.stderr), /FAILING THE BUILD/);
-      assert.match(String(err.stderr), /no '\.\.' segments/);
+      const left = failedRun(err);
+      assert.equal(left.status, 1, "exit code must be 1 (build failure)");
+      assert.match(left.stderr, /FAILING THE BUILD/);
+      assert.match(left.stderr, /no '\.\.' segments/);
     }
     assert.ok(failed, "generator must exit non-zero on a malformed projection");
     // and it must NOT have written a partial/invalid library
@@ -202,7 +237,7 @@ test("REAL CANON: projected membership == the mirror ship set (no narrowing) —
     const ref = "process/systematic-debugging";
     const expected = mirrorShipSet(join(REAL_SKILLS, ref));
     const m = parseManifest(readFileSync(join(out, "skills", ref, "manifest.yaml"), "utf8"), "m");
-    const got = m.files.map((f) => f.path).sort();
+    const got = m.files.map(/** @param {{ path: string }} f */ (f) => f.path).sort();
     assert.deepEqual(got, expected, "pack files[] must equal the mirror ship set for the skill (no dropped assets)");
     // the exact helpers r2 flagged, referenced by the served prose:
     assert.ok(got.includes("find-polluter.sh"), "find-polluter.sh must be projected");
@@ -255,17 +290,19 @@ test("PRODUCTION PUBLIC PLUGIN-ONLY: mission-slice-sop catalogs once and helper 
     const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: out, sourceType: "builtin" }], clock: systemClock });
     const scan = lib.scan();
     assert.deepEqual(scan.errors, []);
-    assert.equal(lib.list().filter((entry) => entry.relativePath === ref).length, 1, "the public skill ref must be unique");
+    assert.equal(lib.list().filter(/** @param {{ relativePath: string }} entry */ (entry) => entry.relativePath === ref).length, 1, "the public skill ref must be unique");
     const entry = lib.getByRef(ref);
     assert.ok(entry, "the plugin-only public skill must be retrievable from the catalog");
     const bundle = assembleBundle({ packEntry: entry, readFile: nodeReadFile });
     assert.deepEqual(bundle.missingFiles, []);
     assert.match(bundle.text, /mission-slice-sop/);
 
-    for (const [skillName, helper] of [
+    /** @type {[skillName: string, helper: string][]} */
+    const helperAssets = [
       ["loading-addressable-markdown", "scripts/resolve-markdown.mjs"],
       ["openrig-operating-model", "scripts/compose.py"],
-    ]) {
+    ];
+    for (const [skillName, helper] of helperAssets) {
       assert.deepEqual(
         readFileSync(join(out, "skills", skillName, helper)),
         readFileSync(join(REAL_PLUGIN_SKILLS, skillName, helper)),
@@ -282,6 +319,12 @@ test("PRODUCTION PUBLIC PLUGIN-ONLY: mission-slice-sop catalogs once and helper 
 // install ships as a STATIC committed pack (manifest + parent files) projected
 // through the same script and validated by the same daemon parser.
 
+/**
+ * @param {string} source
+ * @param {string} staticSource
+ * @param {string} out
+ * @param {readonly string[]} [args]
+ */
 function runWithStatic(source, staticSource, out, args = []) {
   return execFileSync("node", [GEN, ...args], {
     encoding: "utf8",
@@ -295,6 +338,11 @@ function runWithStatic(source, staticSource, out, args = []) {
   });
 }
 
+/**
+ * @param {string} root
+ * @param {string} rel
+ * @param {{ withCharged?: boolean }} [options]
+ */
 function staticWorldPack(root, rel, { withCharged = false } = {}) {
   const dir = join(root, rel);
   mkdirSync(dir, { recursive: true });
@@ -344,12 +392,17 @@ test("STATIC PACK PROJECTED: a committed world pack lands in the builtin root wi
     const m = parseManifest(readFileSync(join(out, "world/install/manifest.yaml"), "utf8"), "w");
     assert.equal(m.version, "0.5.3", "the projection must stamp the package version over the placeholder");
     assert.equal(m.atoms.length, 2, "the atoms graph must survive projection");
-    assert.deepEqual(m.atoms.map((a) => a.id), ["alpha", "beta"]);
+    assert.deepEqual(m.atoms.map(/** @param {{ id: string }} a */ (a) => a.id), ["alpha", "beta"]);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
 });
 
+/**
+ * @param {string} base
+ * @param {(packDir: string) => void} mutate
+ * @param {string} label
+ */
 function expectStaticLeakFailure(base, mutate, label) {
   const { source, out } = { source: join(base, "skills"), out: join(base, "out") };
   skill(source, "core/x", { name: "x", description: "d", files: {} });
@@ -361,17 +414,19 @@ function expectStaticLeakFailure(base, mutate, label) {
     runWithStatic(source, staticSrc, out);
   } catch (err) {
     failed = true;
-    assert.equal(err.status, 1, `${label}: exit code must be 1 (build failure)`);
+    assert.equal(failedRun(err).status, 1, `${label}: exit code must be 1 (build failure)`);
   }
   assert.ok(failed, `${label}: must fail the build`);
 }
 
 test("STATIC PACK LEAK GUARD runs the FULL committed authority: charged term, path prefix, AND seat/rig identity each FAIL THE BUILD", () => {
-  for (const [label, content] of [
+  /** @type {[label: string, content: string][]} */
+  const leaks = [
     ["charged term", "# A\n\nalpha body for the founder\n"],
     ["internal path prefix", "# A\n\nsee openrig-work/skills for the library\n"],
     ["instance seat/rig identity", "# A\n\nroute it to dev50@v-openrig-build when done\n"],
-  ]) {
+  ];
+  for (const [label, content] of leaks) {
     const base = mkdtempSync(join(tmpdir(), "s05-leak-"));
     try {
       expectStaticLeakFailure(base, (dir) => writeFileSync(join(dir, "a.md"), content), label);
@@ -407,16 +462,17 @@ test("STATIC SOURCE provenance sidecars cannot hide beside, rather than inside, 
       "source: openrig-work/rigs/private\n",
     );
 
+    /** @type {ReturnType<typeof failedRun> | undefined} */
     let failure;
     try {
       runWithStatic(source, staticSrc, out);
     } catch (error) {
-      failure = error;
+      failure = failedRun(error);
     }
     assert.ok(failure, "a root-level provenance sidecar must be inside the scanned boundary");
     assert.equal(failure.status, 1);
-    assert.match(String(failure.stderr), /PROVENANCE-world-install\.yaml/);
-    assert.match(String(failure.stderr), /openrig-work\//i);
+    assert.match(failure.stderr, /PROVENANCE-world-install\.yaml/);
+    assert.match(failure.stderr, /openrig-work\//i);
     assert.ok(!existsSync(out), "no projection may be written after provenance refusal");
   } finally {
     rmSync(base, { recursive: true, force: true });
@@ -435,16 +491,17 @@ test("LORE PACK REFUSAL is structural even when its content has no leak-rule tok
     const manifest = readFileSync(manifestPath, "utf8").replace("taxonomy: world", "taxonomy: lore");
     writeFileSync(manifestPath, manifest);
 
+    /** @type {ReturnType<typeof failedRun> | undefined} */
     let failure;
     try {
       runWithStatic(source, staticSrc, out);
     } catch (error) {
-      failure = error;
+      failure = failedRun(error);
     }
     assert.ok(failure, "a lore-classed pack must fail before projection");
     assert.equal(failure.status, 1);
-    assert.match(String(failure.stderr), /lore-class|taxonomy:\s*lore/i);
-    assert.match(String(failure.stderr), /genericize|public home|re-home/i);
+    assert.match(failure.stderr, /lore-class|taxonomy:\s*lore/i);
+    assert.match(failure.stderr, /genericize|public home|re-home/i);
     assert.ok(!existsSync(out), "no projection may be written after lore refusal");
   } finally {
     rmSync(base, { recursive: true, force: true });
@@ -466,8 +523,9 @@ test("REF COLLISION across sources FAILS THE BUILD with no output mutation (B3)"
       runWithStatic(source, staticSrc, out);
     } catch (err) {
       failed = true;
-      assert.equal(err.status, 1, "collision must exit 1");
-      assert.match(String(err.stderr), /duplicate|collid/i);
+      const left = failedRun(err);
+      assert.equal(left.status, 1, "collision must exit 1");
+      assert.match(left.stderr, /duplicate|collid/i);
     }
     assert.ok(failed, "duplicate pack ref across sources must fail the build");
     assert.ok(!existsSync(out), "no output may be written on a collision");
@@ -501,7 +559,7 @@ test("PRODUCTION LIBRARY: only the public help, onboarding-width, reference, wor
     ]);
     const manifest = parseManifest(readFileSync(join(widthDir, "manifest.yaml"), "utf8"), "onboarding-width");
     assert.equal(manifest.name, "onboarding-width");
-    assert.deepEqual(manifest.files.map((file) => file.path), [
+    assert.deepEqual(manifest.files.map(/** @param {{ path: string }} file */ (file) => file.path), [
       "public-what-you-can-do.md",
       "public-reference-material.md",
     ]);
@@ -509,7 +567,7 @@ test("PRODUCTION LIBRARY: only the public help, onboarding-width, reference, wor
     assert.deepEqual(readdirSync(exampleDir).sort(), ["manifest.yaml", "your-world.md"]);
     const exampleManifest = parseManifest(readFileSync(join(exampleDir, "manifest.yaml"), "utf8"), "world-example");
     assert.equal(exampleManifest.name, "world-example");
-    assert.deepEqual(exampleManifest.files.map((file) => file.path), ["your-world.md"]);
+    assert.deepEqual(exampleManifest.files.map(/** @param {{ path: string }} file */ (file) => file.path), ["your-world.md"]);
     assert.ok(exampleManifest.atoms?.length > 0, "world-example must demonstrate the atom convention");
     const publicDir = join(out, "world-public");
     assert.deepEqual(readdirSync(publicDir).sort(), [
@@ -562,14 +620,15 @@ test("STATIC PACK SYMLINKS: a link into docs/reference ships as a real file; any
     rmSync(join(staticSrc, "linked/b.md"));
     symlinkSync(join(REPO, "README.md"), join(staticSrc, "linked/b.md"));
     const badOut = join(base, "bad-out");
+    /** @type {ReturnType<typeof failedRun> | undefined} */
     let failure;
     try {
       runWithStatic(source, staticSrc, badOut);
     } catch (error) {
-      failure = error;
+      failure = failedRun(error);
     }
     assert.ok(failure, "a symlink outside docs/reference must fail the build");
-    assert.match(String(failure.stderr), /must point to a file under docs\/reference/);
+    assert.match(failure.stderr, /must point to a file under docs\/reference/);
     assert.ok(!existsSync(badOut), "no projection may be written after a refused symlink");
   } finally {
     rmSync(base, { recursive: true, force: true });
@@ -579,6 +638,7 @@ test("STATIC PACK SYMLINKS: a link into docs/reference ships as a real file; any
 // S07 F1/F2: the help guide's on-demand guide addresses resolve through the daemon's
 // real address route over the generated packs, and a help read stays small.
 const DIST = join(REPO, "packages/daemon/dist");
+/** @param {string} packsRoot */
 async function addressRouteOver(packsRoot) {
   const { Hono } = await import("hono");
   const { contextPacksRoutes } = await import(pathToFileURL(join(DIST, "routes/context-packs.js")).href);
@@ -587,6 +647,7 @@ async function addressRouteOver(packsRoot) {
   );
   const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: packsRoot, sourceType: "builtin" }], clock: systemClock });
   lib.scan();
+  /** @type {import("hono").Hono<{ Variables: { contextPackLibrary: unknown } }>} */
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("contextPackLibrary", lib);
@@ -595,7 +656,18 @@ async function addressRouteOver(packsRoot) {
   app.route("/api/context-packs", contextPacksRoutes());
   return app;
 }
-const taughtAddresses = (text) => [...text.matchAll(/`rig context get (reference\/[^`\s]+)`/g)].map((m) => m[1]);
+/** @param {string} text */
+const taughtAddresses = (text) => [...text.matchAll(/`rig context get (reference\/[^`\s]+)`/g)].flatMap((m) => m[1] ?? []);
+/** @typedef {{ request: (path: string) => Response | Promise<Response> }} AddressRoute */
+/**
+ * @param {AddressRoute} app
+ * @param {string} path
+ */
+const jsonOf = async (app, path) => JSON.parse(await (await app.request(path)).text());
+/**
+ * @param {AddressRoute} app
+ * @param {readonly string[]} addresses
+ */
 async function unresolvedAddresses(app, addresses) {
   const failures = [];
   for (const address of addresses) {
@@ -627,17 +699,17 @@ test("HELP ADDRESSES: every guide address taught in help.md resolves through the
       "reference/whats-new.md",
     ]);
     assert.deepEqual(await unresolvedAddresses(app, addresses), []);
-    const section = await (await app.request(
-      `/api/context-packs/library/resolve-address?address=${encodeURIComponent("reference/getting-started.md#incomplete-setup-and-restart")}`,
-    )).json();
+    const section = await jsonOf(
+      app, `/api/context-packs/library/resolve-address?address=${encodeURIComponent("reference/getting-started.md#incomplete-setup-and-restart")}`,
+    );
     assert.match(section.text, /^## Incomplete setup and restart/);
     assert.ok(!section.text.includes("## Kernel framing"), "a section address returns that section, not the file");
-    const whole = await (await app.request(
-      `/api/context-packs/library/resolve-address?address=${encodeURIComponent("reference/rig-spec.md")}`,
-    )).json();
+    const whole = await jsonOf(
+      app, `/api/context-packs/library/resolve-address?address=${encodeURIComponent("reference/rig-spec.md")}`,
+    );
     assert.equal(whole.text, readFileSync(join(REPO, "docs/reference/rig-spec.md"), "utf8"));
-    const preview = await (await app.request(`/api/context-packs/library/by-ref/preview?ref=help`)).json();
-    assert.deepEqual(preview.files.map((f) => f.path ?? f), ["help.md"]);
+    const preview = await jsonOf(app, "/api/context-packs/library/by-ref/preview?ref=help");
+    assert.deepEqual(preview.files.map(/** @param {{ path?: string }} f */ (f) => f.path ?? f), ["help.md"]);
     assert.ok(preview.bundleText.includes("# Help your user get unstuck"));
     for (const manual of ["# Getting started: one useful change", "# OpenRig Instance Layout", "# RigSpec Reference", "# What changed in OpenRig"]) {
       assert.ok(!preview.bundleText.includes(manual), `a help read must not include '${manual}'`);
@@ -668,8 +740,8 @@ test("HELP ADDRESSES: the checker fails when a taught address has no target", as
 test("HELP FALLBACK PATHS: source links resolve, and the installed path matches the package copy", async () => {
   const { parseAddress, resolveAddress } = await import(pathToFileURL(join(DIST, "domain/markdown-address.js")).href);
   const helpSource = readFileSync(join(REPO, "docs/reference/help.md"), "utf8");
-  for (const [, target] of helpSource.matchAll(/\]\(([a-z-]+\.md(?:#[a-z0-9-]+)?)\)/g)) {
-    const [file, anchor] = target.split("#");
+  for (const [, target = ""] of helpSource.matchAll(/\]\(([a-z-]+\.md(?:#[a-z0-9-]+)?)\)/g)) {
+    const [file = "", anchor] = target.split("#");
     const text = readFileSync(join(REPO, "docs/reference", file), "utf8");
     if (anchor) resolveAddress(text, parseAddress(`${file}#${anchor}`).headerPath);
   }
@@ -747,8 +819,9 @@ function layoutRepo() {
   symlinkSync(join(REPO, "packages", "daemon", "dist"), join(root, "packages", "daemon", "dist"));
   skill(join(root, "src-skills"), "core/a", { name: "a", description: "A skill.", files: {} });
   mkdirSync(join(root, "src-static"));
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, OPENRIG_SKILLS_SOURCE: join(root, "src-skills"), OPENRIG_STATIC_PACKS_SOURCE: join(root, "src-static"), OPENRIG_PACKAGE_VERSION: "0.5.3" };
-  delete env.OPENRIG_PACKS_OUT;
+  delete env["OPENRIG_PACKS_OUT"];
   const out = join(root, "packages", "daemon", "context-packs");
   return { root, out, run: () => execFileSync("node", [join(root, "scripts", "generate-context-packs.mjs")], { env, encoding: "utf8", stdio: "pipe" }) };
 }
@@ -817,7 +890,7 @@ test("ZERO MTIME: a pack with no usable mtime is dated by the injected clock, no
     const lib = new ContextPackLibraryService({ shelf: nodeShelf, roots: [{ path: out, sourceType: "builtin" }], clock: { now: () => fixedInstant } });
     const scan = lib.scan();
     assert.deepEqual(scan.errors, []);
-    const entry = lib.list().find((candidate) => candidate.relativePath.endsWith("zero-mtime"));
+    const entry = lib.list().find(/** @param {{ relativePath: string }} candidate */ (candidate) => candidate.relativePath.endsWith("zero-mtime"));
     assert.ok(entry, "the zero-mtime pack must be catalogued");
     assert.equal(entry.updatedAt, fixedInstant);
   } finally {

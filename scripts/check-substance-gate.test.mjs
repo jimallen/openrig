@@ -18,6 +18,8 @@ scrubInheritedGitEnv();
 
 const GATE = resolve("scripts/check-substance-gate.mjs");
 
+/** @typedef {{ root: string, repo: string, rules: string, review: string, receipt: string }} GateFixture */
+
 test("the content scan executes the named full-mode guard with the artifact boundary", () => {
   const harnessRoot = mkdtempSync(join(resolve("scripts"), ".substance-gate-child-"));
   try {
@@ -88,7 +90,7 @@ test("the named substance gate writes a cut-bound, per-surface receipt and recor
       }],
     }));
 
-    const result = runGate({ repo, rules, review, receipt, cutSha, surfaceRoot: "public" });
+    const result = runGate({ repo, rules, review, receipt, cutSha });
     assert.equal(result.status, 0, result.stderr);
     const output = JSON.parse(readFileSync(receipt, "utf8"));
     assert.equal(output.gate, "substance gate");
@@ -123,7 +125,7 @@ test("the named substance gate writes a cut-bound, per-surface receipt and recor
     assert.equal(output.blockingScans.content.findingCount, 0);
     assert.equal(output.blockingScans.derived.status, "pass");
     assert.equal(output.blockingScans.derived.findingCount, 0);
-    assert.deepEqual(output.surfaces.map((surface) => surface.path), ["public/guide.md"]);
+    assert.deepEqual(output.surfaces.map(/** @param {{ path: string }} surface */ (surface) => surface.path), ["public/guide.md"]);
     assert.equal(output.surfaces[0].verdict, "ship");
   });
 });
@@ -135,7 +137,7 @@ test("an internal-path contribution is refused with its class and all fix paths"
     const cutSha = gitHead(repo);
     writeFileSync(review, JSON.stringify({ surfaces: [] }));
 
-    const result = runGate({ repo, rules, review, receipt, cutSha, surfaceRoot: "public" });
+    const result = runGate({ repo, rules, review, receipt, cutSha });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /internal-path/i);
     assert.match(result.stderr, /public\/guide\.md/);
@@ -152,7 +154,7 @@ test("human judgment cannot be synthesized: every current file hash needs a reas
     const cutSha = gitHead(repo);
     writeFileSync(review, JSON.stringify({ surfaces: [] }));
 
-    const result = runGate({ repo, rules, review, receipt, cutSha, surfaceRoot: "public" });
+    const result = runGate({ repo, rules, review, receipt, cutSha });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /public\/guide\.md/);
     assert.match(result.stderr, /missing.*judgment|unreviewed/i);
@@ -175,7 +177,7 @@ test("a human refusal preserves the classifier class and teaches every fix path"
       }],
     }));
 
-    const result = runGate({ repo, rules, review, receipt, cutSha, surfaceRoot: "public" });
+    const result = runGate({ repo, rules, review, receipt, cutSha });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /classifier verdict position-knowledge/i);
     assert.match(result.stderr, /genericize/i);
@@ -194,7 +196,7 @@ test("a dirty worktree cannot produce a receipt bound to its unchanged HEAD", ()
     write(publicFile, "Uncommitted bytes that are not part of the cut.\n");
     writeFileSync(review, JSON.stringify({ surfaces: [] }));
 
-    const result = runGate({ repo, rules, review, receipt, cutSha, surfaceRoot: "public" });
+    const result = runGate({ repo, rules, review, receipt, cutSha });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /release cut is dirty/i);
     assert.equal(existsSync(receipt), false);
@@ -217,7 +219,7 @@ test("every mechanical S15 candidate needs its own disposition", () => {
       }],
     }));
 
-    const result = runGate({ repo, rules, review, receipt, cutSha, surfaceRoot: "public" });
+    const result = runGate({ repo, rules, review, receipt, cutSha });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /date/i);
     assert.match(result.stderr, /2026-08-28/);
@@ -244,7 +246,7 @@ test("duplicate same-line mechanical candidates consume dispositions by occurren
       }],
     }));
 
-    const result = runGate({ repo, rules, review, receipt, cutSha, surfaceRoot: "public" });
+    const result = runGate({ repo, rules, review, receipt, cutSha });
     assert.equal(result.status, 0, result.stderr);
     const output = JSON.parse(readFileSync(receipt, "utf8"));
     assert.deepEqual(output.surfaces[0].candidates, [
@@ -271,7 +273,7 @@ test("the gate runs the full scanner over packager files outside the human-revie
       }],
     }));
 
-    const result = runGate({ repo, rules, review, receipt, cutSha, surfaceRoot: "public" });
+    const result = runGate({ repo, rules, review, receipt, cutSha });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /outside\.md/);
     assert.match(result.stderr, /founder/i);
@@ -392,6 +394,11 @@ test("the release ceremony names the gate and its durable receipt", () => {
   assert.match(ceremony, /cut sha/i);
 });
 
+/**
+ * @param {string} root
+ * @param {string} source
+ * @param {string} invocationPath
+ */
 function writeGateHarness(root, source, invocationPath) {
   mkdirSync(root, { recursive: true });
   const gate = join(root, "check-substance-gate.mjs");
@@ -417,6 +424,7 @@ function writeGateHarness(root, source, invocationPath) {
   return gate;
 }
 
+/** @param {(fixture: GateFixture) => void} run */
 function withFixture(run) {
   const root = mkdtempSync(join(tmpdir(), "openrig-substance-gate-"));
   const repo = join(root, "repo");
@@ -451,6 +459,7 @@ function withFixture(run) {
   }
 }
 
+/** @param {Omit<GateFixture, "root"> & { cutSha: string, gate?: string }} options */
 function runGate({ repo, rules, review, receipt, cutSha, gate = GATE }) {
   return spawnSync(process.execPath, [
     gate,
@@ -465,20 +474,30 @@ function runGate({ repo, rules, review, receipt, cutSha, gate = GATE }) {
   ], { encoding: "utf8" });
 }
 
+/**
+ * @param {string} path
+ * @param {string} content
+ */
 function write(path, content) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
 }
 
+/**
+ * @param {string} repo
+ * @param {string} message
+ */
 function commitAll(repo, message) {
   execFileSync("git", ["add", "."], { env: hermeticGitEnv(), cwd: repo });
   execFileSync("git", ["commit", "-m", message], { env: hermeticGitEnv(), cwd: repo });
 }
 
+/** @param {string} repo */
 function gitHead(repo) {
   return execFileSync("git", ["rev-parse", "HEAD"], { env: hermeticGitEnv(), cwd: repo, encoding: "utf8" }).trim();
 }
 
+/** @param {string} path */
 function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }

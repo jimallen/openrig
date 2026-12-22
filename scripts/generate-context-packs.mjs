@@ -38,14 +38,26 @@ import { parse as parseYaml } from "yaml";
 import { EXCLUDES as MIRROR_EXCLUDES, shipSetFromMembership } from "./mirror-skills.mjs";
 import { scanInternalLeaks, buildInternalLeakMessage } from "./internal-leak-scanner.mjs";
 
+/**
+ * @typedef {import("node:fs").Dirent} Dirent
+ * @typedef {{ abs: string, rel: string }} SourceDir a source folder and its path below the source root
+ * @typedef {{ ref: string, files: string[], manifestYaml: string, srcDir: string }} Pack
+ */
+
+/**
+ * @param {unknown} error
+ * @returns {string}
+ */
+const messageOf = (error) => (error instanceof Error ? error.message : String(error));
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
 
-const SOURCE = process.env.OPENRIG_SKILLS_SOURCE
-  ? path.resolve(process.env.OPENRIG_SKILLS_SOURCE)
+const SOURCE = process.env["OPENRIG_SKILLS_SOURCE"]
+  ? path.resolve(process.env["OPENRIG_SKILLS_SOURCE"])
   : path.join(REPO, "packages/daemon/specs/agents/shared/skills");
-const OUT = process.env.OPENRIG_PACKS_OUT
-  ? path.resolve(process.env.OPENRIG_PACKS_OUT)
+const OUT = process.env["OPENRIG_PACKS_OUT"]
+  ? path.resolve(process.env["OPENRIG_PACKS_OUT"])
   : path.join(REPO, "packages/daemon/context-packs");
 /** workspaces-ny5: written into the output folder, so a later run knows the folder is its own to replace. */
 const OUT_MARKER = ".openrig-generated-context-packs";
@@ -54,10 +66,14 @@ const OUT_MARKER = ".openrig-generated-context-packs";
  * Why write mode may not replace `out` (it is deleted whole, recursively), or null when it may: a folder that does not exist,
  * an empty real folder, or a real folder holding this generator's marker. The default output and an override are judged the
  * same way. Anything else (a link, a file, a folder with other contents) is someone else's and is refused.
+ * @param {string} out
+ * @returns {string | null}
  */
 function refuseToReplace(out) {
   let st;
-  try { st = fs.lstatSync(out); } catch (error) { return error.code === "ENOENT" ? null : `cannot inspect ${out}: ${error.message}`; }
+  try { st = fs.lstatSync(out); } catch (error) {
+    return error instanceof Error && "code" in error && error.code === "ENOENT" ? null : `cannot inspect ${out}: ${messageOf(error)}`;
+  }
   if (st.isSymbolicLink() || !st.isDirectory()) return `${out} is not a real folder`;
   const entries = fs.readdirSync(out);
   if (entries.length === 0 || entries.includes(OUT_MARKER)) return null;
@@ -69,8 +85,8 @@ function refuseToReplace(out) {
 // verbatim into the same builtin root and validated through the same daemon
 // parser. The projection stamps the package version over the committed
 // `version: "0"` placeholder (single-line, comment-preserving).
-const STATIC_SOURCE = process.env.OPENRIG_STATIC_PACKS_SOURCE
-  ? path.resolve(process.env.OPENRIG_STATIC_PACKS_SOURCE)
+const STATIC_SOURCE = process.env["OPENRIG_STATIC_PACKS_SOURCE"]
+  ? path.resolve(process.env["OPENRIG_STATIC_PACKS_SOURCE"])
   : path.join(REPO, "packages/daemon/context-packs-src");
 
 // Static pack content is scanned with the FULL committed leak authority —
@@ -102,12 +118,13 @@ const PARSER_URL = pathToFileURL(
 const EXCLUDE_NAMES = new Set(MIRROR_EXCLUDES.filter((p) => !p.includes("/") && !p.includes("*")));
 const EXCLUDE_DIRS = new Set(MIRROR_EXCLUDES.filter((p) => p.endsWith("/")).map((p) => p.replace(/\/+$/, "")));
 const EXCLUDE_GLOB_SUFFIXES = MIRROR_EXCLUDES.filter((p) => p.startsWith("*.")).map((p) => p.slice(1));
+/** @param {string} name */
 const isExcludedFile = (name) =>
   EXCLUDE_NAMES.has(name) || EXCLUDE_GLOB_SUFFIXES.some((s) => name.endsWith(s));
 
 function resolveVersion() {
   const arg = process.argv.find((a) => a.startsWith("--version="));
-  const raw = arg ? arg.slice("--version=".length) : process.env.OPENRIG_PACKAGE_VERSION;
+  const raw = arg ? arg.slice("--version=".length) : process.env["OPENRIG_PACKAGE_VERSION"];
   const fromPkg = () => {
     try {
       return JSON.parse(fs.readFileSync(path.join(REPO, "packages/cli/package.json"), "utf8")).version;
@@ -119,6 +136,7 @@ function resolveVersion() {
 }
 
 // isSafePackVersion in the daemon: /^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$/.
+/** @param {unknown} v */
 function sanitizeVersion(v) {
   let s = String(v).replace(/[^A-Za-z0-9._+-]/g, "-").slice(0, 32);
   if (!/^[A-Za-z0-9]/.test(s)) s = ("v" + s).slice(0, 32);
@@ -127,7 +145,13 @@ function sanitizeVersion(v) {
 
 // Discover skill packs: a pack is a directory containing SKILL.md. Packs are
 // leaves — we do not descend below one (mirrors the library's discoverPackDirs).
+/**
+ * @param {string} dir
+ * @param {string} [rel]
+ * @returns {SourceDir[]}
+ */
 function findSkillDirs(dir, rel = "") {
+  /** @type {SourceDir[]} */
   const found = [];
   let entries;
   try {
@@ -148,8 +172,9 @@ function findSkillDirs(dir, rel = "") {
   return found;
 }
 
+/** @returns {{ skills: SourceDir[], errors: string[] }} */
 function findPluginOnlyPublicSkillDirs() {
-  if (process.env.OPENRIG_SKILLS_SOURCE) return { skills: [], errors: [] };
+  if (process.env["OPENRIG_SKILLS_SOURCE"]) return { skills: [], errors: [] };
 
   const membership = JSON.parse(
     fs.readFileSync(path.join(REPO, "scripts/product-public-skills.generated.json"), "utf8"),
@@ -180,6 +205,11 @@ function findPluginOnlyPublicSkillDirs() {
 }
 
 // Collect servable content files inside a skill dir, as posix relative paths.
+/**
+ * @param {string} skillDir
+ * @param {string} [rel]
+ * @returns {string[]}
+ */
 function collectContentFiles(skillDir, rel = "") {
   const files = [];
   for (const e of fs.readdirSync(skillDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -193,18 +223,20 @@ function collectContentFiles(skillDir, rel = "") {
   return files;
 }
 
+/** @param {string} skillDir */
 function readFrontmatter(skillDir) {
   try {
     const raw = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
     const m = raw.match(/^---\n([\s\S]*?)\n---/);
     if (!m) return {};
-    const fm = parseYaml(m[1]);
+    const fm = parseYaml(m[1] ?? "");
     return fm && typeof fm === "object" ? fm : {};
   } catch {
     return {};
   }
 }
 
+/** @param {unknown} s */
 function oneLine(s) {
   return String(s).replace(/\s+/g, " ").trim();
 }
@@ -212,6 +244,7 @@ function oneLine(s) {
 // Deterministic YAML emission — JSON-encoded scalars are valid YAML flow
 // scalars, so key order and escaping are fully controlled (no serializer
 // dependence). SKILL.md is the pack's instruction; siblings are references.
+/** @param {{ name: string, version: string, purpose: string | undefined, files: readonly string[] }} manifest */
 function renderManifest({ name, version, purpose, files }) {
   const lines = [
     "# GENERATED by scripts/generate-context-packs.mjs — DO NOT EDIT.",
@@ -235,7 +268,13 @@ function renderManifest({ name, version, purpose, files }) {
 
 // Discover static packs: any NESTED dir under STATIC_SOURCE containing
 // manifest.yaml (mirrors the library's own discovery; packs are leaves).
+/**
+ * @param {string} dir
+ * @param {string} [rel]
+ * @returns {SourceDir[]}
+ */
 function findStaticPackDirs(dir, rel = "") {
+  /** @type {SourceDir[]} */
   const found = [];
   let entries;
   try {
@@ -260,6 +299,10 @@ function findStaticPackDirs(dir, rel = "") {
 // reference document has one source and still ships as a pack file (the copy
 // below dereferences it). Any other symlink fails the build.
 const REFERENCE_DOCS = path.join(REPO, "docs/reference");
+/**
+ * @param {string} dir
+ * @param {Dirent} entry
+ */
 function isStaticContentFile(dir, entry) {
   if (entry.isFile()) return true;
   if (!entry.isSymbolicLink()) return false;
@@ -274,6 +317,11 @@ function isStaticContentFile(dir, entry) {
 // (atoms graph included); only the version placeholder line is stamped. The
 // complete static source tree is scanned below, regardless of suffix or pack
 // membership, before any projection is written.
+/**
+ * @param {SourceDir} pack
+ * @param {string} version
+ * @returns {Pack}
+ */
 function buildStaticPack(pack, version) {
   const rawManifest = fs.readFileSync(path.join(pack.abs, "manifest.yaml"), "utf8");
   const parsedManifest = parseYaml(rawManifest);
@@ -287,7 +335,12 @@ function buildStaticPack(pack, version) {
   if (stamped === rawManifest && !new RegExp(`^version: ${JSON.stringify(version).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "m").test(rawManifest)) {
     throw new Error(`static pack ${pack.rel}: manifest must carry the 'version: "0"' placeholder for the projection to stamp`);
   }
+  /** @type {string[]} */
   const contentFiles = [];
+  /**
+   * @param {string} dir
+   * @param {string} [rel]
+   */
   const walk = (dir, rel = "") => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const childRel = rel ? `${rel}/${e.name}` : e.name;
@@ -304,7 +357,12 @@ function buildStaticPack(pack, version) {
 // and copy. Scan every source file, regardless of suffix or pack membership,
 // before validating or writing any projection.
 function scanStaticSource() {
+  /** @type {{ path: string, bytes: Buffer }[]} */
   const files = [];
+  /**
+   * @param {string} dir
+   * @param {string} [rel]
+   */
   const walk = (dir, rel = "") => {
     let entries;
     try {
@@ -323,6 +381,11 @@ function scanStaticSource() {
   return files.flatMap((file) => scanInternalLeaks({ ...file, rules: STATIC_LEAK_RULES }));
 }
 
+/**
+ * @param {SourceDir} skill
+ * @param {string} version
+ * @returns {Pack}
+ */
 function buildPack(skill, version) {
   const files = collectContentFiles(skill.abs);
   if (!files.includes("SKILL.md")) {
@@ -331,7 +394,7 @@ function buildPack(skill, version) {
   // SKILL.md first, then the rest (deterministic, instruction leads).
   const ordered = ["SKILL.md", ...files.filter((f) => f !== "SKILL.md")];
   const fm = readFrontmatter(skill.abs);
-  const name = typeof fm.name === "string" && fm.name.length ? fm.name : skill.rel.split("/").pop();
+  const name = typeof fm.name === "string" && fm.name.length ? fm.name : path.posix.basename(skill.rel);
   const purpose = typeof fm.description === "string" && fm.description.length
     ? oneLine(fm.description).slice(0, 500)
     : undefined;
@@ -349,7 +412,7 @@ async function main() {
   } catch (err) {
     console.error(
       `[generate-context-packs] cannot load the daemon manifest parser at\n  ${PARSER_URL}\n` +
-      `Build the daemon first (npm --prefix packages/daemon run build). Cause: ${err.message}`,
+      `Build the daemon first (npm --prefix packages/daemon run build). Cause: ${messageOf(err)}`,
     );
     process.exit(2);
   }
@@ -360,6 +423,7 @@ async function main() {
     process.exit(2);
   }
 
+  /** @type {Pack[]} */
   const packs = [];
   const pluginOnly = findPluginOnlyPublicSkillDirs();
   const skills = [...sharedSkills, ...pluginOnly.skills];
@@ -369,7 +433,7 @@ async function main() {
     try {
       pack = buildPack(skill, version);
     } catch (err) {
-      errors.push(`${skill.rel}: ${err.message}`);
+      errors.push(`${skill.rel}: ${messageOf(err)}`);
       continue;
     }
     // Package-time validation THROUGH the daemon's own parser — a malformed
@@ -377,7 +441,7 @@ async function main() {
     try {
       parseManifest(pack.manifestYaml, `${pack.ref}/manifest.yaml`);
     } catch (err) {
-      errors.push(`${pack.ref}: manifest invalid — ${err.message}`);
+      errors.push(`${pack.ref}: manifest invalid — ${messageOf(err)}`);
       continue;
     }
     packs.push(pack);
@@ -393,13 +457,13 @@ async function main() {
     try {
       pack = buildStaticPack(staticPack, version);
     } catch (err) {
-      errors.push(`${staticPack.rel}: ${err.message}`);
+      errors.push(`${staticPack.rel}: ${messageOf(err)}`);
       continue;
     }
     try {
       parseManifest(pack.manifestYaml, `${pack.ref}/manifest.yaml`);
     } catch (err) {
-      errors.push(`${pack.ref}: manifest invalid — ${err.message}`);
+      errors.push(`${pack.ref}: manifest invalid — ${messageOf(err)}`);
       continue;
     }
     packs.push(pack);
