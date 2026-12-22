@@ -7,6 +7,7 @@ scrubInheritedGitEnv();
 
 
 // workspaces-o9o.180: the supported majors have one source; the LTS engines range is derived from it.
+/** @type {number[]} */
 const SUPPORTED_MAJORS = JSON.parse(readFileSync("packages/cli/scripts/node-support.json", "utf-8")).supportedMajors;
 const LTS_ENGINE = SUPPORTED_MAJORS.map((major) => `^${major}`).join(" || ");
 const CLI_ENGINE = ">=22";

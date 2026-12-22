@@ -29,6 +29,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+/** @typedef {Record<string, number>} FileCounts A count per file. */
+/** @typedef {{ file: string, allowed: number, count: number }} CountChange A file whose count differs from its baseline entry. */
+
 /** Key for errors tsc reports without a source file (config and option errors). */
 export const NO_FILE = "(no file)";
 
@@ -37,8 +40,11 @@ const FILE_ONLY = /^([^\s(][^:]*?): error TS\d+:/;
 const FILELESS = /^error TS\d+:/;
 const ANY_ERROR = /\berror TS\d+:/;
 
-/** Count `path(line,col): error TSnnnn:` lines per file in tsc's plain output; fileless errors count under NO_FILE. */
+/** Count `path(line,col): error TSnnnn:` lines per file in tsc's plain output; fileless errors count under NO_FILE.
+ * @param {string} tscOutput
+ * @returns {FileCounts} */
 export function countErrorsByFile(tscOutput) {
+  /** @type {FileCounts} */
   const counts = {};
   for (const line of tscOutput.split("\n")) {
     const key = POSITIONED.exec(line)?.[1] ?? FILE_ONLY.exec(line)?.[1] ?? (FILELESS.test(line) ? NO_FILE : undefined);
@@ -47,7 +53,8 @@ export function countErrorsByFile(tscOutput) {
   return counts;
 }
 
-/** Lines that claim `error TSnnnn:` yet match none of the shapes countErrorsByFile recognises. */
+/** Lines that claim `error TSnnnn:` yet match none of the shapes countErrorsByFile recognises.
+ * @param {string} tscOutput */
 export function unrecognisedErrorLines(tscOutput) {
   return tscOutput.split("\n").filter((line) => ANY_ERROR.test(line) && Object.keys(countErrorsByFile(line)).length === 0);
 }
@@ -62,13 +69,19 @@ const CAST_ESCAPE = /\bas\s+any\b|\bas\s+unknown\s+as\b|\bas\s+never\b|(?<![\w\]
 const MAY_TOUCH_SET = /\??\.\s*set\b/;
 const MAY_WIDEN_SET = /\bas\b|<|\bReflect\b|\??\.\s*(?:call|apply)\b/;
 
+/**
+ * @param {ts.Expression} expr
+ * @returns {ts.Expression}
+ */
 function unwrapExpr(expr) {
   let e = expr;
   while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e)) e = e.expression;
   return e;
 }
 
-/** True for `*.set` or any chain of `*.set.bind(...)` (through arbitrary parens / non-null assertions). */
+/** True for `*.set` or any chain of `*.set.bind(...)` (through arbitrary parens / non-null assertions).
+ * @param {ts.Expression} expr
+ * @returns {boolean} */
 function isSetOrBoundSet(expr) {
   const e = unwrapExpr(expr);
   if (ts.isPropertyAccessExpression(e) && e.name.text === "set") return true;
@@ -81,6 +94,7 @@ function isSetOrBoundSet(expr) {
   return false;
 }
 
+/** @param {ts.Expression} expr */
 function isReflectExpr(expr) {
   const e = unwrapExpr(expr);
   if (ts.isIdentifier(e) && e.text === "Reflect") return true;
@@ -88,6 +102,10 @@ function isReflectExpr(expr) {
   return false;
 }
 
+/**
+ * @param {ts.Node} node
+ * @returns {boolean}
+ */
 function typeContainsUnknownOrAny(node) {
   if (node.kind === ts.SyntaxKind.UnknownKeyword || node.kind === ts.SyntaxKind.AnyKeyword) return true;
   let found = false;
@@ -97,10 +115,16 @@ function typeContainsUnknownOrAny(node) {
   return found;
 }
 
+/** @param {ts.NodeArray<ts.ParameterDeclaration>} parameters */
 function parametersWiden(parameters) {
   return parameters.some((p) => p.type === undefined || typeContainsUnknownOrAny(p.type));
 }
 
+/**
+ * @param {ts.TypeNode} typeNode
+ * @param {ReadonlySet<string>} localWidening
+ * @returns {boolean}
+ */
 function isWideningFunctionType(typeNode, localWidening) {
   let t = typeNode;
   while (ts.isParenthesizedTypeNode(t)) t = t.type;
@@ -117,15 +141,20 @@ function isWideningFunctionType(typeNode, localWidening) {
   return false;
 }
 
+/** @param {ts.SourceFile} sf */
 function collectLocalWideningTypeNames(sf) {
+  /** @type {Map<string, ts.TypeNode>} */
   const aliasDecls = new Map();
+  /** @type {Map<string, ts.NodeArray<ts.TypeElement>>} */
   const ifaceDecls = new Map();
+  /** @param {ts.Node} node */
   function scan(node) {
     if (ts.isTypeAliasDeclaration(node)) aliasDecls.set(node.name.text, node.type);
     else if (ts.isInterfaceDeclaration(node)) ifaceDecls.set(node.name.text, node.members);
     ts.forEachChild(node, scan);
   }
   scan(sf);
+  /** @type {Set<string>} */
   const widening = new Set();
   let changed = true;
   while (changed) {
@@ -153,6 +182,9 @@ function collectLocalWideningTypeNames(sf) {
  *     union, array, or untyped parameter), a same-file type/interface alias to one, or `Function` / `CallableFunction`;
  *   - `Reflect.apply` (or `globalThis.Reflect.apply`) on `*.set` or `*.set.bind(...)`;
  *   - `.call(...)` or `.apply(...)` on `*.set` or `*.set.bind(...)`.
+ *
+ * @param {string} file
+ * @param {string} text
  */
 export function countWidenedSetEscapes(file, text) {
   if (!MAY_TOUCH_SET.test(text) || !MAY_WIDEN_SET.test(text)) return 0;
@@ -160,6 +192,7 @@ export function countWidenedSetEscapes(file, text) {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind);
   const localWidening = collectLocalWideningTypeNames(sf);
   let count = 0;
+  /** @param {ts.Node} node */
   function visit(node) {
     if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
       if (isSetOrBoundSet(node.expression) && isWideningFunctionType(node.type, localWidening)) count++;
@@ -167,7 +200,8 @@ export function countWidenedSetEscapes(file, text) {
       const callee = unwrapExpr(node.expression);
       if (ts.isPropertyAccessExpression(callee)) {
         if (callee.name.text === "apply" && isReflectExpr(callee.expression)) {
-          if (node.arguments.length >= 1 && isSetOrBoundSet(node.arguments[0])) count++;
+          const [target] = node.arguments;
+          if (target && isSetOrBoundSet(target)) count++;
         } else if ((callee.name.text === "call" || callee.name.text === "apply") && isSetOrBoundSet(callee.expression)) {
           count++;
         }
@@ -179,8 +213,10 @@ export function countWidenedSetEscapes(file, text) {
   return count;
 }
 
-/** Count type-system escape hatches per file for { relativePath: sourceText }. */
+/** Count type-system escape hatches per file for { relativePath: sourceText }.
+ * @param {Record<string, string>} sources */
 export function countCastEscapesByFile(sources) {
+  /** @type {FileCounts} */
   const counts = {};
   for (const [file, text] of Object.entries(sources)) {
     const n = (text.match(CAST_ESCAPE) ?? []).length + countWidenedSetEscapes(file, text);
@@ -189,9 +225,13 @@ export function countCastEscapesByFile(sources) {
   return counts;
 }
 
-/** Compare current per-file counts to the baseline. `regressions` fail the check; `improvements` do not. */
+/** Compare current per-file counts to the baseline. `regressions` fail the check; `improvements` do not.
+ * @param {FileCounts} current
+ * @param {FileCounts} baseline */
 export function compareToBaseline(current, baseline) {
+  /** @type {CountChange[]} */
   const regressions = [];
+  /** @type {CountChange[]} */
   const improvements = [];
   for (const [file, count] of Object.entries(current)) {
     const allowed = baseline[file] ?? 0;
@@ -204,8 +244,11 @@ export function compareToBaseline(current, baseline) {
   return { regressions, improvements };
 }
 
-/** The baseline after tightening: every entry lowered to its current count, zeros dropped, nothing raised. */
+/** The baseline after tightening: every entry lowered to its current count, zeros dropped, nothing raised.
+ * @param {FileCounts} baseline
+ * @param {FileCounts} current */
 export function tighten(baseline, current) {
+  /** @type {FileCounts} */
   const next = {};
   for (const [file, allowed] of Object.entries(baseline)) {
     const count = Math.min(allowed, current[file] ?? 0);
@@ -214,7 +257,9 @@ export function tighten(baseline, current) {
   return next;
 }
 
-/** Why a finished tsc run cannot be trusted, or undefined when it ran to a normal 0/2 exit. */
+/** Why a finished tsc run cannot be trusted, or undefined when it ran to a normal 0/2 exit.
+ * @param {{ status: number | null, signal: NodeJS.Signals | null, error?: Error | undefined }} run
+ * @returns {string | undefined} */
 export function tscRunProblem(run) {
   if (run.error) return `tsc could not run to completion: ${run.error.message}`;
   if (run.signal) return `tsc was killed by ${run.signal}`;
@@ -237,13 +282,15 @@ const GENERATED_OR_VENDORED_ROOTS = [
 ];
 const TS_SOURCE_FILE = /\.[cm]?tsx?$/;
 
-/** Whether a repo-relative POSIX path under `packages/` sits in a build-output, generated, or vendored root. */
+/** Whether a repo-relative POSIX path under `packages/` sits in a build-output, generated, or vendored root.
+ * @param {string} rel */
 export function isExcludedCastPath(rel) {
   return PACKAGE_OUTPUT_ROOT.test(rel) || GENERATED_OR_VENDORED_ROOTS.some((prefix) => rel.startsWith(prefix));
 }
 
 /** Read every TypeScript source/test file git sees under `packages/` (tracked, or untracked and not git-ignored,
- *  matching scripts/lint-eslint.mjs), keyed by repo-relative POSIX path. Fails closed if git fails or yields zero files. */
+ *  matching scripts/lint-eslint.mjs), keyed by repo-relative POSIX path. Fails closed if git fails or yields zero files.
+ *  @param {string} root */
 export function listPackageCastSources(root) {
   const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "packages"], {
     cwd: root,
@@ -251,6 +298,7 @@ export function listPackageCastSources(root) {
     stdio: ["ignore", "pipe", "pipe"],
   });
   const paths = [...new Set(out.toString("utf8").split("\0"))].filter(Boolean).sort();
+  /** @type {Record<string, string>} */
   const sources = {};
   for (const rel of paths) {
     if (!TS_SOURCE_FILE.test(rel) || isExcludedCastPath(rel)) continue;
@@ -264,16 +312,20 @@ export function listPackageCastSources(root) {
   return sources;
 }
 
-/** Count cast escapes across every package tree under `root/packages` and compare to `baseline`. */
+/** Count cast escapes across every package tree under `root/packages` and compare to `baseline`.
+ * @param {string} root
+ * @param {FileCounts} baseline */
 export function evaluatePackageCastEscapes(root, baseline) {
   const current = countCastEscapesByFile(listPackageCastSources(root));
   const { regressions, improvements } = compareToBaseline(current, baseline);
   return { current, regressions, improvements, total: sum(current) };
 }
 
+/** @param {FileCounts} counts */
 const sortedJson = (counts) =>
   `${JSON.stringify(Object.fromEntries(Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : 1))), null, 2)}\n`;
 
+/** @param {FileCounts} counts */
 const sum = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
 
 function main() {
@@ -311,7 +363,9 @@ function main() {
     console.error(`daemon test type-check: ${unrecognised.length} error line(s) in a shape the parser does not recognise:\n${unrecognised.slice(0, 10).join("\n")}`);
     process.exit(1);
   }
+  /** @type {FileCounts} */
   const typesBaseline = JSON.parse(readFileSync(typesBaselinePath, "utf8"));
+  /** @type {FileCounts} */
   const castBaseline = JSON.parse(readFileSync(castBaselinePath, "utf8"));
   const types = compareToBaseline(current, typesBaseline);
   const { current: currentCasts, regressions: castRegressions, improvements: castImprovements } =

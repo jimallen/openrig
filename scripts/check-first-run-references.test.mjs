@@ -24,6 +24,11 @@ function program() {
   return root;
 }
 
+/**
+ * @param {import("node:test").TestContext} t
+ * @param {string} text
+ * @returns {{ root: string, authority: import("./check-first-run-references.mjs").Authority, scope: import("./check-first-run-references.mjs").Surface[] }}
+ */
 function fixture(t, text) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "first-run-refs-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -54,8 +59,8 @@ test("printed prose after a command's default action is not another verb", () =>
   assert.equal(commandReference("rig tui --shared joins the existing view",p,{prose:true}).verbs,"rig tui");
   assert.equal(commandReference("rig tui opens an independent view",p,{prose:true}).verbs,"rig tui");
   assert.equal(commandReference("rig tui commands",p).verbs,"rig tui commands");
-  assert.match(commandReference("rig tui commnads",p).error,/unknown verb/);
-  assert.match(commandReference("rig queue lsst",p,{prose:true}).error,/unknown verb/);
+  assert.match(commandReference("rig tui commnads",p).error ?? "",/unknown verb/);
+  assert.match(commandReference("rig queue lsst",p,{prose:true}).error ?? "",/unknown verb/);
 });
 
 test("reports every reference category with original file, line and authority", async (t) => {
@@ -72,7 +77,7 @@ test("known references pass, and moving a referenced file makes the check fail",
   fs.writeFileSync(path.join(f.root, "docs/guide.md"), "# Start\n");
   assert.equal((await checkReferences(f.root, f.scope, f.authority)).failures.length, 0);
   fs.renameSync(path.join(f.root, "docs/guide.md"), path.join(f.root, "docs/moved.md"));
-  assert.equal((await checkReferences(f.root, f.scope, f.authority)).failures[0].value, "guide.md");
+  assert.equal((await checkReferences(f.root, f.scope, f.authority)).failures[0]?.value, "guide.md");
 });
 
 test("template addresses and user paths do not masquerade as concrete references", async (t) => {
@@ -87,7 +92,7 @@ test("external workshop is explicitly unchecked, while unknown teams fail", asyn
   const result = await checkReferences(f.root, f.scope, f.authority);
   assert.equal(result.unchecked.length, 2);
   assert.equal(result.failures.length, 1);
-  assert.match(result.unchecked[0].against, /openrig-world/);
+  assert.match(result.unchecked[0]?.against ?? "", /openrig-world/);
 });
 
 test("team table names and team bullets are references, not their runtimes or model names", () => {
@@ -104,7 +109,7 @@ test("multi-line command and skill references preserve source line", () => {
   const text = '# Start\nUse the `good-skill`\n  skill.\n`rig specs\n preview starter`\nIts skills (`one`,\n`two`) are listed.';
   const refs = references(text);
   assert.deepEqual(refs.filter((r) => r.kind === "skill").map((r) => [r.value, r.line]), [["good-skill", 2], ["one", 6], ["two", 7]]);
-  assert.equal(refs.find((r) => r.kind === "command").line, 4);
+  assert.equal(refs.find((r) => r.kind === "command")?.line, 4);
 });
 
 test("unqualified seats bind to their lead's team", async (t) => {
@@ -125,9 +130,9 @@ test("setup scan is only the printed function, not unrelated tests or code", (t)
 test("zero files, absent declared files, and empty surfaces cannot pass", async (t) => {
   const f = fixture(t, "");
   await assert.rejects(checkReferences(f.root, [], f.authority), /zero files/);
-  assert.match((await checkReferences(f.root, f.scope, f.authority)).failures[0].reason, /empty/);
+  assert.match((await checkReferences(f.root, f.scope, f.authority)).failures[0]?.reason ?? "", /empty/);
   const result = await checkReferences(f.root, [{ file: "gone.md" }], f.authority);
-  assert.equal(result.failures[0].against, "explicit SCOPE");
+  assert.equal(result.failures[0]?.against, "explicit SCOPE");
   assert.equal(SCOPE.length, new Set(SCOPE.map((s) => s.file)).size);
 });
 
@@ -137,7 +142,7 @@ test("installed documentation and spec paths map back to their shipped source", 
   fs.writeFileSync(path.join(f.root, "docs/reference/start.md"), "guide");
   const report = await checkReferences(f.root, f.scope, f.authority);
   assert.equal(report.failures.length, 1);
-  assert.equal(report.failures[0].against, "packages/daemon/specs/rigs/launch/starter/rig.yaml");
+  assert.equal(report.failures[0]?.against, "packages/daemon/specs/rigs/launch/starter/rig.yaml");
 });
 
 test("skill paths preserve their directory, and may refer to shipped helper files", async (t) => {

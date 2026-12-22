@@ -24,6 +24,7 @@ import {
 
 scrubInheritedGitEnv();
 
+/** @param {string} dir */
 function initGitRepo(dir) {
   execFileSync("git", ["init", "-q"], { env: hermeticGitEnv(), cwd: dir });
 }
@@ -129,10 +130,10 @@ test("`as never` counts as a cast escape; `never` in a type position does not, a
 test("a tsc run that errored, was killed, or exited other than 0 or 2 is a problem; 0 and 2 are not", () => {
   assert.equal(tscRunProblem({ status: 0, signal: null }), undefined);
   assert.equal(tscRunProblem({ status: 2, signal: null }), undefined);
-  assert.match(tscRunProblem({ status: null, signal: "SIGKILL" }), /killed by SIGKILL/);
-  assert.match(tscRunProblem({ status: null, signal: null, error: new Error("spawnSync ENOBUFS") }), /ENOBUFS/);
-  assert.match(tscRunProblem({ status: 1, signal: null }), /status 1/);
-  assert.match(tscRunProblem({ status: null, signal: null }), /status null/);
+  assert.match(tscRunProblem({ status: null, signal: "SIGKILL" }) ?? "", /killed by SIGKILL/);
+  assert.match(tscRunProblem({ status: null, signal: null, error: new Error("spawnSync ENOBUFS") }) ?? "", /ENOBUFS/);
+  assert.match(tscRunProblem({ status: 1, signal: null }) ?? "", /status 1/);
+  assert.match(tscRunProblem({ status: null, signal: null }) ?? "", /status null/);
 });
 
 test("a new `as any` in a file with no allowance is a regression; fewer is an improvement", () => {
@@ -246,6 +247,7 @@ test("does not flag typed c.set, Map.set with callback cast, narrowed c.set cast
 });
 
 test("catches planted cast escapes in every package src and test tree (cli, tui, ui, daemon, new package, .mts)", () => {
+  /** @type {[relPath: string, content: string][]} */
   const cases = [
     ["packages/cli/src/planted.ts", "export const a = ({} as unknown as { ok: true });\n"],
     ["packages/cli/test/planted.test.ts", "export const a = ({} as unknown as { ok: true });\n"],
@@ -280,6 +282,7 @@ test("skips only anchored package-level build outputs, assembled CLI copies, gen
   const tmp = mkdtempSync(join(tmpdir(), "openrig-r83t-skip-"));
   try {
     initGitRepo(tmp);
+    /** @type {[relPath: string, content: string][]} */
     const files = [
       ["packages/cli/src/clean.ts", "export const ok = 1;\n"],
       ["packages/cli/dist/built.ts", "export const a = x as any;\n"],
@@ -345,6 +348,7 @@ test("uses git ls-files: scans tracked and untracked non-ignored files, skips gi
   try {
     initGitRepo(tmp);
     writeFileSync(join(tmp, ".gitignore"), "ignored-scratch.ts\n", "utf8");
+    /** @type {[relPath: string, content: string][]} */
     const files = [
       ["packages/cli/src/tracked.ts", "export const a = 1;\n"],
       ["packages/cli/src/untracked.ts", "export const b = ({} as never);\n"],

@@ -29,7 +29,14 @@ const SKIP_FILES = new Set([
   "packages/daemon/test/queue-outbox-u11-contract-census.test.ts",
 ]);
 
+/** @typedef {{ start: number, end: number, replacement: string }} Replacement */
+
+/**
+ * @param {string} dir
+ * @returns {string[]}
+ */
 function collectTsFiles(dir) {
+  /** @type {string[]} */
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -39,20 +46,33 @@ function collectTsFiles(dir) {
   return out.sort();
 }
 
+/** The element of a one-element list; undefined for an empty or longer list.
+ * @template T
+ * @param {readonly T[]} list */
+const only = (list) => (list.length === 1 ? list[0] : undefined);
+
+/**
+ * @param {ts.Node} node
+ * @param {string} name
+ * @returns {node is ts.CallExpression}
+ */
 function isCallTo(node, name) {
   return ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
 }
 
-/** Find `<dbExpr>` inside `sqliteQueuePorts(<dbExpr>)` anywhere within `expr`. */
+/** Find `<dbExpr>` inside `sqliteQueuePorts(<dbExpr>)` anywhere within `expr`.
+ * @param {ts.Expression} expr
+ * @param {ts.SourceFile} source
+ * @returns {string | null} */
 function findSqliteQueuePortsDbArg(expr, source) {
-  if (isCallTo(expr, "sqliteQueuePorts") && expr.arguments.length === 1) {
-    return expr.arguments[0].getText(source);
-  }
+  /** @type {string | null} */
   let found = null;
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (found) return;
-    if (isCallTo(node, "sqliteQueuePorts") && node.arguments.length === 1) {
-      found = node.arguments[0].getText(source);
+    const dbArg = isCallTo(node, "sqliteQueuePorts") ? only(node.arguments) : undefined;
+    if (dbArg) {
+      found = dbArg.getText(source);
       return;
     }
     ts.forEachChild(node, visit);
@@ -61,19 +81,21 @@ function findSqliteQueuePortsDbArg(expr, source) {
   return found;
 }
 
-/** Find `<dbExpr>` inside `new SqliteRigEventLog(<dbExpr>)` within `expr`. */
+/** Find `<dbExpr>` inside `new SqliteRigEventLog(<dbExpr>)` within `expr`.
+ * @param {ts.Expression} expr
+ * @param {ts.SourceFile} source
+ * @returns {string | null} */
 function findEventLogDbArg(expr, source) {
+  /** @type {string | null} */
   let found = null;
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (found) return;
-    if (
-      ts.isNewExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "SqliteRigEventLog" &&
-      node.arguments &&
-      node.arguments.length === 1
-    ) {
-      found = node.arguments[0].getText(source);
+    const dbArg = ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "SqliteRigEventLog"
+      ? only(node.arguments ?? [])
+      : undefined;
+    if (dbArg) {
+      found = dbArg.getText(source);
       return;
     }
     ts.forEachChild(node, visit);
@@ -85,6 +107,12 @@ function findEventLogDbArg(expr, source) {
 /**
  * Resolve the SQLite database expression backing `portsIdent` by walking enclosing blocks
  * for the nearest prior `const <portsIdent> = ...sqliteQueuePorts(<db>)...` declaration.
+ *
+ * @param {ts.NewExpression} callNode
+ * @param {string} portsIdent
+ * @param {ts.Expression} busArg
+ * @param {ts.SourceFile} source
+ * @returns {string | null}
  */
 function resolvePortsDbExpr(callNode, portsIdent, busArg, source) {
   const fromBus = findEventLogDbArg(busArg, source);
@@ -137,6 +165,10 @@ function resolvePortsDbExpr(callNode, portsIdent, busArg, source) {
   return null;
 }
 
+/**
+ * @param {string} text
+ * @param {readonly Replacement[]} replacements
+ */
 function applyReplacements(text, replacements) {
   const sorted = [...replacements].sort((a, b) => b.start - a.start);
   let out = text;
@@ -146,8 +178,13 @@ function applyReplacements(text, replacements) {
   return out;
 }
 
+/**
+ * @param {ts.SourceFile} source
+ * @param {string} name
+ */
 function countIdentifierUsesOutsideImports(source, name) {
   let count = 0;
+  /** @param {ts.Node} node */
   const visit = (node) => {
     if (ts.isImportDeclaration(node)) return;
     if (ts.isIdentifier(node) && node.text === name) {
@@ -179,30 +216,50 @@ function countIdentifierUsesOutsideImports(source, name) {
   return count;
 }
 
+/** A `new QueueRepository(bus, ports[, opts])` and its arguments, or null for any other node.
+ * @param {ts.Node} node */
+function queueRepositoryCall(node) {
+  if (!ts.isNewExpression(node) || !ts.isIdentifier(node.expression) || node.expression.text !== "QueueRepository") return null;
+  const [busArg, portsArg, optsArg, extraArg] = node.arguments ?? [];
+  return busArg && portsArg && !extraArg ? { node, busArg, portsArg, optsArg } : null;
+}
+
+/** The module named by `await import("<module>")`, or undefined for any other expression.
+ * @param {ts.Expression | undefined} expr */
+function awaitedImportModule(expr) {
+  if (!expr || !ts.isAwaitExpression(expr) || !ts.isCallExpression(expr.expression)) return undefined;
+  if (expr.expression.expression.kind !== ts.SyntaxKind.ImportKeyword) return undefined;
+  const specifier = only(expr.expression.arguments);
+  return specifier && ts.isStringLiteral(specifier) ? specifier.text : undefined;
+}
+
+/**
+ * @param {string} absPath
+ * @param {string} relPath
+ */
 function transformFile(absPath, relPath) {
   const original = readFileSync(absPath, "utf8");
   if (!original.includes("new QueueRepository")) return { changed: false, sites: 0 };
 
   const source = ts.createSourceFile(absPath, original, ts.ScriptTarget.Latest, true);
+  /** @type {Replacement[]} */
   const replacements = [];
+  /** @type {Set<string>} */
   const neededAdapters = new Set();
+  /** @type {Set<string>} */
   const assignedRepoNames = new Set();
 
+  /** @param {ts.Node} node */
   const visit = (node) => {
-    if (
-      ts.isNewExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "QueueRepository" &&
-      node.arguments &&
-      node.arguments.length >= 2 &&
-      node.arguments.length <= 3
-    ) {
-      const [busArg, portsArg, optsArg] = node.arguments;
+    const call = queueRepositoryCall(node);
+    if (call) {
+      const { busArg, portsArg, optsArg } = call;
       const busText = busArg.getText(source);
       const optsSuffix = optsArg ? `, ${optsArg.getText(source)}` : "";
 
-      if (isCallTo(portsArg, "sqliteQueuePorts") && portsArg.arguments.length === 1) {
-        const dbText = portsArg.arguments[0].getText(source);
+      const directDb = isCallTo(portsArg, "sqliteQueuePorts") ? only(portsArg.arguments) : undefined;
+      if (directDb) {
+        const dbText = directDb.getText(source);
         replacements.push({
           start: node.getStart(source),
           end: node.getEnd(),
@@ -212,7 +269,7 @@ function transformFile(absPath, relPath) {
       } else {
         const portsText = portsArg.getText(source);
         const dbText = ts.isIdentifier(portsArg)
-          ? resolvePortsDbExpr(node, portsArg.text, busArg, source)
+          ? resolvePortsDbExpr(call.node, portsArg.text, busArg, source)
           : findSqliteQueuePortsDbArg(portsArg, source) ?? findEventLogDbArg(busArg, source);
         if (!dbText) {
           const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
@@ -251,6 +308,7 @@ function transformFile(absPath, relPath) {
     original.includes("composeRigLifecycleService");
 
   if (assignedRepoNames.size > 0 || usesComposedEdge) {
+    /** @param {ts.Node} node */
     const visitDecls = (node) => {
       if (
         ts.isVariableDeclaration(node) &&
@@ -294,6 +352,7 @@ function transformFile(absPath, relPath) {
   const stillUsesQueueRepository = countIdentifierUsesOutsideImports(source2, "QueueRepository") > 0;
   const stillUsesSqliteQueuePorts = countIdentifierUsesOutsideImports(source2, "sqliteQueuePorts") > 0;
 
+  /** @type {Replacement[]} */
   const importEdits = [];
   let handledSqliteQueuePortsImport = false;
   let queueRepoImportNode = null;
@@ -338,7 +397,7 @@ function transformFile(absPath, relPath) {
           else if (updated[end] === "\n") end += 1;
           importEdits.push({ start: stmt.getStart(source2), end, replacement: "" });
         } else {
-          const prefix = clause.isTypeOnly ? "import type" : "import";
+          const prefix = clause.phaseModifier === ts.SyntaxKind.TypeKeyword ? "import type" : "import";
           importEdits.push({
             start: stmt.getStart(source2),
             end: stmt.getEnd(),
@@ -351,22 +410,12 @@ function transformFile(absPath, relPath) {
 
   if (!handledSqliteQueuePortsImport) {
     // Handle dynamic `const { sqliteQueuePorts } = await import(".../sqlite-queue-ports.js");` destructuring (e.g. after vi.resetModules()).
+    /** @param {ts.Node} node */
     const visitDynamic = (node) => {
-      if (
-        ts.isVariableStatement(node) &&
-        node.declarationList.declarations.length === 1
-      ) {
-        const decl = node.declarationList.declarations[0];
-        if (
-          ts.isObjectBindingPattern(decl.name) &&
-          decl.initializer &&
-          ts.isAwaitExpression(decl.initializer) &&
-          ts.isCallExpression(decl.initializer.expression) &&
-          decl.initializer.expression.expression.kind === ts.SyntaxKind.ImportKeyword &&
-          decl.initializer.expression.arguments.length === 1 &&
-          ts.isStringLiteral(decl.initializer.expression.arguments[0])
-        ) {
-          const mod = decl.initializer.expression.arguments[0].text;
+      const decl = ts.isVariableStatement(node) ? only(node.declarationList.declarations) : undefined;
+      if (decl) {
+        const mod = awaitedImportModule(decl.initializer);
+        if (mod !== undefined && ts.isObjectBindingPattern(decl.name)) {
           if (mod.endsWith("/sqlite-queue-ports.js")) {
             handledSqliteQueuePortsImport = true;
             const kept = decl.name.elements

@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
  */
 const ALLOWED_DOCS_FILES = new Set(["docs/DESIGN.md"]);
 
+/** @param {readonly string[]} paths */
 export function findBlockedDocsPaths(paths) {
   return [...new Set(paths)]
     .filter((file) => file.startsWith("docs/"))
@@ -32,6 +33,7 @@ export function findBlockedDocsPaths(paths) {
     .sort();
 }
 
+/** @param {(command: string, args: string[], options: { encoding: "utf8" }) => string} exec */
 export function listTrackedDocsPaths(exec = execFileSync) {
   const output = exec("git", ["ls-files", "-z", "docs/**"], { encoding: "utf8" });
   return output
@@ -39,6 +41,7 @@ export function listTrackedDocsPaths(exec = execFileSync) {
     .filter(Boolean);
 }
 
+/** @param {readonly string[]} blockedPaths */
 export function buildDocsGuardMessage(blockedPaths) {
   const lines = [
     "Blocked tracked docs paths detected outside docs/as-built/, docs/reference/, and docs/releases/:",

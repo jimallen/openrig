@@ -6,6 +6,7 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 
 scrubInheritedGitEnv();
 
+/** @typedef {{ path: string, mode: number }} PackedFile A file in the output of npm pack --json. */
 
 test("npm pack of @openrig/cli includes scripts/check-abi.mjs in tarball", () => {
   const output = execSync("npm pack --dry-run --json 2>/dev/null", {
@@ -13,6 +14,7 @@ test("npm pack of @openrig/cli includes scripts/check-abi.mjs in tarball", () =>
     encoding: "utf-8",
     maxBuffer: 32 * 1024 * 1024,
   });
+  /** @type {{ files?: PackedFile[] }[]} */
   const entries = JSON.parse(output);
   const files = entries[0]?.files?.map((f) => f.path) ?? [];
 
@@ -171,6 +173,7 @@ test("npm pack of @openrig/cli ships scripts/seat-tasks-bd, executable, with its
     // An assembled package lists thousands of files (over 1 MiB of JSON), past execSync's default 1 MiB buffer (ENOBUFS at the merge gate, b197BG).
     maxBuffer: 32 * 1024 * 1024,
   });
+  /** @type {PackedFile[]} */
   const files = JSON.parse(output)[0]?.files ?? [];
   const entry = files.find((f) => f.path === "scripts/seat-tasks-bd");
 

@@ -17,6 +17,8 @@ scrubInheritedGitEnv();
  * ancestor holds: with the temp dir inside a checkout (a TMPDIR under the repo, as in verify-sec's review worktree), the real
  * TypeScript compiler ran in place of the fixture, found no tsconfig, printed its help and failed "npm run build". The
  * package's own `.bin` is the first one npm searches, so no ancestor can shadow it.
+ *
+ * @param {string} parent
  */
 function packInto(parent) {
   const root = mkdtempSync(join(parent, "cli-license-"));
@@ -38,6 +40,7 @@ function packInto(parent) {
     execFileSync("npm", ["run", "build"], { cwd: cli, stdio: "pipe" });
     const source = readFileSync(join(root, "LICENSE"));
     assert.deepEqual(readFileSync(join(cli, "LICENSE")), source, "build must stage the repository license verbatim");
+    /** @type {[{ filename: string, files: { path: string }[] }]} */
     const packed = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json"], { cwd: cli, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }));
     assert.ok(packed[0].files.some((file) => file.path === "LICENSE"), "npm archive must include LICENSE");
     const bytes = execFileSync("tar", ["-xOf", join(cli, packed[0].filename), "package/LICENSE"]);

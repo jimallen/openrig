@@ -24,36 +24,51 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // - the generated context packs as the generator's own default sources (its SOURCE and STATIC_SOURCE), and the generator;
 // - anything else as itself, when git tracks it.
 // A `files` entry or a copy this cannot place, or a generated folder it does not know, throws: a silent gap is the failure.
+/** @typedef {{ manifest: { files: string[] }, buildScript: string, prepareScript: string, generatorScript: string, tracked: (rel: string) => boolean }} PackageInputs */
+/** @param {PackageInputs} inputs */
 export function shippedRoots({ manifest, buildScript, prepareScript, generatorScript, tracked }) {
   // Braced and unbraced shell variable references name the same source folders.
   buildScript = buildScript.replace(/\$\{([A-Z_]+)\}/g, "$$$1");
+  /** @param {string} p */
   const has = (p) => tracked(p);
+  /** @type {Record<string, string>} */
   const dirs = { REPO_ROOT: '' };
-  for (const m of buildScript.matchAll(/^(\w+_DIR)="\$REPO_ROOT\/([^"]+)"/gm)) dirs[m[1]] = m[2];
+  for (const [, name = '', dir = ''] of buildScript.matchAll(/^(\w+_DIR)="\$REPO_ROOT\/([^"]+)"/gm)) dirs[name] = dir;
+  /** @type {{ from: string, to: string }[]} */
   const copies = [];
-  for (const m of buildScript.matchAll(/cp -r "\$(\w+)\/([^"]*)"\*? "\$CLI_DIR\/([^"]+)"/g)) {
-    if (!(m[1] in dirs)) throw new Error(`build-package.sh copies from an unknown folder: $${m[1]}`);
-    copies.push({ from: path.posix.join(dirs[m[1]], m[2]).replace(/\/+$/, ''), to: m[3].replace(/\/+$/, '') });
+  for (const [, name = '', from = '', to = ''] of buildScript.matchAll(/cp -r "\$(\w+)\/([^"]*)"\*? "\$CLI_DIR\/([^"]+)"/g)) {
+    const dir = dirs[name];
+    if (dir === undefined) throw new Error(`build-package.sh copies from an unknown folder: $${name}`);
+    copies.push({ from: path.posix.join(dir, from).replace(/\/+$/, ''), to: to.replace(/\/+$/, '') });
   }
+  /** @type {Set<string>} */
   const rootCopies = new Set();
   const list = /for \(const name of \[([^\]]*)\]\) copyFileSync\(path\.join\(root, name\)/.exec(prepareScript);
-  if (list) for (const q of list[1].matchAll(/"([^"]+)"/g)) rootCopies.add(q[1]);
+  for (const [, name = ''] of (list?.[1] ?? '').matchAll(/"([^"]+)"/g)) rootCopies.add(name);
+  /** @type {Map<string, string[]>} */
   const generated = new Map();
   const out = /const OUT = [\s\S]*?:\s*path\.join\(REPO, "([^"]+)"\)/.exec(generatorScript);
-  if (out) {
-    const sources = [...generatorScript.matchAll(/const (?:SOURCE|STATIC_SOURCE) = [\s\S]*?:\s*path\.join\(REPO, "([^"]+)"\)/g)].map((m) => m[1]);
+  if (out?.[1]) {
+    const sources = [...generatorScript.matchAll(/const (?:SOURCE|STATIC_SOURCE) = [\s\S]*?:\s*path\.join\(REPO, "([^"]+)"\)/g)].map(([, source = '']) => source);
     generated.set(out[1], [...sources, 'scripts/generate-context-packs.mjs']);
   }
+  /** @param {string} dist */
   const builtFrom = (dist) => {
     const pkg = path.posix.dirname(dist);
     return [path.posix.join(pkg, 'src'), ...['index.html', 'public'].map((p) => path.posix.join(pkg, p)).filter(has)];
   };
+  /**
+   * @param {string} from
+   * @param {Set<string>} roots
+   */
   const place = (from, roots) => {
+    const sources = generated.get(from);
     if (path.posix.basename(from) === 'dist') for (const p of builtFrom(from)) roots.add(p);
-    else if (generated.has(from)) for (const p of generated.get(from)) roots.add(p);
+    else if (sources) for (const p of sources) roots.add(p);
     else if (has(from)) roots.add(from);
     else throw new Error(`the package ships ${from}, which git does not track and no build step here makes`);
   };
+  /** @type {Set<string>} */
   const roots = new Set();
   for (const entry of manifest.files) {
     const filled = copies.filter((c) => c.to === entry || c.to.startsWith(`${entry}/`));
@@ -68,10 +83,12 @@ export function shippedRoots({ manifest, buildScript, prepareScript, generatorSc
   return [...roots].sort();
 }
 
-/** Whether git tracks a file, or any file under a folder. */
+/** Whether git tracks a file, or any file under a folder.
+ * @param {string} rel */
 function trackedPath(rel) {
   return execFileSync('git', ['-C', root, 'ls-files', '--', rel], { encoding: 'utf8' }).trim() !== '';
 }
+/** @param {string} rel */
 const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
 
 const SHIPPED_ROOTS = shippedRoots({
@@ -93,6 +110,7 @@ const SHIPPED_ROOTS = shippedRoots({
 // recipient at all, such as one about this repository's own issues.
 const RECIPIENT = /\bupstream\b|\bmaintainers?\b|mvschwarz|\bopenrig\.dev\b|\bOpenRig(?:s|'s|’s)? (?:support|team|developers|devs|maintainers|authors|project|folks|people)\b/i;
 
+/** @param {string} sentence */
 function flagged(sentence) {
   return RECIPIENT.test(sentence);
 }
@@ -101,11 +119,15 @@ function flagged(sentence) {
 // starts a list item, a heading, a table row or a quote, so two items are never read as one sentence. Each sentence keeps the
 // line it starts on.
 const BLOCK_START = /^\s*(?:[-*+]\s|\d+[.)]\s|#|\||>)/;
+/** @param {string} text */
 export function sentencesOf(text) {
+  /** @type {{ line: number, text: string }[]} */
   const out = [];
+  /** @type {{ line: number, body: string }[]} */
   let block = [];
   const flush = () => {
     let joined = '';
+    /** @type {{ at: number, line: number }[]} */
     const starts = [];
     for (const { line, body } of block) {
       starts.push({ at: joined.length + (joined ? 1 : 0), line });
@@ -115,7 +137,7 @@ export function sentencesOf(text) {
     for (const piece of joined.split(/(?<=[.!?])\s+/)) {
       const at = joined.indexOf(piece, from);
       from = at + piece.length;
-      const line = [...starts].reverse().find((st) => st.at <= at)?.line ?? block[0].line;
+      const line = Math.max(...starts.filter((st) => st.at <= at).map((st) => st.line));
       if (piece.trim()) out.push({ line, text: piece.trim().replace(/\s+/g, ' ') });
     }
     block = [];
@@ -131,20 +153,32 @@ export function sentencesOf(text) {
 }
 
 /** Prose (Markdown, text) is read as sentences across line wraps. Code, JSON, YAML and scripts are read one line per unit: they
- *  have no sentence ends, so a "sentence" would be a whole block, and its allowlist key would go stale on any edit near it. */
+ *  have no sentence ends, so a "sentence" would be a whole block, and its allowlist key would go stale on any edit near it.
+ *  @param {string} file */
 export const isProse = (file) => /\.(?:md|markdown|txt)$/i.test(file);
+/**
+ * @param {string} text
+ * @param {boolean} prose
+ */
 function unitsOf(text, prose) {
   if (prose) return sentencesOf(text);
   return text.split('\n').map((raw, i) => ({ line: i + 1, text: raw.trim().replace(/\s+/g, ' ') })).filter((u) => u.text);
 }
 
-/** The flagged units of a text: sentences when `prose` (the default), lines otherwise. */
+/** The flagged units of a text: sentences when `prose` (the default), lines otherwise.
+ * @param {string} text */
 export function upstreamSubmissions(text, prose = true) {
   return unitsOf(text, prose).filter((unit) => flagged(unit.text));
 }
+/**
+ * @param {string} file
+ * @param {string} text
+ */
 const submissionsIn = (file, text) => upstreamSubmissions(text, isProse(file));
 
 const ALLOWLIST_FILE = 'scripts/fork-report-route.allowlist.json';
+/** @typedef {{ file: string, sentence: string, reason?: unknown }} AllowlistEntry */
+/** @type {AllowlistEntry[]} */
 const ALLOWLIST = JSON.parse(readFileSync(path.join(root, ALLOWLIST_FILE), 'utf8'));
 
 // Every tracked file under the roots, text only (a file with a NUL byte is binary). No extension filter, so .sh files are read;
@@ -161,6 +195,10 @@ test('the shipped roots are derived from the CLI manifest and the build scripts,
     'packages/daemon/src', 'packages/tui/src', 'packages/ui/index.html', 'packages/ui/public', 'packages/ui/src',
     'scripts/generate-context-packs.mjs', 'skills/rigs',
   ]);
+  /**
+   * @param {Partial<PackageInputs>} over
+   * @returns {PackageInputs}
+   */
   const inputs = (over) => ({ manifest: { files: [] }, buildScript: '', prepareScript: '', generatorScript: '', tracked: () => false, ...over });
   // A files entry nothing places, a copy from a folder the script never named, and an untracked folder no build step makes
   // are refusals, not silent gaps.
@@ -176,7 +214,7 @@ test('the census reads every shipped surface from its sources, on a clean tree t
     'docs/reference/help.md', 'packages/daemon/assets/guidance/openrig-start.md', 'packages/daemon/context-packs-src/help/help.md',
     'packages/daemon/context-packs-src/onboarding-width/public-what-you-can-do.md', 'packages/cli/scripts/check-abi.mjs', 'LICENSE',
   ]) assert.ok(files.includes(must), `${must} is not in the census`);
-  for (const [dir, ext] of [['packages/ui/src', '.tsx'], ['packages/tui/src', '.ts'], ['packages/daemon/assets', '.sh']]) {
+  for (const { dir, ext } of [{ dir: 'packages/ui/src', ext: '.tsx' }, { dir: 'packages/tui/src', ext: '.ts' }, { dir: 'packages/daemon/assets', ext: '.sh' }]) {
     assert.ok(files.some((f) => f.startsWith(`${dir}/`) && f.endsWith(ext)), `no ${ext} file of ${dir} is in the census`);
   }
   assert.ok(!files.some((f) => f.startsWith('packages/daemon/context-packs/') || f.startsWith('packages/cli/dist/')), 'build output read');
@@ -232,6 +270,7 @@ test('the matcher flags every sentence that names an upstream recipient, whateve
 
 test('every flagged shipped sentence is on the reviewed allowlist (file, exact sentence, reason)', () => {
   const allowed = new Set(ALLOWLIST.map((e) => `${e.file}\u0000${e.sentence}`));
+  /** @type {string[]} */
   const hits = [];
   for (const file of shippedFiles()) {
     for (const hit of submissionsIn(file, readFileSync(path.join(root, file), 'utf8'))) {
@@ -241,9 +280,14 @@ test('every flagged shipped sentence is on the reviewed allowlist (file, exact s
   assert.deepEqual(hits, []);
 });
 
-/** What is wrong with allowlist entries: no reason, a duplicate, or a sentence no shipped file still flags (stale). */
+/** What is wrong with allowlist entries: no reason, a duplicate, or a sentence no shipped file still flags (stale).
+ * @param {readonly AllowlistEntry[]} entries
+ * @param {ReadonlySet<string>} shipped
+ * @param {(file: string) => string} textOf */
 export function allowlistProblems(entries, shipped, textOf) {
+  /** @type {string[]} */
   const problems = [];
+  /** @type {Set<string>} */
   const seen = new Set();
   for (const entry of entries) {
     const key = `${entry.file}\u0000${entry.sentence}`;
@@ -261,13 +305,13 @@ test('every allowlist entry is reviewed, and still matches a flagged sentence in
 });
 
 test('the allowlist check names a stale entry, a missing reason and a duplicate', () => {
-  const text = { 'a.md': 'Report problems upstream.\n\nNothing else here.' };
+  const textOf = () => 'Report problems upstream.\n\nNothing else here.';
   const ok = { file: 'a.md', sentence: 'Report problems upstream.', reason: 'a reviewed reason that is long enough' };
-  assert.deepEqual(allowlistProblems([ok], new Set(['a.md']), (f) => text[f]), []);
-  assert.deepEqual(allowlistProblems([{ ...ok, sentence: 'Nothing else here.' }], new Set(['a.md']), (f) => text[f]), ['stale: a.md: Nothing else here.']);
-  assert.deepEqual(allowlistProblems([ok], new Set(), (f) => text[f]), ['stale: a.md: Report problems upstream.']);
-  assert.deepEqual(allowlistProblems([{ ...ok, reason: 'ok' }], new Set(['a.md']), (f) => text[f]), ['no reason: a.md: Report problems upstream.']);
-  assert.deepEqual(allowlistProblems([ok, ok], new Set(['a.md']), (f) => text[f]), ['duplicate: a.md: Report problems upstream.']);
+  assert.deepEqual(allowlistProblems([ok], new Set(['a.md']), textOf), []);
+  assert.deepEqual(allowlistProblems([{ ...ok, sentence: 'Nothing else here.' }], new Set(['a.md']), textOf), ['stale: a.md: Nothing else here.']);
+  assert.deepEqual(allowlistProblems([ok], new Set(), textOf), ['stale: a.md: Report problems upstream.']);
+  assert.deepEqual(allowlistProblems([{ ...ok, reason: 'ok' }], new Set(['a.md']), textOf), ['no reason: a.md: Report problems upstream.']);
+  assert.deepEqual(allowlistProblems([ok, ok], new Set(['a.md']), textOf), ['duplicate: a.md: Report problems upstream.']);
 });
 
 test('the help names the fork\'s own route for a report', () => {
