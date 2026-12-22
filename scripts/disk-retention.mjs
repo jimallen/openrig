@@ -76,8 +76,150 @@ export const EXIT_REFUSED = 3;
 export const PROTECTED_VERDICT_EXTS = new Set([".md", ".json"]);
 
 /**
+ * @typedef {"rsi-deploys" | "handover" | "codex-seats" | "pi-state" | "agy-state" | "live-seat-bulk-evidence" | "retired-seat-workspaces" | "cos-gates"} RetentionSection
+ * @typedef {{ help: true }} HelpRetentionOptions
+ * @typedef {{
+ *   help: false,
+ *   openrigHome: string,
+ *   workspacesDir: string | null,
+ *   keepDeploys: number,
+ *   deployMinAgeHours: number,
+ *   minAgeDays: number,
+ *   gatesMinAgeDays: number,
+ *   keepGates: number,
+ *   apply: boolean,
+ *   json: boolean,
+ *   verbose: boolean,
+ *   trashDir: string | null,
+ *   liveSeatsOverride: string[] | null,
+ *   sections?: RetentionSection[],
+ * }} ParsedRetentionOptions
+ * @typedef {HelpRetentionOptions | ParsedRetentionOptions} RetentionOptionsResult
+ * @typedef {{ session: string, runtime: string }} LiveSeatRecord
+ * @typedef {{ path: string, error: string }} UnreadablePath
+ * @typedef {{ category: string, candidatePath: string, path: string, error: string }} UnreadableRecord
+ * @typedef {{ folderName: string, folderPath: string, reason: string }} RetiredByAbsenceInfo
+ * @typedef {{
+ *   category: string,
+ *   folderName: string,
+ *   folderPath: string,
+ *   candidateCount: number,
+ *   sizeBytes: number,
+ *   reason: string,
+ * }} RetiredByAbsenceSummary
+ * @typedef {{ targetCommit: string | null, rollbackPaths: string[] }} DeployRecordMeta
+ * @typedef {{ targetCommit: string | null, rollbackPaths: string[], recordError: string | null }} DeployRecordReadResult
+ * @typedef {{
+ *   sizeBytes: number,
+ *   mtimeMs: number,
+ *   isDir: boolean,
+ *   isSymlink: boolean,
+ *   containsProtectedVerdicts: boolean,
+ *   unreadable: UnreadablePath[],
+ * }} PathMeasurement
+ * @typedef {{
+ *   name: string,
+ *   path: string,
+ *   rootDir?: string | undefined,
+ *   relPath?: string | undefined,
+ *   sizeBytes: number,
+ *   mtimeMs: number,
+ *   isDir: boolean,
+ *   isSymlink: boolean,
+ *   containsProtectedVerdicts?: boolean | undefined,
+ *   unreadable?: readonly UnreadablePath[] | undefined,
+ *   children?: ScannedNode[] | undefined,
+ *   targetCommit?: string | null | undefined,
+ *   rollbackPaths?: readonly string[] | undefined,
+ *   recordError?: string | null | undefined,
+ * }} ScannedNode
+ * @typedef {ScannedNode & {
+ *   category: string,
+ *   ageDays: number,
+ *   retiredByAbsence?: RetiredByAbsenceInfo | undefined,
+ * }} RetentionCandidate
+ * @typedef {ScannedNode & {
+ *   category: string,
+ *   reason: string,
+ * }} KeptEntry
+ * @typedef {{
+ *   candidates: RetentionCandidate[],
+ *   kept: KeptEntry[],
+ *   unreadable: UnreadableRecord[],
+ * }} ClassificationResult
+ * @typedef {{
+ *   liveInstallCommit?: string | null | undefined,
+ *   liveDeployError?: string | null | undefined,
+ *   protectedDeployNames?: readonly string[] | undefined,
+ *   protectedDeployPaths?: readonly string[] | undefined,
+ *   pointerErrors?: readonly string[] | undefined,
+ * }} LiveDeployInfo
+ * @typedef {{
+ *   rsiDeploys: readonly ScannedNode[],
+ *   handover: readonly ScannedNode[],
+ *   codexSeats: readonly ScannedNode[],
+ *   piState: readonly ScannedNode[],
+ *   agyState?: readonly ScannedNode[] | undefined,
+ *   workspaceSeats: readonly ScannedNode[],
+ *   cosGates: readonly ScannedNode[],
+ * }} RetentionSnapshot
+ * @typedef {{ count: number, bytes: number }} CategoryStats
+ * @typedef {{
+ *   refused: boolean,
+ *   refusals: string[],
+ *   candidates: RetentionCandidate[],
+ *   kept: KeptEntry[],
+ *   totalBytes: number,
+ *   byCategory: Record<string, CategoryStats>,
+ *   retiredByAbsence: RetiredByAbsenceSummary[],
+ *   unreadable: UnreadableRecord[],
+ *   sections?: RetentionSection[],
+ * }} RetentionPlan
+ * @typedef {{
+ *   path: string,
+ *   category: string,
+ *   sizeBytes: number,
+ *   ageDays: number,
+ *   rootDir?: string | undefined,
+ *   relPath?: string | undefined,
+ *   retiredByAbsence?: RetiredByAbsenceInfo | undefined,
+ * }} PlanCandidateLike
+ * @typedef {{
+ *   refused: boolean,
+ *   refusals: readonly string[],
+ *   candidates: readonly PlanCandidateLike[],
+ *   kept: readonly unknown[],
+ *   totalBytes: number,
+ *   byCategory: Readonly<Record<string, CategoryStats>>,
+ *   retiredByAbsence?: readonly RetiredByAbsenceSummary[] | undefined,
+ *   unreadable?: readonly UnreadableRecord[] | undefined,
+ *   sections?: readonly string[] | undefined,
+ * }} RetentionPlanLike
+ * @typedef {{
+ *   path: string,
+ *   category: string,
+ *   sizeBytes: number,
+ *   ok: boolean,
+ *   error?: string,
+ * }} ExecutionResult
+ * @typedef {(candidate: PlanCandidateLike) => void} TrashPathFn
+ * @typedef {{
+ *   status: number | null,
+ *   stdout: string,
+ *   error?: Error | undefined,
+ * }} RigVersionResult
+ * @typedef {{
+ *   lstatSync: (p: string) => { uid: number },
+ *   readdirSync: (p: string) => string[],
+ *   readFileSync: (p: string, encoding: "utf8") => string,
+ *   readlinkSync: (p: string) => string,
+ * }} ProcFsOps
+ */
+
+/**
  * Every retention section (plan category) the classifiers emit, in plan order. `--sections` accepts only these
  * names; the last three are scanned only under `--workspaces-dir`.
+ * @type {readonly RetentionSection[]}
  */
 export const RETENTION_SECTIONS = Object.freeze([
   "rsi-deploys",
@@ -90,7 +232,10 @@ export const RETENTION_SECTIONS = Object.freeze([
   "cos-gates",
 ]);
 
-/** Sections that exist only when `--workspaces-dir` is given. */
+/**
+ * Sections that exist only when `--workspaces-dir` is given.
+ * @type {ReadonlySet<RetentionSection>}
+ */
 export const WORKSPACE_SECTIONS = new Set(["live-seat-bulk-evidence", "retired-seat-workspaces", "cos-gates"]);
 
 /** Explicit reason attached to seat/workspace folders judged retired only by absence from `rig ps`. */
@@ -117,9 +262,53 @@ export const PROTECTED_WORKSPACE_TOP_NAMES = new Set([
 export const BULK_SEAT_SUBDIR_RE = /(?:^|[-_])(?:evidence|home|private|npm[-_]?cache)(?:$|[-_0-9a-z]*)/i;
 
 /**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * @param {Record<string, unknown>} root
+ * @param {...string} keys
+ * @returns {Record<string, unknown> | null}
+ */
+function getNestedRecord(root, ...keys) {
+  /** @type {unknown} */
+  let cur = root;
+  for (const key of keys) {
+    if (!isRecord(cur)) return null;
+    cur = cur[key];
+  }
+  return isRecord(cur) ? cur : null;
+}
+
+/**
+ * @param {unknown} err
+ * @returns {string | null}
+ */
+function getErrorCode(err) {
+  if (typeof err === "object" && err !== null && "code" in err && typeof err.code === "string") {
+    return err.code;
+  }
+  return null;
+}
+
+/**
+ * @param {string} name
+ * @returns {name is RetentionSection}
+ */
+function isRetentionSection(name) {
+  return RETENTION_SECTIONS.some((section) => section === name);
+}
+
+/**
  * Mirror of `sanitizeSessionForPath` from
  * `packages/daemon/src/domain/provider/codex/codex-seat-home.ts`.
  * Codex seat dirs longer than 24 chars are shortened to `<member>@<rigPrefix>-<sha8>`.
+ * @param {string} sessionName
+ * @returns {string}
  */
 export function sanitizeSessionForPath(sessionName) {
   const safe = sessionName.replace(/[^A-Za-z0-9._@-]+/g, "_");
@@ -133,9 +322,16 @@ export function sanitizeSessionForPath(sessionName) {
   return `${member}@${rig.slice(0, rigBudget)}-${hash}`;
 }
 
-/** Parse CLI flags purely from argv + env + injected defaultHome (zero I/O, HEX-005). */
+/**
+ * Parse CLI flags purely from argv + env + injected defaultHome (zero I/O, HEX-005).
+ * @param {readonly string[]} argv
+ * @param {Record<string, string | undefined>} [env]
+ * @param {string} [defaultHome]
+ * @returns {RetentionOptionsResult}
+ */
 export function parseArgs(argv, env = {}, defaultHome = "") {
-  let openrigHome = env.OPENRIG_HOME || (defaultHome ? join(defaultHome, ".openrig") : "");
+  let openrigHome = env["OPENRIG_HOME"] || (defaultHome ? join(defaultHome, ".openrig") : "");
+  /** @type {string | null} */
   let workspacesDir = null;
   let keepDeploys = DEFAULT_KEEP_DEPLOYS;
   let deployMinAgeHours = DEFAULT_DEPLOY_MIN_AGE_HOURS;
@@ -145,15 +341,29 @@ export function parseArgs(argv, env = {}, defaultHome = "") {
   let apply = false;
   let json = false;
   let verbose = false;
+  /** @type {string | null} */
   let trashDir = null;
+  /** @type {string[] | null} */
   let liveSeatsOverride = null;
+  /** @type {RetentionSection[] | null} */
   let sections = null;
 
+  /**
+   * @param {string} flag
+   * @param {number} i
+   * @returns {string}
+   */
   const nextVal = (flag, i) => {
     const v = argv[i + 1];
     if (v === undefined || v.startsWith("--")) throw new Error(`${flag} requires a value`);
     return v;
   };
+  /**
+   * @param {string} flag
+   * @param {string} raw
+   * @param {number} [min]
+   * @returns {number}
+   */
   const parseNonNegInt = (flag, raw, min = 0) => {
     const n = Number(raw);
     if (!Number.isInteger(n) || n < min) throw new Error(`${flag} must be an integer >= ${min}, got ${raw}`);
@@ -162,6 +372,7 @@ export function parseArgs(argv, env = {}, defaultHome = "") {
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === undefined) continue;
     if (arg === "--openrig-home") { openrigHome = nextVal(arg, i); i += 1; }
     else if (arg === "--workspaces-dir") { workspacesDir = nextVal(arg, i); i += 1; }
     else if (arg === "--keep-deploys") { keepDeploys = parseNonNegInt(arg, nextVal(arg, i), 1); i += 1; }
@@ -221,21 +432,35 @@ export function parseArgs(argv, env = {}, defaultHome = "") {
 /**
  * Parse a `--sections` value into the selected section names, in the order given, without duplicates (pure).
  * Refuses an empty selection and any name that is not a retention section, so a typo can never widen or empty the plan.
+ * @param {string} raw
+ * @returns {RetentionSection[]}
  */
 export function parseSectionSelection(raw) {
   const names = String(raw).split(",").map((s) => s.trim()).filter(Boolean);
   if (names.length === 0) {
     throw new Error(`--sections requires at least one section name (one of: ${RETENTION_SECTIONS.join(", ")})`);
   }
-  const unknown = names.filter((n) => !RETENTION_SECTIONS.includes(n));
+  /** @type {RetentionSection[]} */
+  const valid = [];
+  /** @type {string[]} */
+  const unknown = [];
+  for (const n of names) {
+    if (isRetentionSection(n)) valid.push(n);
+    else unknown.push(n);
+  }
   if (unknown.length > 0) {
     throw new Error(`--sections: unknown section(s) ${unknown.join(", ")} (valid: ${RETENTION_SECTIONS.join(", ")})`);
   }
-  return [...new Set(names)];
+  return [...new Set(valid)];
 }
 
-/** Parse `rig ps --nodes -A --json` output into active/recoverable seat records (pure, fail-closed on malformed JSON). */
+/**
+ * Parse `rig ps --nodes -A --json` output into active/recoverable seat records (pure, fail-closed on malformed JSON).
+ * @param {string} rawJson
+ * @returns {LiveSeatRecord[] | null}
+ */
 export function parseRigPsNodesJson(rawJson) {
+  /** @type {unknown} */
   let rows;
   try {
     rows = JSON.parse(rawJson);
@@ -244,36 +469,46 @@ export function parseRigPsNodesJson(rawJson) {
   }
   if (!Array.isArray(rows)) return null;
   return rows
-    .filter((row) => row && typeof row === "object")
+    .filter(isRecord)
     .filter((row) => {
-      const lifecycle = String(row.lifecycleState ?? "").toLowerCase();
-      const status = String(row.sessionStatus ?? row.status ?? "").toLowerCase();
+      const lifecycle = String(row["lifecycleState"] ?? "").toLowerCase();
+      const status = String(row["sessionStatus"] ?? row["status"] ?? "").toLowerCase();
       return lifecycle !== "retired" && lifecycle !== "deleted" && status !== "retired" && status !== "deleted";
     })
     .map((row) => ({
-      session: String(row.canonicalSessionName ?? row.sessionName ?? row.session ?? row.name ?? ""),
-      runtime: String(row.runtime ?? ""),
+      session: String(row["canonicalSessionName"] ?? row["sessionName"] ?? row["session"] ?? row["name"] ?? ""),
+      runtime: String(row["runtime"] ?? ""),
     }))
     .filter((row) => row.session.length > 0);
 }
 
-/** Extract the installed commit SHA from `rig --version` output (e.g. `0.6.10 (542a1e4e)` -> `"542a1e4e"`). */
+/**
+ * Extract the installed commit SHA from `rig --version` output (e.g. `0.6.10 (542a1e4e)` -> `"542a1e4e"`).
+ * @param {unknown} versionOutput
+ * @returns {string | null}
+ */
 export function parseLiveInstallCommit(versionOutput) {
   if (!versionOutput || typeof versionOutput !== "string") return null;
   const m = versionOutput.match(/\(([0-9a-f]{7,40})\b/i);
-  return m ? m[1].toLowerCase() : null;
+  return m?.[1] ? m[1].toLowerCase() : null;
 }
 
-/** Parse a deploy pointer file body (`current.json` or plain text) into a non-empty target string, or `null` if malformed/empty (pure). */
+/**
+ * Parse a deploy pointer file body (`current.json` or plain text) into a non-empty target string, or `null` if malformed/empty (pure).
+ * @param {unknown} raw
+ * @param {boolean} [isJson]
+ * @returns {string | null}
+ */
 export function parseDeployPointerContent(raw, isJson = false) {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (isJson) {
     try {
+      /** @type {unknown} */
       const parsed = JSON.parse(trimmed);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-      const candidate = parsed.deploy ?? parsed.current ?? parsed.path ?? parsed.name;
+      if (!isRecord(parsed)) return null;
+      const candidate = parsed["deploy"] ?? parsed["current"] ?? parsed["path"] ?? parsed["name"];
       return typeof candidate === "string" && candidate.trim().length > 0 ? candidate.trim() : null;
     } catch {
       return null;
@@ -282,9 +517,14 @@ export function parseDeployPointerContent(raw, isJson = false) {
   return trimmed;
 }
 
-/** Parse `lsof -Fn` output into absolute file paths held open by processes (pure). */
+/**
+ * Parse `lsof -Fn` output into absolute file paths held open by processes (pure).
+ * @param {unknown} stdout
+ * @returns {string[]}
+ */
 export function parseLsofFieldNames(stdout) {
   if (!stdout || typeof stdout !== "string") return [];
+  /** @type {string[]} */
   const paths = [];
   for (const line of stdout.split("\n")) {
     if (line.startsWith("n/")) {
@@ -298,20 +538,28 @@ export function parseLsofFieldNames(stdout) {
   return paths;
 }
 
-/** Extract deployed target commit and rollback backup paths from `release-record.json` (pure). */
+/**
+ * Extract deployed target commit and rollback backup paths from `release-record.json` (pure).
+ * @param {string} rawJson
+ * @returns {DeployRecordMeta}
+ */
 export function extractDeployRecordMeta(rawJson) {
   try {
+    /** @type {unknown} */
     const rec = JSON.parse(rawJson);
-    if (!rec || typeof rec !== "object") return { targetCommit: null, rollbackPaths: [] };
-    const targetRaw = rec.target ?? rec.commit ?? rec.sha ?? rec.steps?.after_install?.snapshot?.healthz?.commit ?? null;
+    if (!isRecord(rec)) return { targetCommit: null, rollbackPaths: [] };
+    const healthz = getNestedRecord(rec, "steps", "after_install", "snapshot", "healthz");
+    const targetRaw = rec["target"] ?? rec["commit"] ?? rec["sha"] ?? healthz?.["commit"] ?? null;
     const targetCommit = typeof targetRaw === "string" && /^[0-9a-f]{7,40}$/i.test(targetRaw.trim())
       ? targetRaw.trim().toLowerCase()
       : null;
+    /** @type {string[]} */
     const rollbackPaths = [];
-    const rb = rec.steps?.before_install?.rollback;
-    if (rb && typeof rb === "object") {
+    const rb = getNestedRecord(rec, "steps", "before_install", "rollback");
+    if (rb) {
       for (const key of ["cliBackup", "dbBackup"]) {
-        const p = rb[key]?.path;
+        const backup = rb[key];
+        const p = isRecord(backup) ? backup["path"] : undefined;
         if (typeof p === "string" && p.length > 0) rollbackPaths.push(resolve(p));
       }
     }
@@ -321,11 +569,20 @@ export function extractDeployRecordMeta(rawJson) {
   }
 }
 
+/**
+ * @param {string} name
+ * @returns {boolean}
+ */
 export function isProtectedVerdictFile(name) {
   return PROTECTED_VERDICT_EXTS.has(extname(name).toLowerCase());
 }
 
-/** Check whether `candidatePath` is equal to or a prefix of any active process cwd, open fd, or argv path token. */
+/**
+ * Check whether `candidatePath` is equal to or a prefix of any active process cwd, open fd, or argv path token.
+ * @param {string} candidatePath
+ * @param {readonly string[]} activePaths
+ * @returns {boolean}
+ */
 export function isReferencedByActiveProcess(candidatePath, activePaths) {
   const norm = resolve(candidatePath);
   const withSep = norm.endsWith(sep) ? norm : `${norm}${sep}`;
@@ -340,7 +597,16 @@ export function isReferencedByActiveProcess(candidatePath, activePaths) {
   return false;
 }
 
-/** Check whether a deploy entry matches the live installed commit (release record or full 40-char SHA) or explicit deploy pointer. */
+/**
+ * Check whether a deploy entry matches the live installed commit (release record or full 40-char SHA) or explicit deploy pointer.
+ * @param {ScannedNode} entry
+ * @param {{
+ *   liveInstallCommit: string | null,
+ *   protectedDeployNames: ReadonlySet<string>,
+ *   protectedDeployPaths: ReadonlySet<string>,
+ * }} info
+ * @returns {boolean}
+ */
 function isLiveDeployEntry(entry, { liveInstallCommit, protectedDeployNames, protectedDeployPaths }) {
   if (protectedDeployNames.has(entry.name)) return true;
   const normEntry = resolve(entry.path);
@@ -369,8 +635,14 @@ function isLiveDeployEntry(entry, { liveInstallCommit, protectedDeployNames, pro
   return false;
 }
 
-/** Verify every declared deploy pointer target matches at least one real (non-symlink) deploy entry (pure, fail-closed). */
+/**
+ * Verify every declared deploy pointer target matches at least one real (non-symlink) deploy entry (pure, fail-closed).
+ * @param {RetentionSnapshot} snapshot
+ * @param {LiveDeployInfo} liveDeployInfo
+ * @returns {string[]}
+ */
 function findMissingDeployPointerRefusals(snapshot, liveDeployInfo) {
+  /** @type {string[]} */
   const refusals = [];
   const realEntries = [...snapshot.rsiDeploys, ...snapshot.handover].filter((e) => !e.isSymlink);
   for (const name of liveDeployInfo.protectedDeployNames ?? []) {
@@ -392,11 +664,20 @@ function findMissingDeployPointerRefusals(snapshot, liveDeployInfo) {
   return refusals;
 }
 
+/**
+ * @param {unknown} err
+ * @returns {string}
+ */
 function formatFsError(err) {
   return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * @param {readonly UnreadablePath[]} items
+ * @returns {UnreadablePath[]}
+ */
 function dedupeUnreadable(items) {
+  /** @type {Map<string, UnreadablePath>} */
   const seen = new Map();
   for (const item of items) {
     if (!seen.has(item.path)) {
@@ -406,6 +687,10 @@ function dedupeUnreadable(items) {
   return [...seen.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
+/**
+ * @param {ScannedNode} node
+ * @returns {boolean}
+ */
 function hasPrunableNonVerdictContent(node) {
   if (node.isSymlink) return false;
   if ((node.unreadable?.length ?? 0) > 0) return false;
@@ -421,13 +706,25 @@ function hasPrunableNonVerdictContent(node) {
  * - If a directory contains `.md`/`.json` verdicts, descends into its scanned children
  *   (or keeps the directory fail-closed if children were not scanned / max depth reached).
  * - Otherwise selects the file/directory if older than `minAgeMs`.
+ * @param {ScannedNode} node
+ * @param {{
+ *   category: string,
+ *   minAgeMs: number,
+ *   nowMs: number,
+ *   activePaths: readonly string[],
+ *   candidates: RetentionCandidate[],
+ *   kept: KeptEntry[],
+ *   unreadable?: UnreadableRecord[] | undefined,
+ *   retiredByAbsence?: RetiredByAbsenceInfo | null | undefined,
+ * }} ctx
+ * @returns {void}
  */
 function collectVerdictSafeTargets(node, { category, minAgeMs, nowMs, activePaths, candidates, kept, unreadable = [], retiredByAbsence = null }) {
   if (node.isSymlink) {
     kept.push({ ...node, category, reason: "symlink-never-touched" });
     return;
   }
-  if ((node.unreadable?.length ?? 0) > 0) {
+  if (node.unreadable && node.unreadable.length > 0) {
     kept.push({ ...node, category, reason: "unreadable-path" });
     for (const u of node.unreadable) {
       unreadable.push({ category, candidatePath: node.path, path: u.path, error: u.error });
@@ -471,6 +768,18 @@ function collectVerdictSafeTargets(node, { category, minAgeMs, nowMs, activePath
  * prunable payload, anything newer than `minAgeMs`, symlinks, every `.md`/`.json` receipt/verdict
  * (descending inside older deploy dirs to remove only non-receipt bulk), and anything in use by
  * an active process. Receipt-only deploy dirs never steal `keepCount` rollback slots.
+ * @param {readonly ScannedNode[]} entries
+ * @param {{
+ *   category: string,
+ *   keepCount: number,
+ *   minAgeMs: number,
+ *   nowMs: number,
+ *   activePaths: readonly string[],
+ *   liveInstallCommit?: string | null | undefined,
+ *   protectedDeployNames?: readonly string[] | undefined,
+ *   protectedDeployPaths?: readonly string[] | undefined,
+ * }} opts
+ * @returns {ClassificationResult}
  */
 export function classifyDeployEntries(entries, {
   category,
@@ -482,16 +791,22 @@ export function classifyDeployEntries(entries, {
   protectedDeployNames = [],
   protectedDeployPaths = [],
 }) {
+  /** @type {RetentionCandidate[]} */
   const candidates = [];
+  /** @type {KeptEntry[]} */
   const kept = [];
+  /** @type {UnreadableRecord[]} */
   const unreadable = [];
+  /** @type {ScannedNode[]} */
   const eligible = [];
 
   const nameSet = new Set(protectedDeployNames);
   const pathSet = new Set(protectedDeployPaths.map((p) => resolve(p)));
 
   // First pass: identify live deploy entries and collect their rollback paths separately (order-independent).
+  /** @type {Set<string>} */
   const liveEntries = new Set();
+  /** @type {Set<string>} */
   const rollbackPathSet = new Set();
   for (const e of entries) {
     if (!e.isSymlink && isLiveDeployEntry(e, { liveInstallCommit, protectedDeployNames: nameSet, protectedDeployPaths: pathSet })) {
@@ -523,7 +838,7 @@ export function classifyDeployEntries(entries, {
       kept.push({ ...e, category, reason: "in-use-by-process" });
       continue;
     }
-    if ((e.unreadable?.length ?? 0) > 0) {
+    if (e.unreadable && e.unreadable.length > 0) {
       kept.push({ ...e, category, reason: "unreadable-path" });
       for (const u of e.unreadable) {
         unreadable.push({ category, candidatePath: e.path, path: u.path, error: u.error });
@@ -542,6 +857,7 @@ export function classifyDeployEntries(entries, {
 
   for (let idx = 0; idx < eligible.length; idx += 1) {
     const e = eligible[idx];
+    if (!e) continue;
     const ageMs = nowMs - e.mtimeMs;
     if (idx < keepCount) {
       kept.push({ ...e, category, reason: `keep-newest-${keepCount}` });
@@ -559,12 +875,27 @@ export function classifyDeployEntries(entries, {
  * Never selects state belonging to ANY seat name present in `rig ps`, whatever its current runtime
  * (matching both raw names and `sanitizeSessionForPath` names for Codex), nor any path
  * referenced by a running process, nor anything newer than `minAgeMs`.
+ * @param {readonly ScannedNode[]} entries
+ * @param {{
+ *   category: string,
+ *   runtimeName: string,
+ *   liveSeats: readonly LiveSeatRecord[],
+ *   minAgeMs: number,
+ *   nowMs: number,
+ *   activePaths: readonly string[],
+ * }} opts
+ * @returns {ClassificationResult}
  */
 export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSeats, minAgeMs, nowMs, activePaths }) {
+  /** @type {RetentionCandidate[]} */
   const candidates = [];
+  /** @type {KeptEntry[]} */
   const kept = [];
+  /** @type {UnreadableRecord[]} */
   const unreadable = [];
+  /** @type {Set<string>} */
   const liveSameRuntime = new Set();
+  /** @type {Set<string>} */
   const liveAnyRuntime = new Set();
   for (const s of liveSeats) {
     const names = runtimeName === "codex"
@@ -595,7 +926,7 @@ export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSe
       kept.push({ ...e, category, reason: "in-use-by-process" });
       continue;
     }
-    if ((e.unreadable?.length ?? 0) > 0) {
+    if (e.unreadable && e.unreadable.length > 0) {
       kept.push({ ...e, category, reason: "unreadable-path" });
       for (const u of e.unreadable) {
         unreadable.push({ category, candidatePath: e.path, path: u.path, error: u.error });
@@ -626,10 +957,21 @@ export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSe
  * Preserves ALL `.md` and `.json` files (descending into verdict-bearing subdirs to prune
  * only non-verdict bulk subtrees), ALL infrastructure entries, ALL live seats' non-bulk files,
  * and anything newer than `minAgeMs` or referenced by a running process.
+ * @param {readonly ScannedNode[]} seatEntries
+ * @param {{
+ *   liveSeatBareNames: readonly string[],
+ *   minAgeMs: number,
+ *   nowMs: number,
+ *   activePaths: readonly string[],
+ * }} opts
+ * @returns {ClassificationResult}
  */
 export function classifyWorkspaceEntries(seatEntries, { liveSeatBareNames, minAgeMs, nowMs, activePaths }) {
+  /** @type {RetentionCandidate[]} */
   const candidates = [];
+  /** @type {KeptEntry[]} */
   const kept = [];
+  /** @type {UnreadableRecord[]} */
   const unreadable = [];
   const liveSet = new Set(liveSeatBareNames);
 
@@ -644,7 +986,7 @@ export function classifyWorkspaceEntries(seatEntries, { liveSeatBareNames, minAg
     }
     const isLive = liveSet.has(seat.name);
     const category = isLive ? "live-seat-bulk-evidence" : "retired-seat-workspaces";
-    if ((seat.unreadable?.length ?? 0) > 0) {
+    if (seat.unreadable && seat.unreadable.length > 0) {
       kept.push({ ...seat, category, reason: "unreadable-path" });
       for (const u of seat.unreadable) {
         unreadable.push({ category, candidatePath: seat.path, path: u.path, error: u.error });
@@ -675,11 +1017,23 @@ export function classifyWorkspaceEntries(seatEntries, { liveSeatBareNames, minAg
  * Pure classifier for `.workspaces/exec-cos/gates/*`:
  * keeps newest `keepGates`, anything newer than `minAgeMs`, every `.md`/`.json` verdict/receipt
  * (descending if a gate dir contains `.md`/`.json`), symlinks, unreadable paths, and anything in use by a running process.
+ * @param {readonly ScannedNode[]} entries
+ * @param {{
+ *   keepGates: number,
+ *   minAgeMs: number,
+ *   nowMs: number,
+ *   activePaths: readonly string[],
+ * }} opts
+ * @returns {ClassificationResult}
  */
 export function classifyGateEntries(entries, { keepGates, minAgeMs, nowMs, activePaths }) {
+  /** @type {RetentionCandidate[]} */
   const candidates = [];
+  /** @type {KeptEntry[]} */
   const kept = [];
+  /** @type {UnreadableRecord[]} */
   const unreadable = [];
+  /** @type {ScannedNode[]} */
   const eligible = [];
 
   for (const e of entries) {
@@ -695,7 +1049,7 @@ export function classifyGateEntries(entries, { keepGates, minAgeMs, nowMs, activ
       kept.push({ ...e, category: "cos-gates", reason: "in-use-by-process" });
       continue;
     }
-    if ((e.unreadable?.length ?? 0) > 0) {
+    if (e.unreadable && e.unreadable.length > 0) {
       kept.push({ ...e, category: "cos-gates", reason: "unreadable-path" });
       for (const u of e.unreadable) {
         unreadable.push({ category: "cos-gates", candidatePath: e.path, path: u.path, error: u.error });
@@ -709,6 +1063,7 @@ export function classifyGateEntries(entries, { keepGates, minAgeMs, nowMs, activ
 
   for (let idx = 0; idx < eligible.length; idx += 1) {
     const e = eligible[idx];
+    if (!e) continue;
     if (idx < keepGates) {
       kept.push({ ...e, category: "cos-gates", reason: `keep-newest-${keepGates}` });
       continue;
@@ -726,7 +1081,19 @@ export function classifyGateEntries(entries, { keepGates, minAgeMs, nowMs, activ
   return { candidates, kept, unreadable };
 }
 
-/** Build the complete retention plan purely from scanned snapshots (zero I/O). */
+/**
+ * Build the complete retention plan purely from scanned snapshots (zero I/O).
+ * @param {{
+ *   snapshot: RetentionSnapshot,
+ *   options: ParsedRetentionOptions,
+ *   liveSeats: readonly LiveSeatRecord[] | null,
+ *   activePaths: readonly string[] | null,
+ *   liveDeployInfo?: LiveDeployInfo | undefined,
+ *   scanRefusals?: readonly string[] | undefined,
+ *   nowMs: number,
+ * }} params
+ * @returns {RetentionPlan}
+ */
 export function buildRetentionPlan({
   snapshot,
   options,
@@ -736,9 +1103,13 @@ export function buildRetentionPlan({
   scanRefusals = [],
   nowMs,
 }) {
+  /** @type {RetentionCandidate[]} */
   const allCandidates = [];
+  /** @type {KeptEntry[]} */
   const allKept = [];
+  /** @type {UnreadableRecord[]} */
   const allUnreadable = [];
+  /** @type {string[]} */
   const refusals = [...scanRefusals];
 
   if (liveSeats === null) {
@@ -766,10 +1137,11 @@ export function buildRetentionPlan({
       || "live deploy unknown (no installed commit from rig --version and no current deploy pointer)",
     );
   }
-  if (refusals.length > 0) {
+  if (refusals.length > 0 || liveSeats === null || activePaths === null) {
     return { refused: true, refusals, candidates: [], kept: [], totalBytes: 0, byCategory: {}, retiredByAbsence: [], unreadable: [] };
   }
 
+  /** @param {ClassificationResult} result */
   const merge = ({ candidates, kept, unreadable = [] }) => {
     allCandidates.push(...candidates);
     allKept.push(...kept);
@@ -851,7 +1223,7 @@ export function buildRetentionPlan({
   }));
 
   if (options.workspacesDir) {
-    const liveSeatBareNames = liveSeats.map((s) => s.session.split("@")[0]);
+    const liveSeatBareNames = liveSeats.map((s) => s.session.split("@")[0] ?? "");
     merge(classifyWorkspaceEntries(snapshot.workspaceSeats, {
       liveSeatBareNames,
       minAgeMs: options.minAgeDays * DAY_MS,
@@ -869,20 +1241,24 @@ export function buildRetentionPlan({
 
   // `--sections`: plan (and therefore apply) only the selected sections. Every classifier and every
   // refusal above still ran over the whole tree, so a guard never weakens because its section is unselected.
+  /** @type {Set<string> | null} */
   const selected = options.sections ? new Set(options.sections) : null;
+  /** @param {{ category: string }} item */
   const inSelection = (item) => selected === null || selected.has(item.category);
   const plannedCandidates = allCandidates.filter(inSelection);
   const plannedKept = allKept.filter(inSelection);
   const plannedUnreadable = allUnreadable.filter(inSelection);
 
+  /** @type {Record<string, CategoryStats>} */
   const byCategory = {};
+  /** @type {Map<string, RetiredByAbsenceSummary>} */
   const absenceMap = new Map();
   let totalBytes = 0;
   for (const c of plannedCandidates) {
     totalBytes += c.sizeBytes;
-    if (!byCategory[c.category]) byCategory[c.category] = { count: 0, bytes: 0 };
-    byCategory[c.category].count += 1;
-    byCategory[c.category].bytes += c.sizeBytes;
+    const catStats = byCategory[c.category] ?? (byCategory[c.category] = { count: 0, bytes: 0 });
+    catStats.count += 1;
+    catStats.bytes += c.sizeBytes;
     if (c.retiredByAbsence) {
       const key = `${c.category}\0${c.retiredByAbsence.folderPath}`;
       const prev = absenceMap.get(key);
@@ -921,6 +1297,10 @@ export function buildRetentionPlan({
   };
 }
 
+/**
+ * @param {number} bytes
+ * @returns {string}
+ */
 export function formatBytes(bytes) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
@@ -928,7 +1308,17 @@ export function formatBytes(bytes) {
   return `${bytes} B`;
 }
 
+/**
+ * @param {RetentionPlanLike} plan
+ * @param {{
+ *   apply: boolean,
+ *   verbose?: boolean | undefined,
+ *   results?: readonly ExecutionResult[] | null | undefined,
+ * }} opts
+ * @returns {string}
+ */
 export function formatHumanPlan(plan, { apply, verbose = false, results = null }) {
+  /** @type {string[]} */
   const lines = [];
   if (plan.refused) {
     lines.push("REFUSED (fail-closed):");
@@ -973,6 +1363,7 @@ export function formatHumanPlan(plan, { apply, verbose = false, results = null }
   const limit = verbose ? ordered.length : Math.min(ordered.length, DEFAULT_HUMAN_CANDIDATE_LIMIT);
   for (let i = 0; i < limit; i += 1) {
     const c = ordered[i];
+    if (!c) continue;
     lines.push(`  [${c.category}] ${formatBytes(c.sizeBytes).padStart(10)}  ${String(c.ageDays).padStart(3)}d  ${c.path}`);
   }
   if (ordered.length > limit) {
@@ -989,13 +1380,18 @@ export function formatHumanPlan(plan, { apply, verbose = false, results = null }
 /**
  * Execute a validated retention plan via injected `trashPath(candidate)` port (HEX-005).
  * Refuses when `plan.refused` is true; does zero work when `apply` is false.
+ * @param {RetentionPlanLike} plan
+ * @param {{ apply: boolean, trashPath: TrashPathFn | null }} opts
+ * @returns {{ exitCode: number, results: ExecutionResult[] }}
  */
 export function executeRetentionPlan(plan, { apply, trashPath }) {
   if (plan.refused) return { exitCode: EXIT_REFUSED, results: [] };
   if (!apply) return { exitCode: EXIT_OK, results: [] };
+  /** @type {ExecutionResult[]} */
   const results = [];
   for (const candidate of plan.candidates) {
     try {
+      if (!trashPath) throw new TypeError("trashPath is required when apply is true");
       trashPath(candidate);
       results.push({ path: candidate.path, category: candidate.category, sizeBytes: candidate.sizeBytes, ok: true });
     } catch (error) {
@@ -1014,7 +1410,12 @@ export function executeRetentionPlan(plan, { apply, trashPath }) {
 
 // --- Adapters (filesystem, process, rig liveness, live deploy pointer, trash) ---
 
-/** Verify every component from the NAMED `rootDir` down to `targetPath` is a real (non-symlink) path inside `rootDir`. */
+/**
+ * Verify every component from the NAMED `rootDir` down to `targetPath` is a real (non-symlink) path inside `rootDir`.
+ * @param {string} rootDir
+ * @param {string} targetPath
+ * @returns {string}
+ */
 export function verifyNoSymlinkEscape(rootDir, targetPath) {
   const absRoot = resolve(rootDir);
   const absTarget = resolve(targetPath);
@@ -1037,7 +1438,12 @@ export function verifyNoSymlinkEscape(rootDir, targetPath) {
   return absTarget;
 }
 
-/** Verify a directory path (which may equal `namedRoot` or lie below it) has no symlink components from `namedRoot`. */
+/**
+ * Verify a directory path (which may equal `namedRoot` or lie below it) has no symlink components from `namedRoot`.
+ * @param {string} namedRoot
+ * @param {string} scanDir
+ * @returns {{ exists: boolean }}
+ */
 function verifyScanDirUnderNamedRoot(namedRoot, scanDir) {
   const absRoot = resolve(namedRoot);
   const absScan = resolve(scanDir);
@@ -1075,6 +1481,8 @@ function verifyScanDirUnderNamedRoot(namedRoot, scanDir) {
 /**
  * Measure size and newest mtime of a path without following symlinks, detect any `.md`/`.json` inside,
  * and record every unreadable path (`readdirSync` or `lstatSync` error) so callers fail closed.
+ * @param {string} targetPath
+ * @returns {PathMeasurement}
  */
 function measureNoFollow(targetPath) {
   let st;
@@ -1106,10 +1514,12 @@ function measureNoFollow(targetPath) {
   let totalBytes = 0;
   let newestMtime = st.mtimeMs;
   let hasVerdicts = false;
+  /** @type {UnreadablePath[]} */
   const unreadable = [];
   const stack = [targetPath];
   while (stack.length > 0) {
     const dir = stack.pop();
+    if (dir === undefined) continue;
     let entries;
     try {
       entries = readdirSync(dir);
@@ -1149,11 +1559,16 @@ function measureNoFollow(targetPath) {
 /**
  * Scan a path into a tree node anchored at `namedRoot`; only expands `children` when
  * `containsProtectedVerdicts` is true, `unreadable` is empty, and `depth < MAX_VERDICT_DESCEND_DEPTH`.
+ * @param {string} targetPath
+ * @param {string} namedRoot
+ * @param {number} [depth]
+ * @returns {ScannedNode}
  */
 function scanVerdictSafeNode(targetPath, namedRoot, depth = 0) {
   const name = basename(targetPath);
   const relPath = relative(namedRoot, targetPath);
   const m = measureNoFollow(targetPath);
+  /** @type {ScannedNode} */
   const node = { name, path: targetPath, rootDir: namedRoot, relPath, ...m };
   if (m.isDir && m.containsProtectedVerdicts && m.unreadable.length === 0 && depth < MAX_VERDICT_DESCEND_DEPTH) {
     let entries;
@@ -1174,14 +1589,18 @@ function scanVerdictSafeNode(targetPath, namedRoot, depth = 0) {
   return node;
 }
 
-/** Read `release-record.json` inside a real deploy directory without following symlinks; report unreadable/corrupt records fail-closed. */
+/**
+ * Read `release-record.json` inside a real deploy directory without following symlinks; report unreadable/corrupt records fail-closed.
+ * @param {string} entryPath
+ * @returns {DeployRecordReadResult}
+ */
 function readDeployRecordMetaFromDir(entryPath) {
   const recordPath = join(entryPath, "release-record.json");
   let st;
   try {
     st = lstatSync(recordPath);
   } catch (err) {
-    const code = err && typeof err === "object" ? err.code : null;
+    const code = getErrorCode(err);
     if (code === "ENOENT") return { targetCommit: null, rollbackPaths: [], recordError: null };
     return {
       targetCommit: null,
@@ -1217,6 +1636,16 @@ function readDeployRecordMetaFromDir(entryPath) {
   return { ...meta, recordError: null };
 }
 
+/**
+ * @param {string} namedRoot
+ * @param {string} dirPath
+ * @param {{
+ *   descendVerdicts?: boolean | undefined,
+ *   readDeployMeta?: boolean | undefined,
+ *   refusals?: string[] | undefined,
+ * }} [opts]
+ * @returns {ScannedNode[]}
+ */
 function scanFlatDir(namedRoot, dirPath, { descendVerdicts = false, readDeployMeta = false, refusals = [] } = {}) {
   try {
     const check = verifyScanDirUnderNamedRoot(namedRoot, dirPath);
@@ -1232,9 +1661,11 @@ function scanFlatDir(namedRoot, dirPath, { descendVerdicts = false, readDeployMe
     refusals.push(`category directory unreadable (${dirPath}): ${formatFsError(err)}`);
     return [];
   }
+  /** @type {ScannedNode[]} */
   const results = [];
   for (const name of names) {
     const full = join(dirPath, name);
+    /** @type {ScannedNode} */
     const baseNode = descendVerdicts
       ? scanVerdictSafeNode(full, namedRoot, 0)
       : { name, path: full, rootDir: namedRoot, relPath: relative(namedRoot, full), ...measureNoFollow(full) };
@@ -1244,6 +1675,11 @@ function scanFlatDir(namedRoot, dirPath, { descendVerdicts = false, readDeployMe
   return results;
 }
 
+/**
+ * @param {string | null} workspacesDir
+ * @param {{ refusals?: string[] | undefined }} [opts]
+ * @returns {ScannedNode[]}
+ */
 function scanWorkspacesDir(workspacesDir, { refusals = [] } = {}) {
   if (!workspacesDir) return [];
   try {
@@ -1260,6 +1696,7 @@ function scanWorkspacesDir(workspacesDir, { refusals = [] } = {}) {
     refusals.push(`workspaces directory unreadable (${workspacesDir}): ${formatFsError(err)}`);
     return [];
   }
+  /** @type {ScannedNode[]} */
   const seats = [];
   for (const name of names) {
     const full = join(workspacesDir, name);
@@ -1314,6 +1751,7 @@ function scanWorkspacesDir(workspacesDir, { refusals = [] } = {}) {
       });
       continue;
     }
+    /** @type {ScannedNode[]} */
     const children = [];
     for (const childName of childNames) {
       const childPath = join(full, childName);
@@ -1335,19 +1773,34 @@ function scanWorkspacesDir(workspacesDir, { refusals = [] } = {}) {
   return seats;
 }
 
+/** @returns {LiveSeatRecord[] | null} */
 function readLiveSeatsFromRig() {
   const r = spawnSync("rig", ["ps", "--nodes", "-A", "--json"], { encoding: "utf8", timeout: 15_000 });
   if (r.error || r.status !== 0) return null;
   return parseRigPsNodesJson(r.stdout);
 }
 
-/** Read live deploy commit (`rig --version`) and any `current` pointer symlinks/files under `openrigHome` (fail-closed on missing/broken pointers). */
+/**
+ * Read live deploy commit (`rig --version`) and any `current` pointer symlinks/files under `openrigHome` (fail-closed on missing/broken pointers).
+ * @param {string} openrigHome
+ * @param {{ runRigVersion?: (() => RigVersionResult) | undefined }} [opts]
+ * @returns {{
+ *   liveInstallCommit: string | null,
+ *   liveDeployError: string | null,
+ *   protectedDeployNames: string[],
+ *   protectedDeployPaths: string[],
+ *   pointerErrors: string[],
+ * }}
+ */
 export function readLiveDeployInfoFromHost(
   openrigHome,
   { runRigVersion = () => spawnSync("rig", ["--version"], { encoding: "utf8", timeout: 10_000 }) } = {},
 ) {
+  /** @type {string[]} */
   const protectedDeployNames = [];
+  /** @type {string[]} */
   const protectedDeployPaths = [];
+  /** @type {string[]} */
   const pointerErrors = [];
 
   // Read optional pointer symlinks or pointer files under rsi/ and handover/.
@@ -1363,7 +1816,7 @@ export function readLiveDeployInfoFromHost(
     try {
       st = lstatSync(ptr);
     } catch (err) {
-      const code = err && typeof err === "object" ? err.code : null;
+      const code = getErrorCode(err);
       if (code === "ENOENT" || code === "ENOTDIR") continue;
       pointerErrors.push(`live deploy pointer unreadable (${ptr}): ${err instanceof Error ? err.message : String(err)}`);
       continue;
@@ -1418,7 +1871,9 @@ export function readLiveDeployInfoFromHost(
     protectedDeployPaths.push(resolvedTarget);
   }
 
+  /** @type {string | null} */
   let liveInstallCommit = null;
+  /** @type {string | null} */
   let liveDeployError = null;
   const ver = runRigVersion();
   if (ver.error) {
@@ -1438,6 +1893,13 @@ export function readLiveDeployInfoFromHost(
  * Purely injectable Linux `/proc` reader: collects cwd, cmdline, and open fd symlink targets
  * (readlink ONLY, never opens an fd). Fails closed (`null`) if `/proc/self/fd` or any dumpable
  * own-uid process's `/proc/<pid>/fd` directory cannot be listed.
+ * @param {{
+ *   procDir?: string | undefined,
+ *   myUid?: number | null | undefined,
+ *   myPid?: number | undefined,
+ *   fsOps?: ProcFsOps | undefined,
+ * }} [opts]
+ * @returns {string[] | null}
  */
 export function readProcActivePaths({
   procDir = "/proc",
@@ -1445,6 +1907,7 @@ export function readProcActivePaths({
   myPid = process.pid,
   fsOps = { lstatSync, readdirSync, readFileSync, readlinkSync },
 } = {}) {
+  /** @type {string[]} */
   const paths = [];
   try {
     // Fail closed if even our own /proc/self/fd cannot be read (e.g. restricted /proc mount).
@@ -1453,6 +1916,7 @@ export function readProcActivePaths({
       if (!/^\d+$/.test(entry)) continue;
       if (Number(entry) === myPid) continue;
       const pidDir = join(procDir, entry);
+      /** @type {number | null} */
       let procUid = null;
       try {
         procUid = fsOps.lstatSync(pidDir).uid;
@@ -1466,6 +1930,7 @@ export function readProcActivePaths({
       } catch { /* exited or EACCES */ }
       // Inspect open file descriptors via readlink only (never open an fd!).
       const fdDir = join(pidDir, "fd");
+      /** @type {number | null} */
       let fdDirUid = null;
       try {
         fdDirUid = fsOps.lstatSync(fdDir).uid;
@@ -1476,7 +1941,7 @@ export function readProcActivePaths({
       try {
         fds = fsOps.readdirSync(fdDir);
       } catch (err) {
-        const code = err && typeof err === "object" ? err.code : null;
+        const code = getErrorCode(err);
         if (code === "ENOENT" || code === "ESRCH") continue;
         // Non-dumpable processes (sshd, ssh-agent, sd-pam) have root-owned /proc/<pid>/fd even when procUid === myUid.
         // Fail closed if a dumpable own-uid process's fd directory cannot be read.
@@ -1503,11 +1968,13 @@ export function readProcActivePaths({
  * Collect paths in use by running processes: cwd, cmdline, AND open file descriptors.
  * - Linux: delegates to `readProcActivePaths()`.
  * - macOS: runs `ps -eo args` AND `lsof -Fn`; fails closed (`null`) if either fails.
+ * @returns {string[] | null}
  */
 export function readActiveProcessPathsFromHost() {
   if (existsSync("/proc")) {
     return readProcActivePaths();
   }
+  /** @type {string[]} */
   const paths = [];
   // macOS fallback: read argv via ps AND open file descriptors via lsof -Fn.
   const psRes = spawnSync("ps", ["-eo", "args"], { encoding: "utf8", timeout: 10_000, maxBuffer: 128 * 1024 * 1024 });
@@ -1525,10 +1992,18 @@ export function readActiveProcessPathsFromHost() {
   return paths;
 }
 
+/**
+ * @param {string | null} trashDir
+ * @param {number} nowMs
+ * @returns {TrashPathFn}
+ */
 function makeTrashAdapter(trashDir, nowMs) {
   if (trashDir) {
     const stamp = new Date(nowMs).toISOString().replace(/[:.]/g, "-");
     return (candidate) => {
+      if (!candidate.rootDir) {
+        throw new Error(`candidate missing rootDir: ${candidate.path}`);
+      }
       const safePath = verifyNoSymlinkEscape(candidate.rootDir, candidate.path);
       const rel = candidate.relPath || basename(safePath);
       const dest = join(trashDir, stamp, candidate.category, rel);
@@ -1541,6 +2016,9 @@ function makeTrashAdapter(trashDir, nowMs) {
     throw new Error("gio trash is unavailable on this host; pass --trash-dir <dir> for recoverable trash moves");
   }
   return function trashWithGio(candidate) {
+    if (!candidate.rootDir) {
+      throw new Error(`candidate missing rootDir: ${candidate.path}`);
+    }
     const safePath = verifyNoSymlinkEscape(candidate.rootDir, candidate.path);
     const r = spawnSync("gio", ["trash", "--", safePath], { encoding: "utf8" });
     if (r.error || r.status !== 0) {
@@ -1549,6 +2027,21 @@ function makeTrashAdapter(trashDir, nowMs) {
   };
 }
 
+/**
+ * @param {readonly string[]} argv
+ * @param {{
+ *   env?: NodeJS.ProcessEnv | Record<string, string | undefined> | undefined,
+ *   defaultHome?: string | undefined,
+ *   nowMs?: number | undefined,
+ *   readLiveSeats?: (() => LiveSeatRecord[] | null) | undefined,
+ *   readActivePaths?: (() => string[] | null) | undefined,
+ *   readLiveDeployInfo?: ((openrigHome: string) => LiveDeployInfo) | undefined,
+ *   trashAdapterFactory?: ((trashDir: string | null, nowMs: number) => TrashPathFn) | undefined,
+ *   log?: ((line: string) => void) | undefined,
+ *   logErr?: ((line: string) => void) | undefined,
+ * }} [deps]
+ * @returns {number}
+ */
 export function main(argv, {
   env = process.env,
   defaultHome = homedir(),
@@ -1579,6 +2072,7 @@ export function main(argv, {
   const activePaths = readActivePaths();
   const liveDeployInfo = readLiveDeployInfo(options.openrigHome);
 
+  /** @type {string[]} */
   const scanRefusals = [];
   const snapshot = {
     rsiDeploys: scanFlatDir(options.openrigHome, join(options.openrigHome, "rsi", "deploys"), {
@@ -1620,6 +2114,7 @@ export function main(argv, {
     scanRefusals,
     nowMs,
   });
+  /** @type {TrashPathFn | null} */
   let trashPath = null;
   if (options.apply && !plan.refused) {
     try {
