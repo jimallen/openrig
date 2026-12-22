@@ -3,6 +3,7 @@
 // when invoked from run-merge-gate.sh (--skip-daemon-build), and runs independent
 // scripts/*.test.mjs files concurrently while keeping build-output-sharing packaging
 // tests strictly serialized.
+import { REPO_TEST_VARIABLES } from "./repo-test-env.mjs";
 import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -134,7 +135,7 @@ function spawnStage(stage, cwd, env) {
 async function main(argv) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const { skipDaemonBuild, concurrency } = parseArgs(argv);
-  const env = { ...process.env, TSX_DISABLE_CACHE: "1" };
+  const env = { ...process.env, ...REPO_TEST_VARIABLES };
   const testFiles = listScriptTests(root);
   if (testFiles.length === 0) {
     console.error("run-test-repo: no scripts/*.test.mjs files found");

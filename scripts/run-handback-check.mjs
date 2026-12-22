@@ -28,6 +28,7 @@ import {
   typecheckProjectsForFiles,
   validateCensusOutput,
 } from "./handback-check-graph-core.mjs";
+import { repoTestEnv } from "./repo-test-env.mjs";
 
 /** @import { ChildProcess, SpawnOptionsWithStdioTuple, StdioNull, StdioPipe } from "node:child_process" */
 
@@ -349,7 +350,7 @@ async function runTestList(files, worktree, env) {
     const cwd = group.cwdRel === "." ? worktree : join(worktree, group.cwdRel);
     const r = group.runner === "vitest"
       ? await runCmd("npx", ["vitest", "run", ...group.files], cwd, env)
-      : await runCmd("node", ["--test", "--test-reporter=tap", ...group.files], cwd, env);
+      : await runCmd("node", ["--test", "--test-reporter=tap", ...group.files], cwd, repoTestEnv(env));
     out += r.out;
     if (r.status !== 0) return { status: r.status, out };
     const counts = parseTestCountOutput(group.runner, r.out, group.files);

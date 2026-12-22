@@ -29,6 +29,7 @@ import {
   formatPairedTokenMarkdown,
   pairedTokenProblems,
 } from "./handback-token-compare-core.mjs";
+import { REPO_TEST_VARIABLES } from "./repo-test-env.mjs";
 
 /** @import { ExecNode, GraphSpec, HandbackOptionInput, StepPackOptionInput } from "./handback-check-graph-core.mjs" */
 
@@ -361,6 +362,62 @@ test("hq6or F002: censuses fails closed on malformed JSON, unpinned HEAD, empty 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("7oxnt: reaching, step-tests and step-red run repo script tests in the environment npm run test:repo gives them", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-7oxnt-env-"));
+  try {
+    const wt = join(root, "wt");
+    const logs = join(root, "logs");
+    const seatBin = join(root, "home", "rig-bin");
+    mkdirSync(join(wt, "scripts"), { recursive: true });
+    mkdirSync(seatBin, { recursive: true });
+    const git = (/** @type {string[]} */ ...args) => {
+      const r = spawnSync("git", args, { cwd: wt, env: hermeticGitEnv(), encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    git("init", "-q");
+    writeFileSync(join(wt, "scripts", "env.test.mjs"), "// the environment test comes with the next commit\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    const baseSha = git("rev-parse", "HEAD");
+    writeFileSync(join(wt, "scripts", "env.test.mjs"), [
+      'import test from "node:test"; import assert from "node:assert/strict";',
+      'test("tsx cache", () => { assert.equal(process.env.TSX_DISABLE_CACHE, "1"); });',
+      `test("seat PATH", () => { assert.equal(process.env.PATH.split(":").includes(${JSON.stringify(seatBin)}), false); });`,
+      "",
+    ].join("\n"));
+    git("add", ".");
+    git("commit", "-q", "-m", "environment test");
+    const headSha = git("rev-parse", "HEAD");
+    // A seat's own shell: its PATH head is there and the cache variable is not.
+    /** @type {NodeJS.ProcessEnv} */
+    const callerEnv = { ...process.env, PATH: `${seatBin}:${process.env["PATH"] ?? ""}` };
+    delete callerEnv["TSX_DISABLE_CACHE"];
+    const stageIn = (/** @type {NodeJS.ProcessEnv} */ env, /** @type {string[]} */ ...args) => spawnSync(process.execPath, [
+      STAGE_RUNNER, "--worktree", wt, "--log-dir", logs, "--stage", ...args,
+    ], { encoding: "utf8", env });
+
+    const reaching = stageIn(callerEnv, "reaching", "--base", baseSha, "--expect-head", headSha);
+    assert.equal(reaching.status, 0, reaching.stdout + reaching.stderr);
+    // A value the caller set does not win either.
+    const stepTests = stageIn({ ...callerEnv, TSX_DISABLE_CACHE: "0" }, "step-tests", "--test", "scripts/env.test.mjs");
+    assert.equal(stepTests.status, 0, stepTests.stdout + stepTests.stderr);
+    // A test that fails only for want of that environment must not count as red.
+    const stepRed = stageIn(callerEnv, "step-red", "--base", baseSha, "--skip-build", "--test", "scripts/env.test.mjs", "--touched", "scripts/env.test.mjs");
+    assert.equal(stepRed.status, 1, stepRed.stdout + stepRed.stderr);
+    assert.match(stepRed.stdout, /already passed green before edit/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("7oxnt: npm run test:repo exports the same variables the hand-back stages set", () => {
+  const { scripts } = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
+  const exported = Object.entries(REPO_TEST_VARIABLES).map(([name, value]) => `export ${name}=${value} && `).join("");
+  assert.notEqual(exported, "");
+  assert.ok(scripts["test:repo"].startsWith(exported), scripts["test:repo"]);
 });
 
 test("hq6or F003: diff-based reaching discovery finds transitive imports + references, fails closed on empty diff, and validates --reaching-none", () => {
