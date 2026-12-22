@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-const pkg = process.argv[2];
+const pkg = String(process.argv[2]);
+/** @type {Record<string, string[] | undefined>} */
 const filesByPkg = {
   core: ["packages/core/src/format.mjs", "packages/core/test/format.test.mjs"],
   cli: ["packages/cli/src/render.mjs", "packages/cli/test/render.test.mjs"],

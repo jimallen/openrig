@@ -1,3 +1,9 @@
+/**
+ * @param {unknown} value
+ * @param {unknown} min
+ * @param {unknown} max
+ * @returns {number}
+ */
 export function clampRange(value, min, max) {
   if (typeof value !== "number" || typeof min !== "number" || typeof max !== "number") {
     throw new TypeError("clampRange expects numeric arguments");
@@ -13,6 +19,11 @@ export function clampRange(value, min, max) {
   return value;
 }
 
+/**
+ * @param {unknown[]} values
+ * @param {unknown} min
+ * @param {unknown} max
+ */
 export function formatSummary(values, min, max) {
   const clamped = values.map((v) => clampRange(v, min, max));
   const total = clamped.reduce((acc, n) => acc + n, 0);

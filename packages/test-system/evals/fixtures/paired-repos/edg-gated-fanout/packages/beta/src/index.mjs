@@ -1,3 +1,7 @@
+/**
+ * @param {string} name
+ * @returns {string}
+ */
 export function initials(name) {
-  return name.split(/\s+/).filter(Boolean).map((part) => part[0].toUpperCase()).join("");
+  return name.split(/\s+/).filter(Boolean).map((part) => part.charAt(0).toUpperCase()).join("");
 }

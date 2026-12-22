@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+/** @param {string} filePath */
 export function parseEventsJsonl(filePath) {
   const raw = readFileSync(filePath, "utf8");
   const rows = [];

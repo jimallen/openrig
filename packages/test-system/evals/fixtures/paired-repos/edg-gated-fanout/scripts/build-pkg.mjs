@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const pkg = process.argv[2];
+const pkg = String(process.argv[2]);
 const known = ["alpha", "beta", "gamma", "delta"];
 if (!known.includes(pkg)) {
   console.error(`unknown package: ${String(pkg)}`);

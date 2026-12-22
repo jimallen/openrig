@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 
+/**
+ * @param {string} filePath
+ * @returns {Record<string, string>}
+ */
 export function loadScoringConfig(filePath) {
   const raw = readFileSync(filePath, "utf8");
+  /** @type {Record<string, string>} */
   const out = {};
   for (const line of raw.split("\n")) {
     const trimmed = line.trim();
