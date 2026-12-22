@@ -141,10 +141,14 @@ Routes: `packages/daemon/src/routes/{transport,transcripts,ask,chat,whoami}.ts`
    pane shows the expected staged text), and ends `staged-not-consumed` with
    exit code 76 if it is still there. Exit 76 (workspaces-5zkyt) means the text
    was seen at the target's prompt and was not submitted, or its submission is
-   not confirmed: the caller must not resend. It is distinct from 1, 2 and 75
-   (the message never left this host). An effect the check could not read at all
-   keeps exit 1, a fan-out with any failed or unread recipient exits 1, and an
-   ssh `--host` relay passes the far side's 76 through. If the recheck capture after that Enter
+   not confirmed: the caller must not resend. Only exit 75 proves that the
+   message never left this host. Exit 1 does not: an effect the check could not
+   read at all keeps exit 1, and a fan-out with any failed or unread recipient
+   exits 1 even when another recipient has the text, submitted or still staged.
+   Exit 2 does not either: a daemon 5xx includes `submit_failed`, where the text
+   was typed and its Enter failed. So after 1 or 2 a caller reads each
+   recipient's line (or JSON row) before any resend, and never resends to the
+   whole list. An ssh `--host` relay passes the far side's 76 through. If the recheck capture after that Enter
    cannot be read (refused, for example 403, no readable pane, or a body that
    carries `what_to_do` at any status, 200 included), it ends
    `submit-unconfirmed` (effect remedy `submitted-unconfirmed`) with exit code 76,

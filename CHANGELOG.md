@@ -14,7 +14,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - Symptom: `rig send --verify` typed the message, saw it still staged at the prompt, and its one guarded Enter failed (a stalled daemon, an unfinished peer proof, a lost answer). The command then printed "The command and credential were not sent" with advice to retry, and exited 1. A sender that believed it sent the message twice. In a fan-out the same failure also dropped every other recipient's result.
 - Now a failed Enter is reported as the Enter's failure: `Typed to <seat>, still staged (not submitted)` (or `Submitted to <seat>, unconfirmed` when the Enter may have arrived), "Do not resend", and the `rig capture` command to look with. JSON carries `ok: false`, the outcome, and `effectCheck.remedy` (`submit-not-sent` is new). A fan-out reports every recipient.
-- **Behaviour change:** every `--verify` send whose text was seen at the prompt and not confirmed submitted now exits **76** instead of 1, on one seat, a fan-out, and an http or ssh `--host`. 1, 2 and 75 keep their meaning. `rig send --help` lists all of them. A caller that tests only for non-zero is unaffected.
+- **Behaviour change:** every `--verify` send whose text was seen at the prompt and not confirmed submitted now exits **76** instead of 1, on one seat, a fan-out, and an http or ssh `--host`. 1, 2 and 75 keep their meaning, and only 75 proves that nothing was sent: after 1 or 2, read each recipient's line before any resend. `rig send --help` lists all of them. A caller that tests only for non-zero is unaffected.
 
 ### A Codex seat's Code Mode is Codex's own code mode (workspaces-vf4pb.4)
 

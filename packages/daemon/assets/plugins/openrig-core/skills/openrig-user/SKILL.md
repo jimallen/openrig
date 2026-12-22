@@ -840,7 +840,7 @@ queue-side surface, not `rig send`.
 `--verify` delivery outcomes (v0.3.3+):
 - `delivered` — text + Enter both succeeded and capture re-confirmed the body landed.
 - `rendered-unconfirmed` — text + Enter both succeeded but capture could not re-confirm the body (TUI redraw race or scroll). The message landed; the post-send re-check could not prove it. Treat as landed-but-unconfirmable, NOT failure.
-- `failed` — the send transport itself failed.
+- `failed` — the send itself failed. If only its Enter failed, the text is already at the prompt: look before sending again.
 
 The legacy `Verified: yes/no` line is preserved verbatim (parser/test
 compatibility). A new `Delivery: <outcome>` line carries the named outcome
@@ -849,14 +849,19 @@ above.
 Observed operator nuance for `--verify`:
 - `Sent to ...` + `Verified: yes` (`Delivery: delivered`) = strong positive delivery evidence.
 - `Sent to ...` + `Verified: no` + `Delivery: rendered-unconfirmed` = the message landed; capture could not re-prove it. Don't blind-retry — check reply / `rig capture` / transcript before sending again.
-- `Sent to ...` + `Verified: no` + `Delivery: failed` = send-transport failure.
-- no `Sent to ...` line or a hard error = send failure.
+- `Sent to ...` + `Verified: no` + `Delivery: failed` = the send failed. Look with `rig capture` before sending again.
+- no `Sent to ...` line = not confirmed delivered. **It does not mean that nothing arrived.** Read the line you got instead:
+  - `Typed to <session>, still staged (not submitted)` or `Submitted to <session>, unconfirmed`: the text reached the prompt. Do not resend.
+  - `Accepted ...` or `Retained ...`: OpenRig holds the message for the seat. Do not resend.
+  - `Delivery UNCONFIRMED`, or an error that does not say the message was not sent: it may have arrived. Look with `rig capture` first.
+  - an error that says the message was not sent, or a refusal before anything was typed: nothing arrived.
+- to several recipients: there is one line per recipient. Read each one before any resend, and send again only to the recipients that got nothing, never to the whole list.
 
 Exit codes of `rig send` (a script reads these before it decides to send again):
 - `0`: sent, or accepted and held for the seat; the output says which.
-- `1`: refused, failed or unconfirmed. Read the output before sending again. In a fan-out, at least one recipient failed or could not be checked; the rows say which.
-- `2`: the daemon answered with a server error.
-- `75`: NOT SENT. The daemon stalled before the message left this host; retrying is safe.
+- `1`: refused, failed or unconfirmed. **It does not prove that nothing arrived**: read the output before sending again. In a fan-out, at least one recipient failed or could not be checked, and another may already have the text, submitted or still staged: read each recipient's line, and never resend to the whole list.
+- `2`: the daemon answered with a server error. The text may already be at the prompt (its Enter failed): look with `rig capture <session>` before sending again.
+- `75`: NOT SENT, the only code that proves it. The daemon stalled before the message left this host; retrying is safe.
 - `76` (only with `--verify`): the text **is at the target's prompt**, but it was not submitted, or its submission is not confirmed. **Do not resend it: a second send arrives twice.** Look with `rig capture <session>` (add `--host <id>` for a remote seat). The output starts `Typed to <session>, still staged (not submitted)` or `Submitted to <session>, unconfirmed`; in JSON, `outcome` is `staged-not-consumed` or `submit-unconfirmed`, and `effectCheck.remedy` says why.
 
 When you get `Verified: no`, do not immediately retry blindly. First check one of:

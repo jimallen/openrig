@@ -138,7 +138,7 @@ export function captureRechecks(target: { session?: string; to?: readonly string
 const NOT_SENT_STALL_EXIT = 75;
 /**
  * workspaces-5zkyt: with --verify, the text reached the target's prompt and was seen there, but it is still staged, or whether it was
- * submitted is unknown. Its own code, so a caller never reads it as "nothing was delivered" (1, 2, 75) and sends the text again.
+ * submitted is unknown. Its own code, so a caller knows not to send the text again. Only 75 proves that nothing was sent; 1 and 2 do not.
  */
 const STAGED_NOT_SUBMITTED_EXIT = 76;
 
@@ -380,7 +380,8 @@ Exit codes:
   1   Refused, failed, or unconfirmed: read the output before you send again. In a
       fan-out it means at least one recipient failed or could not be checked; the rows
       say which, and another recipient may still have the text.
-  2   The daemon answered with a server error.
+  2   The daemon answered with a server error. The text may already be at the prompt:
+      look with 'rig capture <session>' before you send again.
   75  NOT SENT: the daemon stalled before the message left this host. Safe to retry.
   76  Only with --verify: the text is at the target's prompt but was not submitted, or
       its submission is not confirmed. Do NOT resend it: a second send arrives twice.
