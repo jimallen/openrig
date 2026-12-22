@@ -86,6 +86,15 @@ test('requires the actual runner ledger to agree with the returned result', () =
   assert.throws(() => verifyRun('healthy', 0, { ...green, records: [red.result] }));
   assert.throws(() => verifyRun('healthy', 1, green));
 });
+// Each row differs from an accepted run in its verdict alone (the exit code and the ledger agree with it), so only the verdict check can refuse it.
+test('a verdict that is not the one the run must have is refused, whatever the exit code says', () => {
+  for (const verdict of ['FAIL', 'HEALTHY_ONLY', 'NOT_RUN', '']) {
+    assert.throws(() => verifyRun('healthy', 0, report('healthy', { ...green.result, verdict })), verdict);
+  }
+  for (const verdict of ['PASS', 'HEALTHY_ONLY', 'NOT_RUN', '']) {
+    assert.throws(() => verifyRun('lost-baton', 1, report('lost-baton', { ...red.result, verdict }, red.fault)), verdict);
+  }
+});
 test('a passing-only case admits only a clean PASS of its own scenario', () => {
   for (const [caseName, { scenario }] of Object.entries(PASSING_CASES)) {
     const result = { scenario, verdict: 'PASS' };
@@ -94,9 +103,14 @@ test('a passing-only case admits only a clean PASS of its own scenario', () => {
     const fail = { ...result, verdict: 'FAIL', failedStep: 2 };
     /** @type {[number, import('../packages/test-system/ci/result.mjs').ScenarioReport][]} */
     const rejected = [
+      ...['FAIL', 'HEALTHY_ONLY', 'NOT_RUN', ''].map(/** @returns {[number, import('../packages/test-system/ci/result.mjs').ScenarioReport]} */ (verdict) => {
+        const other = { ...result, verdict };
+        return [0, { ...pass, result: other, records: [other] }];
+      }),
       [1, { ...pass, result: fail, records: [fail] }],
       [1, pass],
       [2, { ...pass, error: 'startup failed' }],
+      [0, { ...pass, error: 'teardown failed' }],
       [0, { ...pass, mode: 'lost-baton' }],
       [0, { ...pass, caseName: 'library' }],
       [0, { ...pass, scenarioSha256: undefined }],
