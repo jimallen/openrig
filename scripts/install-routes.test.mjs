@@ -19,15 +19,20 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const INSTALL = /npm\s+(?:install|i)\s+(?:-g|--global)\s+@openrig\/cli\b/g;
 const UMASKED = "umask 022 && ";
 
+/** @param {string} f */
 const isHistory = (f) => f === "CHANGELOG.md" || f.startsWith("docs/releases/");
+/** @param {string} f */
 const isTest = (f) => /\.test\.[cm]?[jt]sx?$/.test(f) || /(^|\/)test\//.test(f);
+/** @param {string} line */
 const isComment = (line) => /^\s*(\/\/|\/\*|\*)/.test(line);
+/** @param {string} f */
 const isText = (f) => /\.(md|json|ya?ml|txt|sh|[cm]?[jt]sx?)$/.test(f) || /^scripts\/[^/.]+$/.test(f);
 
 /** Every install of @openrig/cli in the tracked tree's live routes, each as file:line plus whether it runs under umask 022. */
 function installRoutes() {
   const tracked = execFileSync("git", ["-C", REPO, "ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean);
   const scanned = tracked.filter((f) => isText(f) && !isHistory(f) && !isTest(f) && f !== "scripts/install.sh");
+  /** @type {Array<{ at: string, umasked: boolean }>} */
   const routes = [];
   for (const f of scanned) {
     let text;
@@ -54,5 +59,7 @@ test("the product-factory bootstrap installs the artifact under umask 022", () =
   const script = readFileSync(join(REPO, "scripts/bootstrap-product-factory-vps.sh"), "utf8");
   const installs = script.split("\n").filter((l) => !/^\s*#/.test(l) && /npm install -g/.test(l));
   assert.equal(installs.length, 1, "one install line");
-  assert.match(installs[0].replace(/\$\{([A-Z_]+)\}/g, '$$$1'), /bash -lc "umask 022 && \{ npm install -g '\$ARTIFACT' \|\| sudo npm install -g '\$ARTIFACT'; \}"/);
+  const [installLine] = installs;
+  assert.ok(installLine !== undefined, "one install line");
+  assert.match(installLine.replace(/\$\{([A-Z_]+)\}/g, '$$$1'), /bash -lc "umask 022 && \{ npm install -g '\$ARTIFACT' \|\| sudo npm install -g '\$ARTIFACT'; \}"/);
 });

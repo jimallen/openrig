@@ -31,6 +31,12 @@ function makeRepo() {
   return { root, stubRoot };
 }
 
+/**
+ * @param {string} root
+ * @param {string} stubRoot
+ * @param {string} outDir
+ * @returns {{ gitSha?: string, openrigSha: string, nodeVersion: string, baseImagePath: string, stubAssetsRoot: string, stubAssetFiles: string[], outDir: string }}
+ */
 function baseArgs(root, stubRoot, outDir) {
   return {
     gitSha: "9cf781060000000000000000000000000000000",

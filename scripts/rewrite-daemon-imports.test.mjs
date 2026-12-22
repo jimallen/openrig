@@ -12,10 +12,17 @@ scrubInheritedGitEnv();
 
 
 // A miniature staged CLI package: daemon exports map, staged daemon/dist and compiled CLI/TUI JS.
+/**
+ * @param {Readonly<Record<string, string>>} files
+ */
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), "rewrite-daemon-imports-"));
   const daemonPackageJsonPath = join(root, "daemon-src", "package.json");
   const cliDir = join(root, "cli");
+  /**
+   * @param {string} path
+   * @param {string} text
+   */
   const write = (path, text) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
@@ -31,6 +38,7 @@ function fixture(files) {
   write(join(cliDir, "daemon", "dist", "attention-surface.js"), "export const a = 1;\n");
   write(join(cliDir, "daemon", "dist", "crash-cart-surface.js"), "export const c = 1;\n");
   for (const [path, text] of Object.entries(files)) write(join(cliDir, path), text);
+  /** @param {string} path */
   const read = (path) => readFileSync(join(cliDir, path), "utf8");
   return { root, cliDir, daemonPackageJsonPath, read };
 }
@@ -171,6 +179,7 @@ test("fails on an unmapped subpath hidden behind a comment", () => {
 });
 
 test("fails on a non-literal module argument naming the package, and on unparseable files", () => {
+  /** @type {Array<[string, RegExp]>} */
   const cases = [
     ['const x = import("@openrig/daemon/" + name);\n', /non-literal module argument/],
     ["const x = import(`@openrig/daemon/${name}`);\n", /non-literal module argument/],
@@ -193,8 +202,18 @@ test("fails on a non-literal module argument naming the package, and on unparsea
 const SCRIPT = fileURLToPath(new URL("./rewrite-daemon-imports.mjs", import.meta.url));
 const REPO_NODE_MODULES = fileURLToPath(new URL("../node_modules", import.meta.url));
 
+/**
+ * @param {string} parent
+ * @param {string} name
+ * @param {string} compiled
+ * @returns {string}
+ */
 function miniatureRepo(parent, name, compiled) {
   const root = join(parent, name);
+  /**
+   * @param {string} path
+   * @param {string} text
+   */
   const write = (path, text) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
@@ -208,14 +227,16 @@ function miniatureRepo(parent, name, compiled) {
   return root;
 }
 
+/** @param {string} root */
 const runDirect = (root) => spawnSync(process.execPath, [join(root, "scripts", "rewrite-daemon-imports.mjs")],
-  { encoding: "utf8", env: { PATH: process.env.PATH } });
+  { encoding: "utf8", env: { PATH: process.env["PATH"] } });
 
 test("runs when executed directly from paths with spaces, # or a symlinked parent", () => {
   const parent = realpathSync(mkdtempSync(join(tmpdir(), "rewrite-direct-")));
   const linked = join(realpathSync(tmpdir()), `rewrite-direct-link-${process.pid}`);
   try {
     symlinkSync(parent, linked);
+    /** @type {Array<[string, string]>} */
     const cases = [["plain", parent], ["with space", parent], ["with#hash", parent], ["space and #hash", parent], ["via link", linked]];
     for (const [name, base] of cases) {
       const root = miniatureRepo(parent, name, 'import { a } from "@openrig/daemon/attention";\n');

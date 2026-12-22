@@ -2,18 +2,26 @@ import { chmodSync, copyFileSync, mkdirSync, readdirSync, statSync } from "node:
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-/** Finish a compiled workspace with the same assets/modes on every host. */
+/**
+ * Finish a compiled workspace with the same assets/modes on every host.
+ * @param {string} root
+ * @param {string | undefined} workspace
+ * @param {string} [platform]
+ * @returns {void}
+ */
 export function prepareWorkspaceBuild(root, workspace, platform = process.platform) {
-  if (workspace !== "cli" && workspace !== "tui") throw new Error(`Unknown workspace: ${workspace}`);
+  if (workspace !== "cli" && workspace !== "tui") throw new Error(`Unknown workspace: ${String(workspace)}`);
   const dir = path.join(root, "packages", workspace);
   const entry = path.join(dir, "dist", workspace === "cli" ? "bin-wrapper.js" : "main.js");
   const mode = statSync(entry).mode;
   if (platform !== "win32") chmodSync(entry, mode | 0o111);
   if (workspace === "tui") return;
-  for (const [source, target, extension] of [
+  /** @type {Array<[string, string, string]>} */
+  const assetCopies = [
     ["src/schemas", "dist/schemas", ".json"],
     ["src/lib/scope-templates", "dist/lib/scope-templates", ".md"],
-  ]) {
+  ];
+  for (const [source, target, extension] of assetCopies) {
     const destination = path.join(dir, target);
     mkdirSync(destination, { recursive: true });
     let copied = 0;

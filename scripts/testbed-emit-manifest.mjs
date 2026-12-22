@@ -17,7 +17,36 @@ import { fileURLToPath } from "node:url";
 import { computeTestbedManifest } from "./testbed-manifest.mjs";
 import { deriveStubAssetsHash, readBaseImage, TestbedBuildInputsError } from "./testbed-build-inputs.mjs";
 
-/** Deterministic 2-space JSON with a trailing newline — the byte-stable artifact form. */
+/** @import { TestbedManifest } from "./testbed-manifest.mjs" */
+/** @import { StubAssetsReceipt } from "./testbed-build-inputs.mjs" */
+
+/**
+ * A non-null object (an array counts: its missing fields fail the same loud checks).
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isObjectLike(value) {
+  return value !== null && typeof value === "object";
+}
+
+/**
+ * One required path option: a non-empty string, or a loud failure naming the option.
+ * @param {string} name
+ * @param {unknown} value
+ * @returns {string}
+ */
+function requireNonEmptyString(name, value) {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new TestbedBuildInputsError(`emitTestbedManifest requires a non-empty '${name}'`);
+  }
+  return value;
+}
+
+/**
+ * Deterministic 2-space JSON with a trailing newline — the byte-stable artifact form.
+ * @param {unknown} value
+ * @returns {string}
+ */
 function stableJson(value) {
   return JSON.stringify(value, null, 2) + "\n";
 }
@@ -25,19 +54,17 @@ function stableJson(value) {
 /**
  * Gather the testbed image manifest identity and write manifest.json + the stub-assets census
  * receipt into outDir.
- * @returns {{ manifest: object, receipt: object, manifestPath: string, receiptPath: string }}
+ * @param {unknown} opts
+ * @returns {{ manifest: TestbedManifest, receipt: StubAssetsReceipt, manifestPath: string, receiptPath: string }}
  */
 export function emitTestbedManifest(opts) {
-  if (opts === null || typeof opts !== "object") {
+  if (!isObjectLike(opts)) {
     throw new TestbedBuildInputsError("emitTestbedManifest requires an options object");
   }
-  const { gitSha, openrigSha, nodeVersion, baseImagePath, stubAssetsRoot, stubAssetFiles, outDir } = opts;
-
-  for (const [name, val] of Object.entries({ baseImagePath, stubAssetsRoot, outDir })) {
-    if (typeof val !== "string" || val.trim().length === 0) {
-      throw new TestbedBuildInputsError(`emitTestbedManifest requires a non-empty '${name}'`);
-    }
-  }
+  const { gitSha, openrigSha, nodeVersion, stubAssetFiles } = opts;
+  const baseImagePath = requireNonEmptyString("baseImagePath", opts["baseImagePath"]);
+  const stubAssetsRoot = requireNonEmptyString("stubAssetsRoot", opts["stubAssetsRoot"]);
+  const outDir = requireNonEmptyString("outDir", opts["outDir"]);
 
   // Base digest — from the host-resolved pin slot (readBaseImage enforces the digest fence).
   const base = readBaseImage(baseImagePath);
@@ -85,11 +112,13 @@ if (isMainModule()) {
     process.exit(2);
   }
   try {
+    /** @type {unknown} */
     const inputs = JSON.parse(readFileSync(inputsPath, "utf8"));
-    const { manifestPath, receiptPath, manifest } = emitTestbedManifest({ ...inputs, outDir });
+    const inputFields = isObjectLike(inputs) ? inputs : {};
+    const { manifestPath, receiptPath, manifest } = emitTestbedManifest({ ...inputFields, outDir });
     console.error(`[testbed] wrote ${manifestPath} (${manifest.image}) + ${receiptPath}`);
   } catch (err) {
-    console.error(`[testbed] manifest emit failed: ${err.message}`);
+    console.error(`[testbed] manifest emit failed: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
   }
 }

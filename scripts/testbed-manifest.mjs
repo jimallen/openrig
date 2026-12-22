@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 /** Loud, typed failure — a missing/invalid identity input must fail, never a silent partial
  *  manifest that would look build-clean while omitting an identity field. */
 export class TestbedManifestError extends Error {
+  /** @param {string} message */
   constructor(message) {
     super(message);
     this.name = "TestbedManifestError";
@@ -29,32 +30,69 @@ export const TESTBED_IMAGE_NAME = "openrig-testbed";
 /** The manifest schema id — bumped only on a breaking manifest-shape change. */
 export const TESTBED_MANIFEST_SCHEMA = "openrig-testbed-manifest/v1";
 
-/** The identity fields that define a testbed image build (all required, all non-empty). */
-const IDENTITY_FIELDS = ["baseDigest", "nodeVersion", "openrigSha", "stubAssetsHash", "gitSha"];
+/**
+ * The identity fields that define a testbed image build (all required, all non-empty).
+ * @typedef {{ baseDigest: string, nodeVersion: string, openrigSha: string, stubAssetsHash: string, gitSha: string }} TestbedIdentity
+ */
+
+/**
+ * The reproducible manifest: schema + image tag + the identity fields + the content digest.
+ * @typedef {{ schema: string, image: string } & TestbedIdentity & { manifestDigest: string }} TestbedManifest
+ */
+
+/**
+ * A non-null, non-array object.
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isPlainRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * One required identity field: a non-empty string, or a loud failure naming the field.
+ * @param {Record<string, unknown>} inputs
+ * @param {keyof TestbedIdentity} field
+ * @returns {string}
+ */
+function requiredIdentityField(inputs, field) {
+  const raw = inputs[field];
+  if (typeof raw !== "string" || raw.trim().length === 0) {
+    throw new TestbedManifestError(`testbed manifest input '${field}' is required (non-empty string)`);
+  }
+  return raw;
+}
 
 /** Deterministic JSON with recursively sorted keys — the byte-stable form the digest is
  *  taken over (two objects with the same entries serialize identically regardless of key
- *  insertion order). */
+ *  insertion order).
+ * @param {unknown} value
+ * @returns {string}
+ */
 export function canonicalJson(value) {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (!isPlainRecord(value) && !Array.isArray(value)) return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   const keys = Object.keys(value).sort();
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(",")}}`;
 }
 
-/** Compute the reproducible testbed image manifest from its identity inputs. */
+/**
+ * Compute the reproducible testbed image manifest from its identity inputs.
+ * @param {unknown} inputs
+ * @returns {TestbedManifest}
+ */
 export function computeTestbedManifest(inputs) {
-  if (inputs === null || typeof inputs !== "object" || Array.isArray(inputs)) {
+  if (!isPlainRecord(inputs)) {
     throw new TestbedManifestError("testbed manifest inputs must be an object");
   }
-  const identity = {};
-  for (const field of IDENTITY_FIELDS) {
-    const raw = inputs[field];
-    if (typeof raw !== "string" || raw.trim().length === 0) {
-      throw new TestbedManifestError(`testbed manifest input '${field}' is required (non-empty string)`);
-    }
-    identity[field] = raw;
-  }
+  /** @type {TestbedIdentity} */
+  const identity = {
+    baseDigest: requiredIdentityField(inputs, "baseDigest"),
+    nodeVersion: requiredIdentityField(inputs, "nodeVersion"),
+    openrigSha: requiredIdentityField(inputs, "openrigSha"),
+    stubAssetsHash: requiredIdentityField(inputs, "stubAssetsHash"),
+    gitSha: requiredIdentityField(inputs, "gitSha"),
+  };
 
   // The digested payload is the schema + the identity fields (NOT the digest itself). Taken
   // over canonical JSON so the digest is order-independent + forgery-resistant.

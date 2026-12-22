@@ -24,6 +24,7 @@ function cleanupFunction() {
   return text.slice(start, end + 2);
 }
 
+/** @param {Readonly<Record<string, string>>} vars */
 function runCleanup(vars) {
   const script = `set -euo pipefail\n${Object.entries(vars).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join("\n")}\n${cleanupFunction()}\ncleanup\n`;
   execFileSync("bash", ["-c", script], { stdio: "pipe" });

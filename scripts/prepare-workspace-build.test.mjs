@@ -23,7 +23,9 @@ test("CLI build copies assets and root documents without shell utilities", () =>
     };
     for (const [name, content] of Object.entries(files)) writeFileSync(path.join(root, name), content);
     prepareWorkspaceBuild(root, "cli", process.platform);
-    for (const [name, content] of [["dist/schemas/spec.json", "{}"], ["dist/lib/scope-templates/team.md", "team"], ["LICENSE", "license"], ["README.md", "readme"]])
+    /** @type {Array<[string, string]>} */
+    const expectedFiles = [["dist/schemas/spec.json", "{}"], ["dist/lib/scope-templates/team.md", "team"], ["LICENSE", "license"], ["README.md", "readme"]];
+    for (const [name, content] of expectedFiles)
       assert.equal(readFileSync(path.join(root, "packages/cli", name), "utf8"), content);
     assert.throws(() => readFileSync(path.join(root, "packages/cli/dist/schemas/ignored.txt")));
     assert.equal(existsSync(path.join(root, "packages/cli/dist/schemas/.hidden.json")), false);
@@ -53,7 +55,8 @@ test("CLI preparation follows file symlinks like the old cp glob", t => {
       symlinkSync(path.join(root, "schema-source.txt"), path.join(root, "packages/cli/src/schemas/linked.json"), "file");
       symlinkSync(path.join(root, "template-source.txt"), path.join(root, "packages/cli/src/lib/scope-templates/linked.md"), "file");
     } catch (error) {
-      if (process.platform === "win32" && ["EPERM", "EACCES"].includes(error.code)) {
+      const code = error instanceof Error && "code" in error ? error.code : undefined;
+      if (process.platform === "win32" && typeof code === "string" && ["EPERM", "EACCES"].includes(code)) {
         t.skip("Windows file-symlink privilege unavailable; requires POSIX validation"); return;
       }
       throw error;
@@ -66,10 +69,12 @@ test("CLI preparation follows file symlinks like the old cp glob", t => {
 });
 
 test("CLI preparation fails when a source glob would have no matches", () => {
-  for (const [source, other, extension] of [
+  /** @type {Array<[string, string, string]>} */
+  const cases = [
     ["src/schemas", "src/lib/scope-templates/team.md", ".json"],
     ["src/lib/scope-templates", "src/schemas/spec.json", ".md"],
-  ]) {
+  ];
+  for (const [source, other, extension] of cases) {
     const root = cliFixture();
     try {
       writeFileSync(path.join(root, "packages/cli", other), "fixture");

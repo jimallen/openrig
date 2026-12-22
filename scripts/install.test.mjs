@@ -11,6 +11,10 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 scrubInheritedGitEnv();
 
 
+/** @import { TestContext } from "node:test" */
+
+/** @typedef {ReturnType<typeof fixture>} Fixture */
+
 const script = path.join(import.meta.dirname, "install.sh");
 const source = fs.readFileSync(script, "utf8");
 const nodeAdvice = [
@@ -21,6 +25,10 @@ const nodeAdvice = [
   "https://github.com/mvschwarz/openrig/blob/main/docs/reference/getting-started.md",
 ];
 
+/**
+ * @param {TestContext} t
+ * @param {Record<string, string>} [overrides]
+ */
 function fixture(t, overrides = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-install-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -37,6 +45,10 @@ console.log("ABI native output");
 console.error("ABI native detail");
 process.exitCode = Number(process.env.ABI_EXIT || 0);
 `);
+  /**
+   * @param {string} file
+   * @param {string} body
+   */
   const write = (file, body) => fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   // A node -e script is logged as one entry ("node:-e"), not its lines.
   write(path.join(bin, "node"), 'if [ "$1" = -e ]; then printf "node:-e\\n" >>"$TEST_LOG"; else printf "node:%s\\n" "$*" >>"$TEST_LOG"; fi; if [ "$1" = --version ]; then printf "v22.22.1\\n"; else exec "$TEST_NODE" "$@"; fi');
@@ -63,13 +75,19 @@ case "$*" in
     printf 'Next steps: choose providers, then rig up\n'; exit "\${SETUP_EXIT:-0}" ;;
   *) exit 93 ;;
 esac`);
+  /** @type {{ PATH: string, TEST_LOG: string, [name: string]: string }} */
   const env = { PATH: bin, HOME: dir, TEST_PREFIX: prefix, TEST_MODULES: modules, TEST_NODE: process.execPath, TEST_NPM_VERSION: "10.9.4", TEST_LOG: path.join(dir, "calls"), ...overrides };
   const pkg = path.join(modules, "@openrig", "cli");
   return { dir, bin, prefix, checker, pkg, env,
     calls: () => fs.existsSync(env.TEST_LOG) ? fs.readFileSync(env.TEST_LOG, "utf8").trim().split("\n") : [],
     // The call log without the umask lines (rows about the umask read those themselves).
     steps: () => (fs.existsSync(env.TEST_LOG) ? fs.readFileSync(env.TEST_LOG, "utf8").trim().split("\n") : []).filter(x => !/^(npm|setup)-umask:/.test(x)),
+    /** @param {...string} args */
     run: (...args) => spawnSync("/bin/sh", [script, ...args], { env, encoding: "utf8", timeout: 10000 }),
+    /**
+     * @param {string} mask
+     * @param {...string} args
+     */
     runUnderUmask: (mask, ...args) => spawnSync("/bin/sh", ["-c", `umask ${mask}; exec /bin/sh "$0" "$@"`, script, ...args], { env, encoding: "utf8", timeout: 10000 }),
   };
 }
@@ -96,14 +114,18 @@ for (const tool of ["node", "npm"]) test(`missing ${tool} reports the prerequisi
   assert.deepEqual(f.calls(), []);
 });
 
-for (const [variable, code, step, command] of [
+/** @typedef {[variable: string, code: number, step: number, command: string]} FailureCase */
+
+/** @type {FailureCase[]} */
+const failureCases = [
   ["INSTALL_EXIT", 37, 2, "npm install -g @openrig/cli"],
   ["PREFIX_EXIT", 38, 2, "npm prefix -g"],
   ["ROOT_EXIT", 45, 2, "npm root -g"],
   ["ABI_EXIT", 44, 2, "check-abi.mjs"],
   ["PREVIEW_EXIT", 39, 3, "setup --dry-run"],
   ["SETUP_EXIT", 40, 4, "setup"],
-]) test(`${command} failure preserves status and native output`, t => {
+];
+for (const [variable, code, step, command] of failureCases) test(`${command} failure preserves status and native output`, t => {
   const f = fixture(t, { [variable]: String(code) });
   const r = f.run();
   assert.equal(r.status, code, r.stderr);
@@ -168,9 +190,11 @@ test("the actual HTTP download piped to sh preserves setup failure", async t => 
   assert.equal(curl.status, 0, "curl is required for the pipe control");
   fs.symlinkSync(curl.stdout.trim(), path.join(f.bin, "curl"));
   const server = http.createServer((_req, res) => res.end(source));
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  await new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve(undefined)));
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const url = `http://127.0.0.1:${server.address().port}/install.sh`;
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object", "the server listens on a port");
+  const url = `http://127.0.0.1:${address.port}/install.sh`;
   const child = spawn("/bin/sh", ["-c", 'curl -fsS --max-time 5 "$1" | /bin/sh', "pipe-test", url], { env: f.env, stdio: ["ignore", "pipe", "pipe"] });
   let stdout = "", stderr = "";
   child.stdout.on("data", b => { stdout += b; });
@@ -187,6 +211,7 @@ test("the actual HTTP download piped to sh preserves setup failure", async t => 
 
 // workspaces-ix8: after the release-7 deploy, the installed @openrig/cli was 0775 (an npm global install under umask 002), and a launch
 // refused the specs it ships (rig doctor spec_source_folders FAIL, startup_source_untrusted).
+/** @param {string} p */
 const mode = (p) => fs.lstatSync(p).mode & 0o777;
 
 test("a group-writable installed package is narrowed: files and folders lose group and other write, links and what they name do not change", t => {
@@ -204,7 +229,9 @@ test("a group-writable installed package is narrowed: files and folders lose gro
   fs.mkdirSync(outsideDir);
   fs.symlinkSync(outsideFile, path.join(f.pkg, "link-to-file"));
   fs.symlinkSync(outsideDir, path.join(f.pkg, "link-to-dir"));
-  for (const [p, m] of [[specs, 0o775], [path.join(f.pkg, "daemon"), 0o775], [f.pkg, 0o777], [spec, 0o664], [open, 0o666], [outsideFile, 0o666], [outsideDir, 0o777]]) fs.chmodSync(p, m);
+  /** @type {Array<[string, number]>} */
+  const modes = [[specs, 0o775], [path.join(f.pkg, "daemon"), 0o775], [f.pkg, 0o777], [spec, 0o664], [open, 0o666], [outsideFile, 0o666], [outsideDir, 0o777]];
+  for (const [p, m] of modes) fs.chmodSync(p, m);
   const r = f.run();
   assert.equal(r.status, 0, r.stderr);
   assert.equal(mode(specs).toString(8), "755");
@@ -253,10 +280,12 @@ test("a hard-linked file in the installed package stops the install, named, and 
 });
 
 // verify-sec2 (ix8 F3): a package root that is a link (or not a folder) stops the install; nothing behind it changes.
-for (const [label, make] of [
+/** @type {Array<[string, (f: Fixture, outsideDir: string) => void]>} */
+const packageRootCases = [
   ["a symbolic link to a folder", (f, outsideDir) => { fs.renameSync(f.pkg, outsideDir); fs.symlinkSync(outsideDir, f.pkg); }],
   ["a regular file", (f) => { fs.rmSync(f.pkg, { recursive: true }); fs.writeFileSync(f.pkg, "not a folder\n"); }],
-]) test(`a package root that is ${label} stops the install, named, and nothing behind it changes`, t => {
+];
+for (const [label, make] of packageRootCases) test(`a package root that is ${label} stops the install, named, and nothing behind it changes`, t => {
   const f = fixture(t);
   const outsideDir = path.join(f.dir, "outside-dir");
   const open = path.join(f.pkg, "open.txt");
@@ -272,11 +301,16 @@ for (const [label, make] of [
 
 // Jim's decision ("Close it properly"): the race between the walk and the change is closed on the descriptor. A --require hook (scratch
 // only) swaps the entry at the moment it is opened: it must be refused, and whatever the swap pointed at must keep its mode.
+/**
+ * @param {Fixture} f
+ * @param {string} body
+ */
 function hook(f, body) {
   const file = path.join(f.dir, "hook.cjs");
   fs.writeFileSync(file, `const fs = require("fs"), path = require("path");\n${body}\n`);
-  f.env.NODE_OPTIONS = `--require ${file}`;
+  f.env["NODE_OPTIONS"] = `--require ${file}`;
 }
+/** @param {string} replace */
 const swapAtOpen = (replace) => `const realOpen = fs.openSync; let done = false;
 fs.openSync = function (name, ...rest) {
   if (!done && path.basename(String(name)) === "victim.txt") { done = true; ${replace} }
@@ -404,15 +438,27 @@ test("the install refuses to run as root, before anything is installed", t => {
 
 test("the narrowing code itself refuses to run as root", t => {
   const f = fixture(t);
-  const js = /^install_narrow_js=.*<<'NARROW_JS'\n([\s\S]*?)\nNARROW_JS$/m.exec(source)[1] + '\n';
+  const js = narrowJs();
   hook(f, `process.getuid = () => 0;`);
-  const r = spawnSync(process.execPath, ["-e", js, f.pkg], { env: { ...process.env, NODE_OPTIONS: f.env.NODE_OPTIONS }, encoding: "utf8" });
+  const r = spawnSync(process.execPath, ["-e", js, f.pkg], { env: { ...process.env, NODE_OPTIONS: f.env["NODE_OPTIONS"] }, encoding: "utf8" });
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /not narrowed: refusing to run as root/);
 });
 
+/**
+ * The narrowing script embedded in install.sh.
+ * @returns {string}
+ */
+function narrowJs() {
+  const match = /^install_narrow_js=.*<<'NARROW_JS'\n([\s\S]*?)\nNARROW_JS$/m.exec(source);
+  assert.ok(match, "install.sh embeds the narrowing script");
+  const body = match[1];
+  assert.ok(body !== undefined, "the embedded narrowing script has a body");
+  return body + "\n";
+}
+
 // One code in two repos: ~/.agents scripts/openrig-deploy embeds the same text and pins the same sha256 (workspaces-ocb).
 test("the narrowing code is the one pinned for both install.sh and openrig-deploy", () => {
-  const js = /^install_narrow_js=.*<<'NARROW_JS'\n([\s\S]*?)\nNARROW_JS$/m.exec(source)[1] + '\n';
+  const js = narrowJs();
   assert.equal(crypto.createHash("sha256").update(js).digest("hex"), "14dc59b8b7190e0530b037cc79c42eac71dd4a9a4a79279cd9e352c41a3051a6");
 });

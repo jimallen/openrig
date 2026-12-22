@@ -123,6 +123,7 @@ test("workspaces-hmi4: container effect proof gives hc its own XDG_RUNTIME_DIR a
   assert.match(text, /bash -lc\s+\\\n\s*"\$\{load_script\}"/, 'the container must run the captured script');
   assert.ok(m, "must have a quoted heredoc container effect-proof command");
   const cmd = m[1];
+  assert.ok(cmd !== undefined, "the quoted heredoc must capture the container effect-proof command");
   assert.match(cmd, /\bexport\s+XDG_RUNTIME_DIR=/, "must set XDG_RUNTIME_DIR inside the container so hc starts cleanly");
   assert.match(cmd, /\bexport\s+OPENRIG_HOME=/, "must set a non-default OPENRIG_HOME so 06u5 D2 honours the test listener");
   assert.doesNotMatch(cmd, /OPENRIG_HOME=[^;]*\/\.openrig\b/, "OPENRIG_HOME must not be the default ~/.openrig");
@@ -170,7 +171,9 @@ else if(args[0]==='rm'){
   fs.unlinkSync(marker);
 }else process.exit(8);
 `, { mode: 0o755 });
-    for (const [mode, status] of [["success", 0], ["failure", 7], ["timeout", 124]]) {
+    /** @type {Array<[string, number]>} */
+    const loadCases = [["success", 0], ["failure", 7], ["timeout", 124]];
+    for (const [mode, status] of loadCases) {
       const out = join(root, mode), marker = join(root, "container");
       const run = spawnSync("/bin/bash", [join(root, "scripts/build-testbed-image.sh"), out], {
         env: { PATH: `${join(root, "bin")}:/usr/bin:/bin`, HOME: root, TMPDIR: root, LOAD_CASE: mode, FAKE_CONTAINER: marker },

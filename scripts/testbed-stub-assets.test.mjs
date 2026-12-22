@@ -24,6 +24,10 @@ const LIST = join(REPO_ROOT, "docker/testbed/stub-assets.list");
 // The SAME comment-tolerant parse the build verb feeds the census (strip #.* , trim, drop
 // blanks — build-testbed-image.sh's node -e / while-read), so the test's census == the
 // build's census exactly.
+/**
+ * @param {string} path
+ * @returns {string[]}
+ */
 function parseCensus(path) {
   return readFileSync(path, "utf8")
     .split("\n")

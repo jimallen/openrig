@@ -32,8 +32,14 @@ if (!cliDir || !expectedSha || !/^[0-9a-f]{40}$/.test(expectedSha)) {
   process.exit(2);
 }
 const cli = resolve(cliDir);
+/** @param {string} p */
 const sha256 = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
+/**
+ * @param {string} msg
+ * @returns {never}
+ */
 const fail = (msg) => { console.error(`FAIL: ${msg}`); process.exit(1); };
+/** @param {string} msg */
 const ok = (msg) => console.log(`ok: ${msg}`);
 
 // ---- 1. package identity (guard finding 2) ----
@@ -60,24 +66,52 @@ ok("assembled daemon/policies/builtin: exactly the known five, all authority has
 // ---- 3. compiled assembled startup boundary (guard finding 1) ----
 const home = mkdtempSync(join(tmpdir(), "builtins-probe-home-"));
 const state = mkdtempSync(join(tmpdir(), "builtins-probe-state-"));
-process.env.OPENRIG_HOME = home;
+process.env["OPENRIG_HOME"] = home;
 // QA finding (qitem 03a6194b): createDaemon() fires the background kernel
 // bootstrap by default, which can create/replace tmux sessions on the SHARED
 // server — the probe must deterministically opt out BEFORE importing the
 // compiled startup, and PIN the skip so a regression fails loudly.
-process.env.OPENRIG_NO_KERNEL = "1";
-delete process.env.OPENRIG_URL;
-delete process.env.OPENRIG_PORT;
+process.env["OPENRIG_NO_KERNEL"] = "1";
+delete process.env["OPENRIG_URL"];
+delete process.env["OPENRIG_PORT"];
 try {
   const startup = await import(pathToFileURL(join(cli, "daemon", "dist", "startup.js")).href);
   if (typeof startup.createDaemon !== "function") fail("assembled dist/startup.js does not export createDaemon");
   // construct WITHOUT listening — isolated DB under the temp state dir; tee
   // stdout/stderr during construction to pin the kernel-boot SKIP
+  /** @type {string[]} */
   const chunks = [];
   const origOut = process.stdout.write.bind(process.stdout);
   const origErr = process.stderr.write.bind(process.stderr);
-  process.stdout.write = (c, ...rest) => { chunks.push(String(c)); return origOut(c, ...rest); };
-  process.stderr.write = (c, ...rest) => { chunks.push(String(c)); return origErr(c, ...rest); };
+  /**
+   * Record one write, then pass it on with exactly the arguments it came with.
+   * @param {typeof origOut} write
+   * @param {Uint8Array | string} c
+   * @param {BufferEncoding | ((err?: Error | null) => void) | undefined} encodingOrCallback
+   * @param {((err?: Error | null) => void) | undefined} callback
+   * @returns {boolean}
+   */
+  const tee = (write, c, encodingOrCallback, callback) => {
+    chunks.push(String(c));
+    if (typeof encodingOrCallback === "function") return write(c, encodingOrCallback);
+    return write(c, encodingOrCallback, callback);
+  };
+  /**
+   * @param {Uint8Array | string} c
+   * @param {BufferEncoding | ((err?: Error | null) => void)} [encodingOrCallback]
+   * @param {(err?: Error | null) => void} [callback]
+   * @returns {boolean}
+   */
+  const teeOut = (c, encodingOrCallback, callback) => tee(origOut, c, encodingOrCallback, callback);
+  /**
+   * @param {Uint8Array | string} c
+   * @param {BufferEncoding | ((err?: Error | null) => void)} [encodingOrCallback]
+   * @param {(err?: Error | null) => void} [callback]
+   * @returns {boolean}
+   */
+  const teeErr = (c, encodingOrCallback, callback) => tee(origErr, c, encodingOrCallback, callback);
+  process.stdout.write = teeOut;
+  process.stderr.write = teeErr;
   let daemon;
   try {
     daemon = await startup.createDaemon({ dbPath: join(state, "probe.db") });

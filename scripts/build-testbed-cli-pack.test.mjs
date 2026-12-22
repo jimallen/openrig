@@ -49,11 +49,14 @@ test("pre-check: @openrig/cli, ships the `rig` bin, and does not depend on the u
 // workspaces-uhju: assemble + pack once per test-file invocation so the resident package proof
 // and install RED tests (plus optional GATE) verify the exact same tarball without rebuilding all
 // workspaces 2-3 times inside a single test:repo run.
+/** @type {string | null} */
 let cachedTarballPath = null;
+/** @returns {string} */
 function ensurePackedTarball() {
   if (cachedTarballPath && existsSync(cachedTarballPath)) return cachedTarballPath;
   execFileSync("bash", [join(REPO_ROOT, "scripts", "build-package.sh")], { cwd: REPO_ROOT, stdio: "inherit" });
   const tgz = execFileSync("npm", ["pack", "--silent"], { cwd: CLI_DIR, encoding: "utf8" }).trim().split("\n").filter(Boolean).pop();
+  if (tgz === undefined) throw new Error("npm pack printed no tarball name");
   cachedTarballPath = join(CLI_DIR, tgz);
   return cachedTarballPath;
 }
@@ -84,7 +87,9 @@ test("package proof: the tarball ships the daemon surfaces and no packaged JS im
     assert.equal(packed.bundledDependencies, undefined, "the packed manifest must not bundle dependencies");
 
     execFileSync("tar", ["-xzf", tgzPath, "-C", extract]);
+    /** @type {string[]} */
     const left = [];
+    /** @param {string} dir */
     const walk = (dir) => {
       for (const entry of readdirSync(dir)) {
         const path = join(dir, entry);
@@ -123,7 +128,7 @@ test("install RED (resident, docker-free): a clean install materializes a COMPLE
   }
 });
 
-const RUN_GATE = process.env.RUN_TESTBED_PACK_GATE === "1";
+const RUN_GATE = process.env["RUN_TESTBED_PACK_GATE"] === "1";
 test("GATE (target-native): install the tarball + a cli command LOADS the daemon subpath", { skip: RUN_GATE ? false : "opt-in RUN_TESTBED_PACK_GATE=1; needs TARGET build tools (better-sqlite3 builds fresh) — the operator's Docker rerun is this gate" }, () => {
   const tgzPath = ensurePackedTarball();
   const prefix = mkdtempSync(join(tmpdir(), "q2-gate-prefix-"));

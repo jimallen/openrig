@@ -22,6 +22,7 @@ import { canonicalJson } from "./testbed-manifest.mjs";
 /** Loud, typed failure — a missing/invalid asset input must fail, never a silent partial
  *  receipt that omits (or over-counts) a baked-in file. */
 export class TestbedBuildInputsError extends Error {
+  /** @param {string} message */
   constructor(message) {
     super(message);
     this.name = "TestbedBuildInputsError";
@@ -31,18 +32,35 @@ export class TestbedBuildInputsError extends Error {
 /** The stub-assets receipt schema id — bumped only on a breaking receipt-shape change. */
 export const STUB_ASSETS_SCHEMA = "openrig-testbed-stub-assets/v1";
 
+/**
+ * @param {Uint8Array | string} bytes
+ * @returns {string}
+ */
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+/**
+ * A caller-supplied stub asset path: a non-empty string, or a loud failure.
+ * @param {unknown} rel
+ * @returns {string}
+ */
+function requireAssetPath(rel) {
+  if (typeof rel !== "string" || rel.trim().length === 0) {
+    throw new TestbedBuildInputsError("stub asset path must be a non-empty string");
+  }
+  return rel;
 }
 
 /** Resolve a caller-supplied relative asset path INSIDE rootDir, rejecting absolute paths and
  *  any `..` escape (containment). The input list is author-controlled, so the threat here is
  *  accidental over-reach / a receipt that reaches outside the asset tree — a prefix check on the
- *  resolved path covers it. */
+ *  resolved path covers it.
+ * @param {string} rootDir
+ * @param {string} rel
+ * @returns {string}
+ */
 function resolveContained(rootDir, rel) {
-  if (typeof rel !== "string" || rel.trim().length === 0) {
-    throw new TestbedBuildInputsError("stub asset path must be a non-empty string");
-  }
   const rootResolved = resolve(rootDir);
   const abs = resolve(rootResolved, rel);
   if (abs !== rootResolved && !abs.startsWith(rootResolved + sep)) {
@@ -52,14 +70,24 @@ function resolveContained(rootDir, rel) {
 }
 
 /** Normalize a relative path to a stable POSIX form for the receipt (so the identity is
- *  platform-independent: back-slashes never leak into the hashed payload). */
+ *  platform-independent: back-slashes never leak into the hashed payload).
+ * @param {string} rel
+ * @returns {string}
+ */
 function posixPath(rel) {
   return rel.split(sep).join("/");
 }
 
 /**
+ * The stub-assets census receipt: the schema id and the sorted per-file digests.
+ * @typedef {{ schema: string, files: Array<{path: string, sha256: string}> }} StubAssetsReceipt
+ */
+
+/**
  * Compute the stub-assets census hash over an explicit file list under rootDir.
- * @returns {{ hash: string, receipt: { schema: string, files: Array<{path: string, sha256: string}> } }}
+ * @param {unknown} rootDir
+ * @param {unknown} relativePaths
+ * @returns {{ hash: string, receipt: StubAssetsReceipt }}
  */
 export function deriveStubAssetsHash(rootDir, relativePaths) {
   if (typeof rootDir !== "string" || rootDir.trim().length === 0) {
@@ -78,9 +106,11 @@ export function deriveStubAssetsHash(rootDir, relativePaths) {
     throw new TestbedBuildInputsError("stub asset file list must be a non-empty array");
   }
 
+  /** @type {Array<{path: string, sha256: string}>} */
   const files = [];
   const seen = new Set();
-  for (const rel of relativePaths) {
+  for (const candidate of relativePaths) {
+    const rel = requireAssetPath(candidate);
     const abs = resolveContained(rootDir, rel);
     const path = posixPath(rel);
     if (seen.has(path)) {
@@ -114,6 +144,7 @@ export function deriveStubAssetsHash(rootDir, relativePaths) {
  * tag-floating"). A tag-floating base drifts silently between builds and breaks byte-repro; only a
  * `name[:tag]@sha256:<64-hex>` reference is accepted. The returned digest becomes the manifest's
  * baseDigest. Anything else — a tag-only ref, a malformed/non-sha256 digest, empty — fails LOUDLY.
+ * @param {unknown} ref
  * @returns {{ ref: string, name: string, digest: string }}
  */
 export function parseDigestPinnedBase(ref) {
@@ -146,6 +177,7 @@ export function parseDigestPinnedBase(ref) {
  * the L0 runbook and recorded for byte-reproducibility. Comment (`#`) and blank lines are ignored;
  * exactly ONE reference must remain. An unresolved slot (comment-only), an ambiguous slot (multiple
  * refs), or a missing file all fail LOUDLY — the tree can never build against an unpinned base.
+ * @param {unknown} filePath
  * @returns {{ ref: string, name: string, digest: string }}
  */
 export function readBaseImage(filePath) {

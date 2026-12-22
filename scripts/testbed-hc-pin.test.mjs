@@ -27,8 +27,10 @@ scrubInheritedGitEnv();
 // THIRD-PARTY-NOTICES and no app bundle, so neither ran for the CI or Docker installs), the `?src=install` download-counter mark, and the update/downgrade logic.
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** @param {...string} p */
 const read = (...p) => readFileSync(join(REPO_ROOT, ...p), "utf8");
 /** The file without its comment lines: what the file DOES, not what it says about the old design. */
+/** @param {string} text */
 const code = (text) => text.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
 const dockerfile = code(read("docker", "testbed", "Dockerfile"));
 const workflow = code(read(".github", "workflows", "tests.yml"));
@@ -44,6 +46,10 @@ const EXPECTED_PINS = {
 };
 
 /** KEY=value lines of a pin file (comments and blanks skipped). */
+/**
+ * @param {string} text
+ * @returns {Record<string, string>}
+ */
 const parsePin = (text) => Object.fromEntries(text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 
 test("the pin file names the hc version and exactly the three targets' tarball checksums, as restated here", () => {
@@ -85,10 +91,18 @@ test("tmux is still installed in both while tmux code remains (hc is added besid
 
 // ---- the installer, run against a local release tree (file://), so a wrong literal or a missing target is a failure here ----
 
+/** @param {Uint8Array} buf */
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 
 /** A fake release tree with one tarball per target holding a `herdr-core` that prints `hc <version>`; returns its URL base and the tarballs' hashes. */
+/**
+ * @param {string} root
+ * @param {string} version
+ * @param {string[]} targets
+ * @param {string} [printed]
+ */
 function releaseTree(root, version, targets, printed = version) {
+  /** @type {Record<string, string>} */
   const hashes = {};
   for (const target of targets) {
     const stage = join(root, `stage-${target}`);
@@ -102,14 +116,33 @@ function releaseTree(root, version, targets, printed = version) {
   return { base: `file://${join(root, "rel")}`, hashes };
 }
 
+/**
+ * The tarball hash recorded for a target by releaseTree.
+ * @param {Record<string, string>} hashes
+ * @param {string} target
+ * @returns {string}
+ */
+function hashFor(hashes, target) {
+  const hash = hashes[target];
+  if (hash === undefined) throw new Error(`no tarball hash for ${target}`);
+  return hash;
+}
+
+/**
+ * @param {string} root
+ * @param {string} pinText
+ * @param {string} target
+ * @param {Record<string, string>} [extraEnv]
+ */
 function install(root, pinText, target, extraEnv = {}) {
   const pin = join(root, "hc-pin.env");
   writeFileSync(pin, pinText);
   const dest = join(root, "bin");
-  const run = spawnSync("sh", [INSTALLER, pin, dest, target], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: root, ...extraEnv } });
+  const run = spawnSync("sh", [INSTALLER, pin, dest, target], { encoding: "utf8", env: { PATH: process.env["PATH"], HOME: root, ...extraEnv } });
   return { run, dest };
 }
 
+/** @param {(root: string) => void} fn */
 function withRoot(fn) {
   const root = mkdtempSync(join(tmpdir(), "hcpin-"));
   try { fn(root); } finally { rmSync(root, { recursive: true, force: true }); }
@@ -118,7 +151,7 @@ function withRoot(fn) {
 test("installer: a tarball that matches its pinned literal is installed as herdr-core with an hc link, and the version is proved", () => {
   withRoot((root) => {
     const { base, hashes } = releaseTree(root, "9.9.9", ["linux-x86_64"]);
-    const { run, dest } = install(root, `HC_VERSION=9.9.9\nHC_SHA256_LINUX_X86_64=${hashes["linux-x86_64"]}\n`, "linux-x86_64", { HC_RELEASES_URL: base });
+    const { run, dest } = install(root, `HC_VERSION=9.9.9\nHC_SHA256_LINUX_X86_64=${hashFor(hashes, "linux-x86_64")}\n`, "linux-x86_64", { HC_RELEASES_URL: base });
     assert.equal(run.status, 0, run.stderr);
     assert.equal(spawnSync(join(dest, "herdr-core"), ["--version"], { encoding: "utf8" }).stdout.trim(), "hc 9.9.9");
     assert.equal(spawnSync(join(dest, "hc"), ["--version"], { encoding: "utf8" }).stdout.trim(), "hc 9.9.9");
@@ -128,7 +161,7 @@ test("installer: a tarball that matches its pinned literal is installed as herdr
 test("installer: a WRONG literal installs nothing and says the checksum differs", () => {
   withRoot((root) => {
     const { base, hashes } = releaseTree(root, "9.9.9", ["linux-x86_64"]);
-    const wrong = (hashes["linux-x86_64"].startsWith("0") ? "1" : "0") + hashes["linux-x86_64"].slice(1);
+    const wrong = (hashFor(hashes, "linux-x86_64").startsWith("0") ? "1" : "0") + hashFor(hashes, "linux-x86_64").slice(1);
     const { run, dest } = install(root, `HC_VERSION=9.9.9\nHC_SHA256_LINUX_X86_64=${wrong}\n`, "linux-x86_64", { HC_RELEASES_URL: base });
     assert.notEqual(run.status, 0);
     assert.match(run.stderr, /checksum mismatch/);
@@ -139,7 +172,7 @@ test("installer: a WRONG literal installs nothing and says the checksum differs"
 test("installer: a target the pin file does not name fails before any download, naming the target", () => {
   withRoot((root) => {
     const { base, hashes } = releaseTree(root, "9.9.9", ["linux-x86_64", "linux-aarch64"]);
-    const { run, dest } = install(root, `HC_VERSION=9.9.9\nHC_SHA256_LINUX_X86_64=${hashes["linux-x86_64"]}\n`, "linux-aarch64", { HC_RELEASES_URL: "file:///nonexistent-no-download-expected" });
+    const { run, dest } = install(root, `HC_VERSION=9.9.9\nHC_SHA256_LINUX_X86_64=${hashFor(hashes, "linux-x86_64")}\n`, "linux-aarch64", { HC_RELEASES_URL: "file:///nonexistent-no-download-expected" });
     assert.notEqual(run.status, 0);
     assert.match(run.stderr, /no pinned checksum for linux-aarch64/);
     assert.equal(existsSync(join(dest, "herdr-core")), false);
@@ -159,7 +192,7 @@ test("installer: a pinned value that is not 64 hex digits is refused, not compar
 test("installer: a tarball whose binary does not report the pinned version is refused and not installed", () => {
   withRoot((root) => {
     const { base, hashes } = releaseTree(root, "9.9.9", ["linux-x86_64"], "9.9.8");
-    const { run, dest } = install(root, `HC_VERSION=9.9.9\nHC_SHA256_LINUX_X86_64=${hashes["linux-x86_64"]}\n`, "linux-x86_64", { HC_RELEASES_URL: base });
+    const { run, dest } = install(root, `HC_VERSION=9.9.9\nHC_SHA256_LINUX_X86_64=${hashFor(hashes, "linux-x86_64")}\n`, "linux-x86_64", { HC_RELEASES_URL: base });
     assert.notEqual(run.status, 0);
     assert.match(run.stderr, /reports "hc 9\.9\.8", the pin says 9\.9\.9/);
     assert.equal(existsSync(join(dest, "herdr-core")), false);
@@ -177,6 +210,10 @@ test("installer: the default release host is releases.herdr.dev and the tarball 
 // ---- OF-254 review nits: https-only curl, no checksum from the environment, non-hex literal, one named tar member ----
 
 /** A PATH directory holding a logging `curl` (fails by default, so no transfer happens; or runs the real one) and a logging `tar` (then runs the real one); returns the PATH to use and the log paths. */
+/**
+ * @param {string} root
+ * @param {{ curlFails?: boolean }} [options]
+ */
 function shims(root, { curlFails = true } = {}) {
   const dir = join(root, "shims");
   mkdirSync(dir, { recursive: true });
@@ -189,12 +226,18 @@ function shims(root, { curlFails = true } = {}) {
   writeFileSync(join(dir, "tar"), `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done >> "${tarLog}"\nexec "${realTar}" "$@"\n`);
   chmodSync(join(dir, "curl"), 0o755);
   chmodSync(join(dir, "tar"), 0o755);
+  /** @param {string} f */
   const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean) : []);
-  return { path: `${dir}:${process.env.PATH}`, curl: () => lines(curlLog), tar: () => lines(tarLog) };
+  return { path: `${dir}:${process.env["PATH"]}`, curl: () => lines(curlLog), tar: () => lines(tarLog) };
 }
 /** The value following `flag` in an argv list. */
+/**
+ * @param {string[]} args
+ * @param {string} flag
+ */
 const argAfter = (args, flag) => args[args.indexOf(flag) + 1];
 
+/** @param {string} h */
 const PIN_X86 = (h) => `HC_VERSION=9.9.9\nHC_SHA256_LINUX_X86_64=${h}\n`;
 const GOOD_HEX = "a".repeat(64);
 
@@ -226,7 +269,7 @@ test("installer: nothing that ships sets HC_RELEASES_URL (Dockerfile, workflow, 
 test("installer: a checksum preset in the environment never supplies a target the pin file lacks", () => {
   withRoot((root) => {
     const { base, hashes } = releaseTree(root, "9.9.9", ["linux-aarch64"]);
-    const { run, dest } = install(root, PIN_X86(GOOD_HEX), "linux-aarch64", { HC_RELEASES_URL: base, HC_SHA256_LINUX_AARCH64: hashes["linux-aarch64"] });
+    const { run, dest } = install(root, PIN_X86(GOOD_HEX), "linux-aarch64", { HC_RELEASES_URL: base, HC_SHA256_LINUX_AARCH64: hashFor(hashes, "linux-aarch64") });
     assert.notEqual(run.status, 0, "the right hash in the environment must not make this install succeed");
     assert.match(run.stderr, /no pinned checksum for linux-aarch64/);
     assert.equal(existsSync(join(dest, "herdr-core")), false);
@@ -236,7 +279,7 @@ test("installer: a checksum preset in the environment never supplies a target th
 test("installer: a checksum preset in the environment never supplies an unknown target either (the variable is derived from any target name)", () => {
   withRoot((root) => {
     const { base, hashes } = releaseTree(root, "9.9.9", ["linux-riscv"]);
-    const { run, dest } = install(root, PIN_X86(GOOD_HEX), "linux-riscv", { HC_RELEASES_URL: base, HC_SHA256_LINUX_RISCV: hashes["linux-riscv"] });
+    const { run, dest } = install(root, PIN_X86(GOOD_HEX), "linux-riscv", { HC_RELEASES_URL: base, HC_SHA256_LINUX_RISCV: hashFor(hashes, "linux-riscv") });
     assert.notEqual(run.status, 0);
     assert.match(run.stderr, /no pinned checksum for linux-riscv/);
     assert.equal(existsSync(join(dest, "herdr-core")), false);
@@ -246,7 +289,7 @@ test("installer: a checksum preset in the environment never supplies an unknown 
 test("installer: a checksum preset in the environment never replaces the pin file's value (the pin file's wrong literal still fails)", () => {
   withRoot((root) => {
     const { base, hashes } = releaseTree(root, "9.9.9", ["linux-x86_64"]);
-    const { run, dest } = install(root, PIN_X86(GOOD_HEX), "linux-x86_64", { HC_RELEASES_URL: base, HC_SHA256_LINUX_X86_64: hashes["linux-x86_64"] });
+    const { run, dest } = install(root, PIN_X86(GOOD_HEX), "linux-x86_64", { HC_RELEASES_URL: base, HC_SHA256_LINUX_X86_64: hashFor(hashes, "linux-x86_64") });
     assert.notEqual(run.status, 0);
     assert.match(run.stderr, /checksum mismatch/);
     assert.equal(existsSync(join(dest, "herdr-core")), false);
@@ -269,7 +312,7 @@ test("installer: only the named member herdr-core is extracted from the tarball"
   withRoot((root) => {
     const { base, hashes } = releaseTree(root, "9.9.9", ["linux-x86_64"]);
     const sh = shims(root, { curlFails: false });
-    const { run } = install(root, PIN_X86(hashes["linux-x86_64"]), "linux-x86_64", { PATH: sh.path, HC_RELEASES_URL: base });
+    const { run } = install(root, PIN_X86(hashFor(hashes, "linux-x86_64")), "linux-x86_64", { PATH: sh.path, HC_RELEASES_URL: base });
     assert.equal(run.status, 0, run.stderr);
     const args = sh.tar();
     assert.equal(args.at(-1), "herdr-core", "the last tar argument is the member name");
@@ -309,7 +352,9 @@ test("Dockerfile version lookup treats pin contents as data and rejects duplicat
     const match = /HC_VERSION=\$\((awk [^\n]+\/tmp\/hc-pin\.env)\)/.exec(dockerfile);
     assert.ok(match, "the Dockerfile's literal version lookup is present");
     const pin = join(root, "pin.env"), marker = join(root, "executed");
-    const command = match[1].replace("/tmp/hc-pin.env", '"$1"');
+    const lookup = match[1];
+    assert.ok(lookup !== undefined, "the version lookup command was captured");
+    const command = lookup.replace("/tmp/hc-pin.env", '"$1"');
     const run = () => spawnSync("sh", ["-c", `set -e\nvalue=$(${command})\nprintf '%s' "$value"`, "pin-probe", pin], { encoding: "utf8" });
     writeFileSync(pin, `HC_VERSION=$(touch ${marker})\n`);
     const literal = run();

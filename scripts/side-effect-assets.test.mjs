@@ -14,6 +14,11 @@ scrubInheritedGitEnv();
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+/**
+ * @param {string} importer
+ * @param {string} specifier
+ * @returns {string}
+ */
 function assetPath(importer, specifier) {
   const path = specifier.startsWith(".")
     ? resolve(dirname(importer), specifier)
@@ -69,7 +74,9 @@ test("missing CSS is rejected even when arbitrary extensions are supported", () 
     const program = ts.createProgram([importer, ...declarations], options);
     const unresolved = program.getSemanticDiagnostics().filter((diagnostic) => diagnostic.code === 2307);
     assert.equal(unresolved.length, 1);
-    assert.match(ts.flattenDiagnosticMessageText(unresolved[0].messageText, "\n"), /missing\.css/);
+    const [firstUnresolved] = unresolved;
+    assert.ok(firstUnresolved, "the missing stylesheet is reported");
+    assert.match(ts.flattenDiagnosticMessageText(firstUnresolved.messageText, "\n"), /missing\.css/);
     const unchecked = ts.createProgram([importer, ...declarations], {
       ...options, noUncheckedSideEffectImports: false,
     });
@@ -92,6 +99,7 @@ test("verbatim module syntax requires type-only imports", () => {
       noEmit: true, verbatimModuleSyntax: true,
       module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, types: [],
     };
+    /** @param {ts.CompilerOptions} config */
     const codes = (config) => ts.createProgram([importer, types], config).getSemanticDiagnostics().map((d) => d.code);
     assert.ok(codes(options).includes(1484));
     assert.ok(!codes({ ...options, verbatimModuleSyntax: false }).includes(1484));

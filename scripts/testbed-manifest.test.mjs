@@ -13,6 +13,9 @@ scrubInheritedGitEnv();
 // set's digest (hash-join-delimiter-forgery). Loud-fail on missing/invalid input (never a
 // silent partial manifest that would look build-clean). Pure + dep-free: node:test only.
 
+/** @import { TestbedIdentity } from "./testbed-manifest.mjs" */
+
+/** @type {Readonly<TestbedIdentity>} */
 const BASE = Object.freeze({
   baseDigest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   nodeVersion: "22.22.1",
@@ -20,6 +23,9 @@ const BASE = Object.freeze({
   stubAssetsHash: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   gitSha: "9cf781060000000000000000000000000000000",
 });
+
+/** @type {ReadonlyArray<keyof TestbedIdentity>} */
+const IDENTITY_FIELDS = ["baseDigest", "nodeVersion", "openrigSha", "stubAssetsHash", "gitSha"];
 
 test("produces the four identity fields + image tag + a sha256 manifest digest", () => {
   const m = computeTestbedManifest(BASE);
@@ -43,7 +49,7 @@ test("REBUILD CONTRACT: same inputs => byte-identical manifest JSON + identical 
 
 test("per-field sensitivity: changing ANY identity field changes the digest (no collision)", () => {
   const base = computeTestbedManifest(BASE);
-  for (const field of ["baseDigest", "nodeVersion", "openrigSha", "stubAssetsHash", "gitSha"]) {
+  for (const field of IDENTITY_FIELDS) {
     const mutated = computeTestbedManifest({ ...BASE, [field]: `${BASE[field]}-x` });
     assert.notEqual(mutated.manifestDigest, base.manifestDigest, `${field} must affect the digest`);
   }
@@ -59,8 +65,9 @@ test("forgery-resistance: a delimiter/quote inside a value cannot forge another 
 });
 
 test("loud-fail on a missing or empty required identity field (never a silent partial manifest)", () => {
-  for (const field of ["baseDigest", "nodeVersion", "openrigSha", "stubAssetsHash", "gitSha"]) {
+  for (const field of IDENTITY_FIELDS) {
     assert.throws(() => computeTestbedManifest({ ...BASE, [field]: "" }), TestbedManifestError, `empty ${field}`);
+    /** @type {Partial<TestbedIdentity>} */
     const missing = { ...BASE };
     delete missing[field];
     assert.throws(() => computeTestbedManifest(missing), TestbedManifestError, `missing ${field}`);

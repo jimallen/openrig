@@ -12,6 +12,22 @@ scrubInheritedGitEnv();
 const GENERATOR = resolve("packages/daemon/scripts/gen-control-plane-json.mjs");
 const MIRROR = resolve("scripts/mirror-skills.mjs");
 const NAMES = ["product-public-skills", "internal-tokens", "skill-edge-layout"];
+/** @type {ReadonlyArray<keyof LegacyInputs>} */
+const LEGACY_FLAGS = ["membership", "denylist", "layout"];
+
+/** @typedef {{ membership: string, denylist: string, layout: string }} LegacyInputs */
+/** @typedef {{ root: string, legacy: LegacyInputs, policyBytes: Record<string, Buffer> }} Fixture */
+
+/**
+ * The policy file name at a position of NAMES.
+ * @param {number} index
+ * @returns {string}
+ */
+function policyName(index) {
+  const name = NAMES[index];
+  if (name === undefined) throw new Error(`no policy name at position ${index}`);
+  return name;
+}
 
 test("regeneration preserves product policy bytes in place and when exporting", () => {
   withFixture(({ root, policyBytes }) => {
@@ -22,7 +38,7 @@ test("regeneration preserves product policy bytes in place and when exporting", 
         assert.deepEqual(readFileSync(join(output, `${name}.generated.json`)), policyBytes[name]);
         assert.deepEqual(readFileSync(join(root, "scripts", `${name}.generated.json`)), policyBytes[name]);
       }
-      const digests = JSON.parse(readFileSync(join(output, "skill-edge-digests.generated.json")));
+      const digests = JSON.parse(readFileSync(join(output, "skill-edge-digests.generated.json"), "utf8"));
       assert.ok(digests.edges.plugin["alpha/SKILL.md"]);
     }
   });
@@ -39,7 +55,7 @@ test("legacy YAML inputs refuse with product pointers before changing policy fil
     for (const name of NAMES) {
       assert.deepEqual(readFileSync(join(root, "scripts", `${name}.generated.json`)), policyBytes[name]);
     }
-    for (const [index, flag] of ["membership", "denylist", "layout"].entries()) {
+    for (const [index, flag] of LEGACY_FLAGS.entries()) {
       const single = run(GENERATOR, root, [
         "--repo-root", root, "--output", join(root, "scripts"), `--${flag}`, legacy[flag],
       ]);
@@ -73,6 +89,7 @@ test("authoring apply uses product policy despite conflicting legacy YAML enviro
   });
 });
 
+/** @param {(fixture: Fixture) => void} check */
 function withFixture(check) {
   const root = mkdtempSync(join(tmpdir(), "openrig-product-control-"));
   const membership = {
@@ -91,14 +108,21 @@ function withFixture(check) {
     plugin: { path: "plugin", layout: "flat" }, spec: { path: "spec", layout: "categorized" },
   };
   const layout = { version: 0, edges, skills: { alpha: { edges: ["plugin"], category: null } } };
+  /** @type {Record<string, Buffer>} */
   const policyBytes = {};
   for (const [i, data] of [membership, rules, layout].entries()) {
     // Deliberately nonstandard formatting must survive a refresh byte for byte.
-    policyBytes[NAMES[i]] = Buffer.from(JSON.stringify(data, null, 4) + "\n\n");
-    write(join(root, "scripts", `${NAMES[i]}.generated.json`), policyBytes[NAMES[i]]);
+    const bytes = Buffer.from(JSON.stringify(data, null, 4) + "\n\n");
+    policyBytes[policyName(i)] = bytes;
+    write(join(root, "scripts", `${policyName(i)}.generated.json`), bytes);
   }
   write(join(root, "plugin/alpha/SKILL.md"), "# Original alpha\n");
-  const legacy = Object.fromEntries(["membership", "denylist", "layout"].map(name => [name, join(root, `${name}.yaml`)]));
+  /** @type {LegacyInputs} */
+  const legacy = {
+    membership: join(root, "membership.yaml"),
+    denylist: join(root, "denylist.yaml"),
+    layout: join(root, "layout.yaml"),
+  };
   write(legacy.membership, JSON.stringify({ ...membership, product_public: { ...membership.product_public, clean: [] } }));
   write(legacy.denylist, JSON.stringify({ ...rules, allowed_context_lines: [] }));
   write(legacy.layout, JSON.stringify({ version: 0, edges, extract_from_committed_trees: true, forward_overrides: {} }));
@@ -106,11 +130,21 @@ function withFixture(check) {
   finally { rmSync(root, { recursive: true, force: true }); }
 }
 
+/**
+ * @param {string} path
+ * @param {string | Uint8Array} bytes
+ */
 function write(path, bytes) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, bytes);
 }
 
+/**
+ * @param {string} script
+ * @param {string} cwd
+ * @param {string[]} args
+ * @param {Record<string, string>} [env]
+ */
 function run(script, cwd, args, env = {}) {
   return spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env: { ...process.env, ...env } });
 }

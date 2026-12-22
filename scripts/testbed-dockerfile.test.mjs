@@ -33,7 +33,11 @@ function readDockerfile() {
   return readFileSync(DOCKERFILE, "utf8");
 }
 
-/** Non-comment, non-blank instruction lines. */
+/**
+ * Non-comment, non-blank instruction lines.
+ * @param {string} text
+ * @returns {string[]}
+ */
 function instructions(text) {
   return text
     .split("\n")
@@ -91,7 +95,9 @@ test("runs as a non-root `openrig` user (creates it + a trailing USER openrig)",
   assert.match(text, /(useradd|adduser)[^\n]*openrig/, "must create the openrig user");
   const userLines = instructions(text).filter((l) => /^USER\s/i.test(l));
   assert.ok(userLines.length > 0, "must set a USER");
-  assert.match(userLines[userLines.length - 1], /^USER\s+openrig\b/i, "the final USER must be openrig (non-root)");
+  const finalUser = userLines[userLines.length - 1];
+  assert.ok(finalUser, "must set a USER");
+  assert.match(finalUser, /^USER\s+openrig\b/i, "the final USER must be openrig (non-root)");
 });
 
 test("entrypoint execs under tini/dumb-init (PID1 reaping)", () => {

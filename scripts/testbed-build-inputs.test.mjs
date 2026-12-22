@@ -23,7 +23,11 @@ scrubInheritedGitEnv();
 // content join a delimiter could forge (hash-join-delimiter-forgery). Loud-fail on a missing
 // file / empty set / a path escaping the asset root (never a silent partial receipt).
 
-/** Build a temp asset tree from a {relpath: content} map; returns its root dir. */
+/**
+ * Build a temp asset tree from a {relpath: content} map; returns its root dir.
+ * @param {Readonly<Record<string, string>>} entries
+ * @returns {string}
+ */
 function makeAssetTree(entries) {
   const root = mkdtempSync(join(tmpdir(), "testbed-assets-"));
   for (const [rel, content] of Object.entries(entries)) {

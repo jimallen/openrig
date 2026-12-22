@@ -9,9 +9,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cli = path.join(root, "packages", "cli");
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-tui-pack-"));
 
+/** @param {number} ms */
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * @param {string} entry
+ * @param {string} pkgDir
+ * @returns {Promise<void>}
+ */
 async function assertDelayedSplits(entry, pkgDir) {
+  /** @type {Array<[string, string]>} */
   const vectors = [
     ["up", "\x1b[A"], ["down", "\x1b[B"], ["right", "\x1b[C"], ["left", "\x1b[D"],
     ["pageup", "\x1b[5~"], ["pagedown", "\x1b[6~"],

@@ -19,16 +19,46 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const PACKAGE = "@openrig/daemon";
+/** @param {string} value */
 const isDaemonSpecifier = (value) => value === PACKAGE || value.startsWith(`${PACKAGE}/`);
 
-// The daemon module specifiers in one file, from its syntax tree.
+/**
+ * The parse diagnostics the TypeScript parser attached to a source file. The property is
+ * internal to the compiler, so it is read through a runtime check instead of a declared type.
+ * @param {ts.SourceFile} source
+ * @returns {readonly unknown[]}
+ */
+function parseDiagnosticsOf(source) {
+  if ("parseDiagnostics" in source && Array.isArray(source.parseDiagnostics)) return source.parseDiagnostics;
+  return [];
+}
+
+/**
+ * @param {unknown} diagnostic
+ * @returns {unknown}
+ */
+function messageTextOf(diagnostic) {
+  if (typeof diagnostic === "object" && diagnostic !== null && "messageText" in diagnostic) return diagnostic.messageText;
+  return undefined;
+}
+
+/**
+ * The daemon module specifiers in one file, from its syntax tree.
+ * @param {string} text
+ * @param {string} file
+ * @returns {{ value: string, start: number, end: number }[]}
+ */
 function daemonSpecifiers(text, file) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-  if (source.parseDiagnostics.length > 0) {
-    throw new Error(`${file}: cannot parse (${source.parseDiagnostics[0].messageText})`);
+  const diagnostics = parseDiagnosticsOf(source);
+  if (diagnostics.length > 0) {
+    throw new Error(`${file}: cannot parse (${String(messageTextOf(diagnostics[0]))})`);
   }
+  /** @type {{ value: string, start: number, end: number }[]} */
   const found = [];
+  /** @param {ts.Node} node */
   const visit = (node) => {
+    /** @type {ts.Expression | undefined} */
     let literal;
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
       literal = node.moduleSpecifier;
@@ -50,8 +80,15 @@ function daemonSpecifiers(text, file) {
   return found;
 }
 
+/**
+ * @param {string} daemonPackageJsonPath
+ * @returns {Map<string, string>}
+ */
 export function loadSubpathTargets(daemonPackageJsonPath) {
-  const exportsMap = JSON.parse(readFileSync(daemonPackageJsonPath, "utf8")).exports ?? {};
+  /** @type {{ exports?: Record<string, string | { import?: unknown } | null> }} */
+  const daemonPackage = JSON.parse(readFileSync(daemonPackageJsonPath, "utf8"));
+  const exportsMap = daemonPackage.exports ?? {};
+  /** @type {Map<string, string>} */
   const targets = new Map();
   for (const [key, value] of Object.entries(exportsMap)) {
     const target = typeof value === "string" ? value : value?.import;
@@ -60,7 +97,13 @@ export function loadSubpathTargets(daemonPackageJsonPath) {
   return targets;
 }
 
-// Rewrites one file's text. `targetFor(subpath)` returns the absolute target path or throws.
+/**
+ * Rewrites one file's text. `targetFor(subpath)` returns the absolute target path or throws.
+ * @param {string} text
+ * @param {string} file
+ * @param {(subpath: string, file: string) => string} targetFor
+ * @returns {{ output: string, count: number }}
+ */
 export function rewriteSource(text, file, targetFor) {
   const found = daemonSpecifiers(text, file);
   let output = text;
@@ -74,12 +117,22 @@ export function rewriteSource(text, file, targetFor) {
   return { output, count: found.length };
 }
 
+/**
+ * @param {string} text
+ * @param {string} [file]
+ * @returns {string[]}
+ */
 export function remainingDaemonImports(text, file = "<input>") {
   return daemonSpecifiers(text, file).map(({ value }) => value);
 }
 
+/**
+ * @param {string} root
+ * @returns {string[]}
+ */
 function javascriptFiles(root) {
   if (!existsSync(root)) return [];
+  /** @type {string[]} */
   const files = [];
   for (const entry of readdirSync(root)) {
     const path = join(root, entry);
@@ -89,9 +142,18 @@ function javascriptFiles(root) {
   return files;
 }
 
+/**
+ * @param {{ cliDir: string, daemonPackageJsonPath: string }} options
+ * @returns {{ rewritten: number, files: number }}
+ */
 export function rewriteDaemonImports({ cliDir, daemonPackageJsonPath }) {
   const targets = loadSubpathTargets(daemonPackageJsonPath);
   const stagedDaemon = join(cliDir, "daemon");
+  /**
+   * @param {string} subpath
+   * @param {string} file
+   * @returns {string}
+   */
   const targetFor = (subpath, file) => {
     const target = targets.get(`.${subpath}`);
     if (!target) {
@@ -126,7 +188,8 @@ export function rewriteDaemonImports({ cliDir, daemonPackageJsonPath }) {
 // import.meta.url is percent-encoded (spaces, "#") and names the symlink-resolved file.
 function invokedDirectly() {
   try {
-    return Boolean(process.argv[1]) && fileURLToPath(import.meta.url) === realpathSync(process.argv[1]);
+    const entry = process.argv[1];
+    return entry !== undefined && entry !== "" && fileURLToPath(import.meta.url) === realpathSync(entry);
   } catch {
     return false; // argv[1] is not an existing file, so this module was imported, not run
   }
@@ -141,7 +204,7 @@ if (invokedDirectly()) {
     });
     console.log(`Rewrote ${rewritten} @openrig/daemon import(s) in ${files} file(s) to the shipped daemon/dist.`);
   } catch (error) {
-    console.error(`rewrite-daemon-imports: ${error.message}`);
+    console.error(`rewrite-daemon-imports: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
   }
 }

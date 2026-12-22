@@ -32,7 +32,7 @@ test("package report preserves partial counts when find reports an error", (t) =
   const fn = readFileSync("scripts/build-package.sh", "utf8").match(/^report_count\(\) \{[\s\S]*?^\}/m);
   assert.ok(fn);
   const result = spawnSync("bash", ["-c", `set -euo pipefail\n${fn[0]}\nreport_count 'Optional:' "$1" files -type f`, "report-probe", root], {
-    encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env["PATH"]}` },
   });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Optional:\s+1 files/);
