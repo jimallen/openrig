@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [root, work, agentDir, ...extensions] = process.argv.slice(2);
+if (root === undefined || work === undefined || agentDir === undefined) throw new Error("usage: pi-faux-killed-command.mjs <node_modules root> <workspace dir> <agent dir> [extension file ...]");
 const agentEntry = join(root, "@earendil-works/pi-coding-agent/dist/index.js");
 const searchPaths = createRequire(agentEntry).resolve.paths("@earendil-works/pi-ai") ?? [];
 const aiEntry = searchPaths.map((dir) => join(dir, "@earendil-works/pi-ai/dist/index.js")).find(existsSync);
@@ -34,8 +35,10 @@ const resourceLoader = new pi.DefaultResourceLoader({ cwd: work, agentDir, addit
 await resourceLoader.reload();
 const { session } = await pi.createAgentSession({ cwd: work, agentDir, modelRuntime, model, resourceLoader,
   sessionManager: pi.SessionManager.inMemory(), settingsManager: pi.SettingsManager.inMemory(), tools: ["bash"] });
+/** @type {Array<{ isError: boolean, text: string }>} */
 const results = [];
-session.subscribe((event) => {
+/** @typedef {{ type: string, text?: string }} ContentPart */
+session.subscribe((/** @type {{ type: string, message?: { role?: string, isError?: boolean, content?: ContentPart[] } }} */ event) => {
   if (event.type === "message_end" && event.message?.role === "toolResult") {
     results.push({ isError: event.message.isError === true,
       text: (event.message.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join("\n") });

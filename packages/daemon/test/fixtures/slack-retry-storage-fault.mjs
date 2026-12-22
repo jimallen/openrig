@@ -9,8 +9,10 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 // The child keeps Node's normal unhandled-rejection behavior. Use the built daemon
 // in package tests; the native source audit may supply its own checkout explicitly.
 const [phase, home, sourceRoot] = process.argv.slice(2);
+if (home === undefined) throw new Error("usage: slack-retry-storage-fault.mjs <phase> <home dir> [source checkout]");
 const moduleRoot = sourceRoot ? join(sourceRoot, "packages/daemon/src") : fileURLToPath(new URL("../../dist/", import.meta.url));
-const load = (path) => import(pathToFileURL(join(moduleRoot, path + (sourceRoot ? ".ts" : ".js"))));
+/** @param {string} path */
+const load = (path) => import(pathToFileURL(join(moduleRoot, path + (sourceRoot ? ".ts" : ".js"))).href);
 const { startSocketInbound } = await load("domain/gateway/slack/socket-inbound");
 const { nodeSlackSocketTime } = await load("adapters/node-slack-socket-time");
 const { slackTransportFromFetch } = await load("adapters/slack-http-transport");
@@ -39,8 +41,8 @@ const router = new InboundRouter({
 });
 const pingSubscribers = new Set();
 const socket = {
-  open: (url) => new globalThis.WebSocket(url),
-  onServerPing: (listener) => {
+  open: (/** @type {string} */ url) => new globalThis.WebSocket(url),
+  onServerPing: (/** @type {() => void} */ listener) => {
     pingSubscribers.add(listener);
     return () => { pingSubscribers.delete(listener); };
   },
@@ -52,8 +54,13 @@ const sockets = new Set();
 const server = createServer((_request, response) => {
   requests++;
   response.setHeader("content-type", "application/json");
-  response.end(JSON.stringify({ ok: true, url: `ws://127.0.0.1:${server.address().port}/socket` }));
+  response.end(JSON.stringify({ ok: true, url: `ws://127.0.0.1:${listeningPort()}/socket` }));
 });
+function listeningPort() {
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object", "the fixture server listens on a TCP port");
+  return address.port;
+}
 server.on("upgrade", (request, socket) => {
   sockets.add(socket);
   socket.on("close", () => sockets.delete(socket));
@@ -72,8 +79,8 @@ try {
     time: nodeSlackSocketTime,
     retryIntervalMs: 30,
     receipts: new InboundReceiptStore(join(home, "receipts.jsonl"), nodeStateFs, systemClock),
-    transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${server.address().port}`, init)),
-    log: (message) => {
+    transport: slackTransportFromFetch((/** @type {string} */ _url, /** @type {RequestInit | undefined} */ init) => fetch(`http://127.0.0.1:${listeningPort()}`, init)),
+    log: (/** @type {string} */ message) => {
       if (!message.includes("dead-letter retry failed")) return;
       assert.match(message, /EACCES|EPERM/);
       assert.equal(dead.readAll().length, 1, "failed rewrite must retain the owed disk entry");

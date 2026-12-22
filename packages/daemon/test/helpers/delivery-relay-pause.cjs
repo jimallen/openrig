@@ -3,10 +3,15 @@
 const fs = process.getBuiltinModule("node:fs");
 const path = process.getBuiltinModule("node:path");
 const link = fs.linkSync;
+/**
+ * @param {import("node:fs").PathLike} from
+ * @param {import("node:fs").PathLike} to
+ */
 fs.linkSync = function patched(from, to) {
   link.call(fs, from, to);
-  if (path.basename(path.dirname(String(to))) === "seen" && process.env.DELIVERY_LINKED_FLAG) {
-    fs.writeFileSync(process.env.DELIVERY_LINKED_FLAG, "");
+  const flag = process.env["DELIVERY_LINKED_FLAG"];
+  if (path.basename(path.dirname(String(to))) === "seen" && flag) {
+    fs.writeFileSync(flag, "");
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 120000);
   }
 };

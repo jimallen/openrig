@@ -15,8 +15,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO_ROOT = process.env.SYNC_LINEAGE_ROOT
-  ? resolve(process.env.SYNC_LINEAGE_ROOT)
+const REPO_ROOT = process.env["SYNC_LINEAGE_ROOT"]
+  ? resolve(process.env["SYNC_LINEAGE_ROOT"])
   : resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const CANONICAL = "packages/cli/src/lib/scope/attestation-lineage.ts";
@@ -30,6 +30,7 @@ const HEADER = `// GENERATED FILE — DO NOT EDIT.
 
 `;
 
+/** @param {string} canonicalContent */
 export function renderGenerated(canonicalContent) {
   return HEADER + canonicalContent;
 }

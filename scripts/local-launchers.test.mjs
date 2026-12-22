@@ -10,10 +10,11 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 scrubInheritedGitEnv();
 
 
-const here = process.env.OPENRIG_TEST_RIG_HERE ?? resolve("local/bin/rig-here");
-const herdr = process.env.OPENRIG_TEST_RIG_HERDR ?? resolve("local/bin/rig-herdr");
-const python = process.env.OPENRIG_TEST_PYTHON ?? spawnSync("python3", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).stdout?.trim();
+const here = process.env["OPENRIG_TEST_RIG_HERE"] ?? resolve("local/bin/rig-here");
+const herdr = process.env["OPENRIG_TEST_RIG_HERDR"] ?? resolve("local/bin/rig-herdr");
+const python = process.env["OPENRIG_TEST_PYTHON"] ?? spawnSync("python3", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).stdout?.trim();
 assert.ok(python, "python3 must be available to the isolated launcher fixture");
+/** @param {import("node:test").TestContext} t */
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "openrig-local-launcher-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -21,7 +22,7 @@ function fixture(t) {
   mkdirSync(bin);
   symlinkSync(python, join(bin, "python3"));
   mkdirSync(join(root, ".config/herdr"), { recursive: true });
-  const command = (name, body) => {
+  const command = (/** @type {string} */ name, /** @type {string} */ body) => {
     const path = join(bin, name);
     writeFileSync(path, `#!/bin/sh\n${body}\n`);
     chmodSync(path, 0o755);
@@ -171,6 +172,7 @@ for (const symlinks of [false, true]) test(`rig-herdr layout with symlink comman
     symlinkSync(`${path}-target`, path);
   }
   if (symlinks) symlinkSync("/bin/sh", join(root, "bin", "sh"));
+  /** @type {Array<{ method: string, params: { tab_label: string, root: { ratio: number, first: { command: string[] } } } }>} */
   const seen = [];
   const server = createServer((connection) => {
     let buffer = "";
@@ -178,14 +180,14 @@ for (const symlinks of [false, true]) test(`rig-herdr layout with symlink comman
     connection.on("data", (part) => {
       buffer += part;
       if (!buffer.includes("\n")) return;
-      const message = JSON.parse(buffer.split("\n")[0]);
+      const message = JSON.parse(buffer.split("\n")[0] ?? "");
       seen.push(message);
       const result = message.method === "workspace.create" ? { workspace_id: "private-ws" } : {};
       connection.end(`${JSON.stringify({ id: message.id, result })}\n`);
     });
   });
   t.after(() => server.close());
-  await new Promise((ok, fail) => server.once("error", fail).listen(join(root, ".config/herdr/herdr.sock"), ok));
+  await new Promise((ok, fail) => server.once("error", fail).listen(join(root, ".config/herdr/herdr.sock"), () => { ok(undefined); }));
   const child = spawn("python3", [herdr, "demo"], { cwd: root, env });
   let stdout = "";
   let stderr = "";
@@ -195,9 +197,9 @@ for (const symlinks of [false, true]) test(`rig-herdr layout with symlink comman
   assert.equal(status, 0, stderr);
   assert.match(stdout, /Opened 2 tile/);
   assert.deepEqual(seen.map((m) => m.method), ["workspace.create", "layout.apply"]);
-  assert.equal(seen[1].params.tab_label, `demo · ${root.split("/").at(-1)}`);
-  assert.equal(seen[1].params.root.ratio, 0.5);
-  assert.deepEqual(seen[1].params.root.first.command, ["sh", "-c", "tmux attach -t '=exec-cos@demo'"]);
+  assert.equal(seen[1]?.params.tab_label, `demo · ${root.split("/").at(-1)}`);
+  assert.equal(seen[1]?.params.root.ratio, 0.5);
+  assert.deepEqual(seen[1]?.params.root.first.command, ["sh", "-c", "tmux attach -t '=exec-cos@demo'"]);
 
 });
 
@@ -214,7 +216,7 @@ test("launchers handle a removed working directory", (t) => {
   command("tmux", `case "$1" in list-sessions) echo 'build-impl@demo' ;; display-message) printf '%s\\n' '${root}' ;; esac`);
   command("rig-herdr", 'printf "opened:%s\\n" "$1"');
   command("rig", "printf '[]\\n'");
-  const invoke = (script, ...args) => {
+  const invoke = (/** @type {string} */ script, /** @type {string[]} */ ...args) => {
     const removed = mkdtempSync(join(root, "removed-"));
     return spawnSync("/bin/sh", ["-c", 'cd "$1" && rmdir "$1" && exec "$2" "$3" "$4"', "fixture", removed, python, script, ...args], { env, encoding: "utf8", timeout: 5000 });
   };

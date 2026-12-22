@@ -11,23 +11,26 @@ if (!D) { console.error("usage: measure-pi-credential-env.mjs <pi-ai dist dir>")
 const { builtinProviders } = await import(path.resolve(D, "providers/all.js"));
 // candidate names: every ALL_CAPS string literal in providers/, api/, auth/, env-api-keys.js
 const cands = new Set();
+/** @param {string} d */
 const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== "data") walk(p); } else if (e.name.endsWith(".js")) for (const m of fs.readFileSync(p, "utf8").matchAll(/"([A-Z][A-Z0-9_]{3,})"/g)) cands.add(m[1]); } };
 for (const sub of ["providers", "api", "auth"]) walk(path.join(D, sub));
 for (const m of fs.readFileSync(path.join(D, "env-api-keys.js"), "utf8").matchAll(/"([A-Z][A-Z0-9_]{3,})"/g)) cands.add(m[1]);
 const names = [...cands].sort();
 const sig = new AbortController().signal;
+/** @type {Record<string, { kinds: string[], minimalSufficientEnvSets: string[][] }>} */
 const out = {};
 const providers = builtinProviders();
 for (const p of providers) {
   const auth = p.auth ?? {};
   const kinds = Object.keys(auth);
   const ak = auth.apiKey;
-  const res = async (set) => { if (!ak) return false; const ctx = { env: async (n) => (set.has(n) ? "dummy" : undefined), fileExists: async () => false }; try { return !!(await ak.resolve({ ctx, credential: undefined, signal: sig })); } catch { return false; } };
+  const res = async (/** @type {Set<string>} */ set) => { if (!ak) return false; const ctx = { env: async (/** @type {string} */ n) => (set.has(n) ? "dummy" : undefined), fileExists: async () => false }; try { return !!(await ak.resolve({ ctx, credential: undefined, signal: sig })); } catch { return false; } };
   const pool = new Set(names);
   // find sufficient sets: take the whole pool; if it resolves, shrink greedily to a minimal set; remove one member of it from the pool (try each) to find alternatives
-  const minimal = async (start) => { const cur = new Set(start); for (const n of [...cur]) { cur.delete(n); if (!(await res(cur))) cur.add(n); } return cur; };
+  const minimal = async (/** @type {Set<string>} */ start) => { const cur = new Set(start); for (const n of [...cur]) { cur.delete(n); if (!(await res(cur))) cur.add(n); } return cur; };
+  /** @type {string[][]} */
   const found = [];
-  const explore = async (poolSet, depth) => {
+  const explore = async (/** @type {Set<string>} */ poolSet, /** @type {number} */ depth) => {
     if (depth > 4 || !(await res(poolSet))) return;
     const m = await minimal(poolSet);
     const key = [...m].sort().join("+");

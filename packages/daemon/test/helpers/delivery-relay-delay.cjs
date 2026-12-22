@@ -2,14 +2,21 @@
 // landing in the window; nothing else changes. The relay's fetch is the global one.
 const fs = process.getBuiltinModule("node:fs");
 const real = globalThis.fetch;
+/**
+ * @param {string | URL | Request} url
+ * @param {RequestInit | undefined} init
+ * @returns {Promise<Response>}
+ */
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   if (u.includes("/native-ack")) {
     const t0 = Date.now();
-    await new Promise((r) => setTimeout(r, Number(process.env.DELIVERY_ACK_DELAY_MS || 0)));
+    await new Promise((r) => setTimeout(r, Number(process.env["DELIVERY_ACK_DELAY_MS"] || 0)));
     const res = await real(url, init);
     const text = await res.clone().text();
-    fs.appendFileSync(process.env.DELIVERY_ACK_LOG, `${Date.now() - t0}ms abs=${Date.now()} ${res.status} ${text}\n`);
+    const log = process.env["DELIVERY_ACK_LOG"];
+    if (log === undefined) throw new Error("DELIVERY_ACK_LOG is not set");
+    fs.appendFileSync(log, `${Date.now() - t0}ms abs=${Date.now()} ${res.status} ${text}\n`);
     return res;
   }
   return real(url, init);

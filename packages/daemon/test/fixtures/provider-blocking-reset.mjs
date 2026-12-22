@@ -4,8 +4,10 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Hono } from "hono";
 const [home, sourceRoot] = process.argv.slice(2);
+if (home === undefined) throw new Error("usage: provider-blocking-reset.mjs <home dir> [source checkout]");
 const moduleRoot = sourceRoot ? join(sourceRoot, "packages/daemon/src") : fileURLToPath(new URL("../../dist/", import.meta.url));
-const load = (name) => import(pathToFileURL(join(moduleRoot, name + (sourceRoot ? ".ts" : ".js"))));
+/** @param {string} name */
+const load = (name) => import(pathToFileURL(join(moduleRoot, name + (sourceRoot ? ".ts" : ".js"))).href);
 const { collectClaudeStatuslineSignals } = await load("domain/provider/claude-usage-reader");
 const { collectFourBlockReadModel } = await load("domain/provider/provider-collect");
 const { providerRoutes } = await load("routes/provider");
@@ -26,12 +28,16 @@ for (const test of cases) {
   const model = collectFourBlockReadModel({ readCodexAuth: () => ({ profiles: [], seats: [] }),
     listSeats: () => [{ seatSession: seat, rigName: "reset-fixture", runtime: "claude-code", lifecycleState: "running" }],
     collectSignals: () => signals, asOf: now });
+  /** @type {Hono<{ Variables: { providerService: { getReadModel: () => Promise<unknown> } } }>} */
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("providerService", { getReadModel: async () => model }); await next(); });
   app.route("/api/provider", providerRoutes());
   const response = await app.request("/api/provider/usage");
   assert.equal(response.status, 200);
-  const row = (await response.json()).hostUsage[0];
+  /** @type {{ hostUsage: Array<{ state: string, resetsAt?: string, windows: Array<{ resetsAt: string }> }> }} */
+  const usage = JSON.parse(await response.text());
+  const [row] = usage.hostUsage;
+  assert.ok(row, "the seat has a usage row");
   assert.equal(row.state, "limited");
   assert.equal(row.resetsAt, test.expected, test.name);
   assert.deepEqual(model.signals, signals, "raw per-window facts preserved");

@@ -7,26 +7,39 @@ import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env
 
 scrubInheritedGitEnv();
 
+/**
+ * @param {string} source
+ * @param {string} file
+ */
 function unsafeFixtureCalls(source, file) {
   const syntax = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : file.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS);
   let createsFixture = false;
+  /** @type {ts.CallExpression[]} */
   const calls = [];
+  /** @type {Array<[string, ts.Expression]>} */
   const assignments = [];
   const unsafeNames = new Set();
   const promisified = new Set();
   const gitBindings = new Set();
+  /** @param {string} value */
   function isGitPath(value) {
     return /(?:^|[\\/])git$/.test(value);
   }
+  /** @param {string} value */
   function shellInvokesGit(value) {
     if (/^\s*command\s+-v\s+(?:[^\s]*[\\/])?git\s*$/.test(value)) return false;
     return /(?:^|[\s;&|])(?:[^\s;&|]*[\\/])?git(?:\s|$)/.test(value);
   }
+  /** @param {ts.Node} node */
   function shellText(node) {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
     if (ts.isTemplateExpression(node)) return node.head.text + node.templateSpans.map(span => ` ${span.literal.text}`).join("");
     return "";
   }
+  /**
+   * @param {ts.Node} value
+   * @returns {boolean}
+   */
   function unsafeValue(value) {
     if (ts.isCallExpression(value) && ts.isIdentifier(value.expression) && value.expression.text === "hermeticGitEnv") return false;
     if (value.getText(syntax) === "process.env") return true;
@@ -35,6 +48,7 @@ function unsafeFixtureCalls(source, file) {
     if (ts.isIdentifier(value) && unsafeNames.has(value.text)) return true;
     return ts.forEachChild(value, unsafeValue) === true;
   }
+  /** @param {ts.Node} node */
   function visit(node) {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       assignments.push([node.name.text, node.initializer]);
@@ -106,7 +120,8 @@ test("fixture Git census detects inherited process environments", () => {
   assert.deepEqual(unsafeFixtureCalls('execSync("git init -q /tmp/fixture", { env: hermeticGitEnv() });', "safe-shell.mjs"), []);
 });
 
-for (const [name, source] of [
+/** @type {Array<[name: string, source: string]>} */
+const inheritingSources = [
   ["execSync shell", 'execSync("git init -q /tmp/fixture", { cwd: "/tmp" });'],
   ["exec shell", 'exec("git init -q /tmp/fixture", () => {});'],
   ["absolute git", 'spawn("/usr/bin/git", ["init", "-q", "/tmp/fixture"]);'],
@@ -118,7 +133,8 @@ for (const [name, source] of [
   ["interpolated shell interpreter", 'execFileSync("sh", ["-c", `cd ${dir} && git init -q`]);'],
   ["uppercase git binding", 'const GIT = "/usr/bin/git"; execFileSync(GIT, ["init", "-q", "/tmp/fixture"]);'],
   ["promisified binding", 'const exec = promisify(execFile); const git = "/usr/bin/git"; exec(git, ["init", "-q", "/tmp/fixture"]);'],
-]) {
+];
+for (const [name, source] of inheritingSources) {
   test(`fixture Git census detects ${name}`, () => {
     assert.deepEqual(unsafeFixtureCalls(source, "bad.mjs"), ["bad.mjs:1"]);
   });

@@ -22,17 +22,24 @@ const DAEMON = join(REPO, "packages", "daemon");
 const SHARED = new Set(["openrig-gate", "openrig-test-ports", "node-compile-cache"]);
 
 /** The child's environment: this process's, with its own temp dir, and without node:test's context (a nested `node --test` that inherits
- *  NODE_TEST_CONTEXT reports to its parent instead and runs no tests of its own). */
+ *  NODE_TEST_CONTEXT reports to its parent instead and runs no tests of its own).
+ *  @param {string} tmp */
 function childEnv(tmp) {
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, TMPDIR: tmp, NO_COLOR: "1" };
-  delete env.NODE_TEST_CONTEXT;
+  delete env["NODE_TEST_CONTEXT"];
   return env;
 }
 
+/** @param {string} tmp */
 function leftIn(tmp) {
   return readdirSync(tmp).filter((n) => !SHARED.has(n)).sort();
 }
 
+/**
+ * @template T
+ * @param {(tmp: string) => T} run
+ */
 function inOwnTemp(run) {
   const tmp = mkdtempSync(join(tmpdir(), "scratch-leaks-"));
   try {

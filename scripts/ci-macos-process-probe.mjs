@@ -7,19 +7,46 @@ import { once } from "node:events";
 import net from "node:net";
 import { join } from "node:path";
 
+/** @typedef {{ mode: string, sha256: string }} FileFacts */
+/** @typedef {{ status: number | null, signal: NodeJS.Signals | null, code: string | undefined, stderr: string, visible: number[] }} Observation */
+
+/** @param {string} name */
+function requiredEnv(name) {
+  const value = process.env[name];
+  assert.ok(value !== undefined, `${name} is not set`);
+  return value;
+}
+
+/**
+ * @param {string} file
+ * @returns {FileFacts}
+ */
 function inspect(file) {
   const stat = lstatSync(file);
   assert.ok(stat.isFile() && !stat.isSymbolicLink(), `Not a regular file: ${file}`);
   return { mode: (stat.mode & 0o7777).toString(8), sha256: createHash("sha256").update(readFileSync(file)).digest("hex") };
 }
 
+/**
+ * @param {string} file
+ * @param {number[]} pids
+ * @returns {Observation}
+ */
 function observe(file, pids) {
   const r = spawnSync(file, ["-p", pids.join(","), "-o", "pid="], { encoding: "utf8", timeout: 5000 });
-  return { status: r.status, signal: r.signal, code: r.error?.code,
+  /** @type {NodeJS.ErrnoException | undefined} */
+  const error = r.error;
+  return { status: r.status, signal: r.signal, code: error?.code,
     stderr: (r.stderr ?? "").slice(0, 2048),
     visible: (r.stdout ?? "").trim().split(/\s+/).filter(Boolean).map(Number) };
 }
 
+/**
+ * @param {FileFacts} original
+ * @param {FileFacts} copy
+ * @param {Observation} observed
+ * @param {number[]} pids
+ */
 function requireCopy(original, copy, observed, pids) {
   assert.equal(copy.mode, "755");
   assert.equal(copy.sha256, original.sha256);
@@ -29,20 +56,25 @@ function requireCopy(original, copy, observed, pids) {
   assert.deepEqual([...observed.visible].sort((a, b) => a - b), [...pids].sort((a, b) => a - b));
 }
 
+/** @param {import("node:net").ListenOptions} address */
 async function listen(address) {
   const server = net.createServer(socket => socket.end("probe"));
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(address, resolve);
+    server.listen(address, () => { resolve(undefined); });
   });
   return server;
 }
 
+/**
+ * @param {import("node:net").NetConnectOpts} address
+ * @returns {Promise<string | undefined>}
+ */
 async function connect(address) {
   return new Promise(resolve => {
     const socket = net.createConnection(address);
     let settled = false;
-    const done = result => {
+    const done = (/** @type {string | undefined} */ result) => {
       if (settled) return;
       settled = true;
       socket.destroy();
@@ -50,22 +82,23 @@ async function connect(address) {
     };
     socket.resume();
     socket.once("end", () => done("connected"));
-    socket.once("error", error => done(error.code));
+    socket.once("error", (/** @type {NodeJS.ErrnoException} */ error) => done(error.code));
     socket.setTimeout(2000, () => done("timeout"));
   });
 }
 
+/** @param {{ external: string | undefined, loopback: string | undefined, ownedUnix: string | undefined }} result */
 function requireConfinement(result) {
-  assert.ok(["EPERM", "EACCES"].includes(result.external), JSON.stringify(result));
+  assert.ok(["EPERM", "EACCES"].includes(result.external ?? ""), JSON.stringify(result));
   assert.equal(result.loopback, "connected");
   assert.equal(result.ownedUnix, "connected");
 }
 
 assert.equal(process.platform, "darwin");
-assert.equal(process.env.CI, "true");
-const root = realpathSync(process.env.TMPDIR);
-assert.equal(realpathSync(process.env.HOME), join(root, "home"));
-assert.equal(realpathSync(process.env.TMUX_TMPDIR), root);
+assert.equal(process.env["CI"], "true");
+const root = realpathSync(requiredEnv("TMPDIR"));
+assert.equal(realpathSync(requiredEnv("HOME")), join(root, "home"));
+assert.equal(realpathSync(requiredEnv("TMUX_TMPDIR")), root);
 const copyPath = join(root, "bin", "ps");
 assert.equal(realpathSync(copyPath), copyPath);
 const original = inspect("/bin/ps"), copy = inspect(copyPath);
@@ -78,6 +111,7 @@ const child = spawn(process.execPath, ["-e", "process.stdin.resume(); setTimeout
 const childExit = once(child, "exit");
 try {
   await once(child, "spawn");
+  assert.ok(child.pid !== undefined, "a spawned child has a pid");
   const pids = [process.pid, child.pid];
   const pair = { original: observe("/bin/ps", pids), copy: observe(copyPath, pids) };
   console.log("CI_PS_PAIR " + JSON.stringify(pair));
@@ -86,12 +120,14 @@ try {
   const servers = [];
   try {
     const unixPath = join(root, "process-probe.sock");
-    servers.push(await listen(unixPath));
+    servers.push(await listen({ path: unixPath }));
     const tcp = await listen({ host: "127.0.0.1", port: 0 });
     servers.push(tcp);
+    const tcpAddress = tcp.address();
+    assert.ok(tcpAddress !== null && typeof tcpAddress === "object", "the TCP probe listens on a port");
     const confinement = {
       external: await connect({ host: "192.0.2.1", port: 9 }), // documentation-only TEST-NET; no provider
-      loopback: await connect({ host: "127.0.0.1", port: tcp.address().port }),
+      loopback: await connect({ host: "127.0.0.1", port: tcpAddress.port }),
       ownedUnix: await connect({ path: unixPath }),
     };
     console.log("CI_PS_CONFINEMENT " + JSON.stringify(confinement));

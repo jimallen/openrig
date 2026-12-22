@@ -19,6 +19,10 @@ const SCRIPT = path.join(REPO_ROOT, "scripts/sync-scope-lineage.mjs");
 const CANONICAL = "packages/cli/src/lib/scope/attestation-lineage.ts";
 const GENERATED = "packages/daemon/src/domain/scope/attestation-lineage.generated.ts";
 
+/**
+ * @param {string[]} args
+ * @param {Record<string, string>} [env]
+ */
 function run(args, env) {
   try {
     const stdout = execFileSync(process.execPath, [SCRIPT, ...args], {
@@ -27,7 +31,10 @@ function run(args, env) {
     });
     return { code: 0, stdout };
   } catch (err) {
-    return { code: err.status ?? 1, stdout: String(err.stdout ?? ""), stderr: String(err.stderr ?? "") };
+    if (!(err instanceof Error)) throw err;
+    /** @type {Error & { status?: number | null, stdout?: unknown, stderr?: unknown }} */
+    const failed = err;
+    return { code: failed.status ?? 1, stdout: String(failed.stdout ?? ""), stderr: String(failed.stderr ?? "") };
   }
 }
 

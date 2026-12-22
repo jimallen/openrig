@@ -47,7 +47,7 @@ export function probeFreePort() {
 export function ephemeralRange() {
   try {
     const [low, high] = readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim().split(/\s+/).map(Number);
-    if (Number.isInteger(low) && Number.isInteger(high) && low > 0 && high >= low) return { low, high };
+    if (low !== undefined && high !== undefined && Number.isInteger(low) && Number.isInteger(high) && low > 0 && high >= low) return { low, high };
   } catch { /* not Linux */ }
   return { low: 49152, high: 65535 };
 }
@@ -107,23 +107,37 @@ export function probeStablePortSync() {
   throw new Error("no free loopback port in the stable band after 200 tries");
 }
 
+/**
+ * The code of a failed system call, or undefined for anything else thrown.
+ * @param {unknown} error
+ */
+function errorCode(error) {
+  return typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+}
+
+/** @param {number} pid */
 function alive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
+  try { process.kill(pid, 0); return true; } catch (e) { return errorCode(e) === "EPERM"; }
 }
 
 /** How long a claim that is empty or does not hold a pid is still treated as held: what a writer paused (or crashed) mid-write leaves. */
 export const CLAIM_WRITE_GRACE_MS = 60_000;
 
-/** A claim file's state: "absent", or "held" with its owner pid, or "unreadable" (empty or not a pid) with its age in ms. */
+/**
+ * A claim file's state: "absent", or "held" with its owner pid, or "unreadable" (empty or not a pid) with its age in ms.
+ * @param {string} file
+ * @returns {{ state: "absent" } | { state: "held", owner: number } | { state: "unreadable", ageMs: number }}
+ */
 function claimState(file) {
   let text;
   let ageMs;
-  try { text = readFileSync(file, "utf8"); ageMs = Date.now() - statSync(file).mtimeMs; } catch (e) { return e.code === "ENOENT" ? { state: "absent" } : { state: "unreadable", ageMs: 0 }; }
+  try { text = readFileSync(file, "utf8"); ageMs = Date.now() - statSync(file).mtimeMs; } catch (e) { return errorCode(e) === "ENOENT" ? { state: "absent" } : { state: "unreadable", ageMs: 0 }; }
   const trimmed = text.trim();
   return /^[1-9][0-9]*$/.test(trimmed) ? { state: "held", owner: Number(trimmed) } : { state: "unreadable", ageMs };
 }
 
+/** @param {string} file */
 function ownerOf(file) {
   const seen = claimState(file);
   return seen.state === "held" ? seen.owner : Number.NaN;
@@ -131,23 +145,26 @@ function ownerOf(file) {
 
 /** Publishes this process's claim on `file` atomically (workspaces-o9o.81, verify-qa review): the pid goes into a unique temp file, which is
  *  then hard-linked to the claim's name; link() fails with EEXIST when a claim is there, so a claim is either absent or complete, never half
- *  written. The temp file is removed whatever happens. */
+ *  written. The temp file is removed whatever happens.
+ *  @param {string} file */
 function create(file) {
   const tmp = `${file}.writing-${process.pid}-${Math.random().toString(36).slice(2)}`;
   try {
     writeFileSync(tmp, String(process.pid), { flag: "wx" });
-    try { linkSync(tmp, file); return true; } catch (e) { if (e.code === "EEXIST") return false; throw e; }
+    try { linkSync(tmp, file); return true; } catch (e) { if (errorCode(e) === "EEXIST") return false; throw e; }
   } finally {
     try { unlinkSync(tmp); } catch { /* already gone */ }
   }
 }
 
 /** Serialize every create or reclaim of one port. A crash may leave `<port>.gate` behind: it remains visible and strands only that port
- *  until an operator clears the claims directory. A busy gate is never waited on or reclaimed, so a paused owner cannot be mistaken for dead. */
+ *  until an operator clears the claims directory. A busy gate is never waited on or reclaimed, so a paused owner cannot be mistaken for dead.
+ *  @param {string} file
+ *  @param {() => boolean} operation */
 function withPortGate(file, operation) {
   const gate = `${file}.gate`;
   let fd;
-  try { fd = openSync(gate, "wx", 0o600); } catch (err) { if (err.code === "EEXIST") return false; throw err; }
+  try { fd = openSync(gate, "wx", 0o600); } catch (err) { if (errorCode(err) === "EEXIST") return false; throw err; }
   try {
     writeFileSync(fd, String(process.pid));
     return operation();
@@ -164,6 +181,7 @@ function withPortGate(file, operation) {
  *  - held by a process that is gone: moved aside atomically and claimed (a claim made live meanwhile is put back);
  *  - empty or not a pid (a writer mid-write, or one that crashed mid-write): held for CLAIM_WRITE_GRACE_MS, then reclaimed like a dead one.
  * A port that is not a positive integer is refused, and no file is written for it.
+ * @param {number} port
  */
 export function claimPort(port) {
   if (!Number.isInteger(port) || port <= 0 || port > 65535) return false;
@@ -183,7 +201,8 @@ export function claimPort(port) {
 
 /** Removes a dead claimant's file (a pid that is gone, or empty or not a pid past CLAIM_WRITE_GRACE_MS): moved aside first, so only one
  *  remover's rename succeeds, then judged again; a claim made live meanwhile is put back. True when the file was removed. claimPort and
- *  sweepDeadClaims share it, so the two cannot disagree on what is dead. */
+ *  sweepDeadClaims share it, so the two cannot disagree on what is dead.
+ *  @param {string} file */
 function takeAsideIfDead(file) {
   const aside = `${file}.stale-${process.pid}-${Math.random().toString(36).slice(2)}`;
   try { renameSync(file, aside); } catch { return false; }
@@ -236,6 +255,7 @@ export function sweepDeadClaims(limit = SWEEP_MAX_PER_CALL) {
   return removed;
 }
 
+/** @param {number} port */
 function remember(port) {
   mine.add(port);
   if (exitHook) return;
@@ -243,7 +263,8 @@ function remember(port) {
   process.once("exit", () => { for (const p of mine) releasePort(p); });
 }
 
-/** Drops this process's claim on `port` (never another process's). */
+/** Drops this process's claim on `port` (never another process's).
+ *  @param {number} port */
 export function releasePort(port) {
   const file = join(TEST_PORT_CLAIMS_DIR, String(port));
   if (ownerOf(file) === process.pid) { try { unlinkSync(file); } catch { /* already gone */ } }
@@ -254,6 +275,7 @@ export function releasePort(port) {
 /**
  * A loopback port for a server that something else binds later, or that must stay refused: the OS's free port, claimed for this
  * process so no other test process using this helper is handed it until this process exits (or releases it).
+ * @param {import("./test-ports-core.d.mts").ClaimOptions} [opts]
  */
 export async function claimTestPort(opts = {}) {
   sweepDeadClaims();

@@ -4,9 +4,12 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 
-const [group, home, sourceRoot] = process.argv.slice(2);
+const [group, homeArgument, sourceRoot] = process.argv.slice(2);
+if (homeArgument === undefined) throw new Error("usage: slack-reconcile-pagination.mjs <group> <home dir> [source checkout]");
+const home = homeArgument;
 const moduleRoot = sourceRoot ? join(sourceRoot, "packages/daemon/src") : fileURLToPath(new URL("../../dist/", import.meta.url));
-const load = (path) => import(pathToFileURL(join(moduleRoot, path + (sourceRoot ? ".ts" : ".js"))));
+/** @param {string} path */
+const load = (path) => import(pathToFileURL(join(moduleRoot, path + (sourceRoot ? ".ts" : ".js"))).href);
 const { subsystemSlackDeliver } = await load("domain/gateway/slack/slack-delivery");
 const { nodeStateFs } = await load("adapters/node-slack-state-files");
 const { SeenStore } = await load("domain/gateway/slack/state-store");
@@ -21,22 +24,28 @@ const scenarios = group === "recovery" ? ["root", "thread", "found-first", "abse
 // arrived (the scan then failed outright instead of timing out on its second page).
 const PROBE_RESPONSE_DELAY_MS = 1200;
 const PROBE_BUDGET_MS = 2000;
+/** @typedef {{ text: string, ts: string }} SlackMessage */
+/** @typedef {{ ok: true, messages: SlackMessage[], has_more: boolean, response_metadata: { next_cursor: string } }} HistoryPage */
 const results = [];
 for (const scenario of scenarios) {
+  /** @type {SlackMessage[]} */
   const posted = [];
   let postRequests = 0;
   let reads = 0;
   let deadlineProbed = false;
+  /** @type {string[]} */
   const logs = [];
+  /** @type {Array<{ ts: string, threadTs: string | undefined }>} */
   const receipts = [];
   let receiptMaySucceed = false;
   let failedReceiptMaySucceed = false;
   const isAbsent = scenario === "absent" || scenario.startsWith("deep-absent");
   const isThread = scenario === "thread" || scenario === "deep-absent-thread";
+  /** @type {Array<{ method: string, cursor: string | null }>} */
   const queried = [];
   const timers = new Set();
   const server = createServer((request, response) => {
-    const url = new URL(request.url, "http://fixture");
+    const url = new URL(request.url ?? "", "http://fixture");
     if (url.pathname === "/api/chat.postMessage") {
       let body = "";
       request.on("data", (chunk) => { body += chunk; });
@@ -52,6 +61,7 @@ for (const scenario of scenarios) {
     reads++;
     const cursor = url.searchParams.get("cursor");
     queried.push({ method: url.pathname, cursor });
+    /** @type {HistoryPage | { ok: false, error: string }} */
     let json = { ok: true, messages: [{ text: "newer unrelated coordination", ts: "1001.1" }], has_more: true, response_metadata: { next_cursor: "older" } };
     if (scenario === "found-first") json = { ok: true, messages: posted, has_more: true, response_metadata: { next_cursor: "unread" } };
     else if (scenario === "absent") json = { ok: true, messages: [], has_more: false, response_metadata: { next_cursor: "" } };
@@ -69,13 +79,15 @@ for (const scenario of scenarios) {
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object", "the fixture server listens on a TCP port");
   try {
     const attempted = new SeenStore(join(home, scenario, "attempted.jsonl"), nodeStateFs, systemClock);
     const delivered = new SeenStore(join(home, scenario, "delivered.jsonl"), nodeStateFs, systemClock);
     const seen = new SeenStore(join(home, scenario, "seen.jsonl"), nodeStateFs, systemClock);
-    const transport = slackTransportFromFetch((url, init) => fetch(`http://127.0.0.1:${server.address().port}${new URL(url).pathname}${new URL(url).search}`, init));
+    const transport = slackTransportFromFetch((/** @type {string} */ url, /** @type {RequestInit | undefined} */ init) => fetch(`http://127.0.0.1:${address.port}${new URL(url).pathname}${new URL(url).search}`, init));
     const opts = { botToken: "synthetic-bot-token", channel: "C-FIXTURE", sourceLabel: "fixture", transport, monotonicClock: nodeMonotonicClock, attempted, delivered, outboundSeen: seen,
-      log: (message) => logs.push(message), onPosted: (_payload, ts, threadTs) => {
+      log: (/** @type {string} */ message) => logs.push(message), onPosted: (/** @type {unknown} */ _payload, /** @type {string} */ ts, /** @type {string | undefined} */ threadTs) => {
         assert.equal(delivered.load().has(decision.decisionId), false, "receipt precedes delivered");
         assert.equal(seen.load().has(decision.payload.qitemId), false, "receipt precedes seen");
         if (scenario === "receipt-retry" && !receiptMaySucceed) throw new Error("synthetic receipt unavailable");
@@ -90,9 +102,9 @@ for (const scenario of scenarios) {
       // the scan's single total budget (2 x 1200 ms > 2000 > 1200 ms). Probe the actual production helper.
       const scan = await fetchRecentMessageTexts(opts.botToken, opts.channel, undefined, transport, nodeMonotonicClock, 100, PROBE_BUDGET_MS, reconcileToken(decision.decisionId));
       assert.ok(scan.incomplete?.includes("timeout"));
-      assert.equal(scan.messages.some((message) => message.text.includes(reconcileToken(decision.decisionId))), false);
+      assert.equal(scan.messages.some((/** @type {SlackMessage} */ message) => message.text.includes(reconcileToken(decision.decisionId))), false);
       assert.equal(queried.length, 2);
-      assert.notEqual(queried[0].cursor, queried[1].cursor);
+      assert.notEqual(queried[0]?.cursor, queried[1]?.cursor);
       assert.equal(postRequests, 1);
       assert.equal(delivered.load().has(decision.decisionId), false);
       deadlineProbed = true;
@@ -117,7 +129,7 @@ for (const scenario of scenarios) {
       assert.equal(logs.some((line) => line.includes("WARNING: incomplete")), false);
       assert.equal(delivered.load().has(decision.decisionId), true);
       assert.equal(seen.load().has(decision.payload.qitemId), true);
-      if (["root", "thread", "receipt-retry", "pending-receipt"].includes(scenario)) { assert.equal(reads, scenario === "receipt-retry" ? 4 : 2); assert.equal(queried[1].cursor, "older"); }
+      if (["root", "thread", "receipt-retry", "pending-receipt"].includes(scenario)) { assert.equal(reads, scenario === "receipt-retry" ? 4 : 2); assert.equal(queried[1]?.cursor, "older"); }
       else assert.equal(reads, scenario.startsWith("deep-absent") ? 4 : 1);
       if (isThread) assert.ok(queried.every((query) => query.method === "/api/conversations.replies"));
     } else if (scenario === "initial-api-error") {

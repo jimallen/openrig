@@ -24,6 +24,7 @@ const all = JSON.parse(process.env.FAKE_BD_ROWS || "{}");
 process.stdout.write(JSON.stringify(all[a] || []));
 `;
 
+/** @param {import("node:test").TestContext} t */
 function fixture(t, { rig = "openrig", mapped = true } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "seat-tasks-bd-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -36,16 +37,21 @@ function fixture(t, { rig = "openrig", mapped = true } = {}) {
   fs.writeFileSync(map, JSON.stringify(mapped ? { [rig]: project } : { other: project }));
   const log = path.join(root, "bd.log");
   fs.writeFileSync(log, "");
-  const run = (args, env = {}) => spawnSync(process.execPath, [script, ...args], {
+  const run = (/** @type {string[]} */ args, env = {}) => spawnSync(process.execPath, [script, ...args], {
     encoding: "utf8",
-    env: { PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: root, OPENRIG_SEAT_TASKS_PROJECTS: map, FAKE_BD_LOG: log, ...env },
+    env: { PATH: `${bin}${path.delimiter}${process.env["PATH"]}`, HOME: root, OPENRIG_SEAT_TASKS_PROJECTS: map, FAKE_BD_LOG: log, ...env },
   });
   const calls = () => fs.readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   return { root, project, map, run, calls };
 }
 
+/**
+ * @param {string} id
+ * @param {string} assignee
+ */
 const row = (id, assignee, status = "open") => ({ id, assignee, status });
 const SEAT = ["build-impl@openrig", "openrig", "build.impl"];
+/** @param {unknown} obj */
 const rows = (obj) => ({ FAKE_BD_ROWS: JSON.stringify(obj) });
 
 test("reports the open beads assigned to the full session name", (t) => {
@@ -97,7 +103,7 @@ test("runs bd from the mapped project root, read-only: only `bd list`, once per 
   for (const c of calls) {
     assert.equal(c.cwd, f.project);
     assert.equal(c.args[0], "list");
-    assert.deepEqual(c.args.filter((a) => ["create", "update", "close", "note", "init", "dolt"].includes(a)), []);
+    assert.deepEqual(c.args.filter((/** @type {string} */ a) => ["create", "update", "close", "note", "init", "dolt"].includes(a)), []);
   }
   assert.deepEqual(calls.map((c) => c.args[c.args.indexOf("--assignee") + 1]), ["build-impl@openrig", "build-impl"]);
 });
@@ -202,6 +208,10 @@ test("the script is executable, since the daemon runs it directly with no shell"
 
 // workspaces-ru5d (shape A): a rig with no beads tracker is named in the map as exactly {"tracker":"none"}; the script then answers
 // {"untracked": "<reason>"} and exits 0 without running bd. Absence, an error or any other shape is never "untracked".
+/**
+ * @param {ReturnType<typeof fixture>} f
+ * @param {unknown} value
+ */
 const withMap = (f, value) => fs.writeFileSync(f.map, JSON.stringify({ openrig: value }));
 
 test("ru5d: a rig marked {\"tracker\":\"none\"} answers exactly the untracked object, exit 0, and runs no bd", (t) => {

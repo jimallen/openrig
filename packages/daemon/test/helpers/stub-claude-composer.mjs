@@ -3,6 +3,7 @@
 // It runs no model and never answers. Argv: <faint|plain> <composer text> <record file>.
 import { appendFileSync, writeFileSync } from "node:fs";
 const [mode, text, record] = process.argv.slice(2);
+if (record === undefined) throw new Error("usage: stub-claude-composer.mjs <faint|plain> <composer text> <record file>");
 writeFileSync(record, "");
 const rule = "─".repeat(40);
 const shown = mode === "faint" ? `\u001b[2m${text}\u001b[0m` : text;

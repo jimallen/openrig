@@ -22,6 +22,7 @@ for (const prefix of ["OPENRIG", "RIGGED"]) {
     const audit = join(state, "bundle-audit.jsonl");
     const database = join(outer, "outer.sqlite");
     writeFileSync(audit, "outer sentinel\n");
+    /** @type {Array<string | undefined>} */
     const requests = [];
     const server = createServer((req, res) => {
       requests.push(req.url);
@@ -30,9 +31,12 @@ for (const prefix of ["OPENRIG", "RIGGED"]) {
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
-    const port = server.address().port;
+    const address = server.address();
+    assert.ok(address !== null && typeof address === "object", "the server listens on a TCP port");
+    const port = address.port;
     // Both state-file and explicit-env discovery point only at this disposable server.
     writeFileSync(join(state, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }));
+    /** @type {NodeJS.ProcessEnv} */
     const env = { ...process.env, HOME: home, OPENRIG_TEST_OUTER_INSTANCE: outer };
     for (const key of Object.keys(env)) {
       if (/^(OPENRIG|RIGGED)_(HOME|URL|DB|PORT|HOST|HOST_SELECTED)$/.test(key)) delete env[key];
@@ -53,7 +57,7 @@ for (const prefix of ["OPENRIG", "RIGGED"]) {
       child.stderr.on("data", chunk => { output += chunk; });
       const timeout = setTimeout(() => {
         if (process.platform === "win32") child.kill("SIGKILL");
-        else process.kill(-child.pid, "SIGKILL"); // Only this owned npm/Vitest process group.
+        else if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL"); // Only this owned npm/Vitest process group.
       }, 50000);
       const [code, signal] = await once(child, "close").finally(() => clearTimeout(timeout));
       const effects = {

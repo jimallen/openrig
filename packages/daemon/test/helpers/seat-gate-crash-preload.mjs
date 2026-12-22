@@ -7,9 +7,9 @@
 // `$GATE_CRASH_DONE` names a file created just before the kill, which is how the test knows this death was the planned one.
 import fs from "node:fs";
 
-const point = process.env.GATE_CRASH ?? "";
+const point = process.env["GATE_CRASH"] ?? "";
 const [when, record] = point.split(":");
-const done = process.env.GATE_CRASH_DONE ?? "";
+const done = process.env["GATE_CRASH_DONE"] ?? "";
 const die = () => {
   if (done) fs.closeSync(fs.openSync(done, "w"));
   process.kill(process.pid, "SIGKILL");
@@ -27,7 +27,7 @@ if (record) {
       if (when === "torn") { writeSync(fd, data.slice(0, Math.floor(data.length / 2))); die(); }
       if (when === "after") armed = true;
     }
-    return writeSync(fd, data, ...rest);
+    return Reflect.apply(writeSync, undefined, [fd, data, ...rest]);
   };
   fs.fsyncSync = (fd) => {
     fsyncSync(fd);

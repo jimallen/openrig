@@ -9,18 +9,22 @@ const t0 = realNow();
 const fastNow = () => t0 + (realNow() - t0) * 200;
 
 class FastDate extends RealDate {
+  /** @param {[] | [value: number | string | Date] | [year: number, month: number, day?: number, hours?: number, minutes?: number, seconds?: number, ms?: number]} args */
   constructor(...args) {
     if (args.length === 0) super(fastNow());
+    else if (args.length === 1) super(args[0]);
     else super(...args);
   }
+  /** @override */
   static now() {
     return fastNow();
   }
 }
-globalThis.Date = FastDate;
+Object.defineProperty(globalThis, "Date", { value: FastDate, writable: true, enumerable: false, configurable: true });
 
 const rename = fs.renameSync;
 fs.renameSync = (from, to) => {
-  if (process.env.WIRING_RENAME_LOG) fs.appendFileSync(process.env.WIRING_RENAME_LOG, `${from} -> ${to}\n`);
+  const log = process.env["WIRING_RENAME_LOG"];
+  if (log) fs.appendFileSync(log, `${from} -> ${to}\n`);
   return rename(from, to);
 };
