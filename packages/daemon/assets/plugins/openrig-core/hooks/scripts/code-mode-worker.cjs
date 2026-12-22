@@ -11,6 +11,7 @@
 //
 // Zero external dependencies (Node built-ins only) so `--allow-fs-read` is scoped strictly to this script alone.
 
+/** @param {string} spec */
 const loadBuiltin = (spec) => (
   typeof process.getBuiltinModule === "function"
     ? process.getBuiltinModule(spec)
@@ -40,13 +41,27 @@ function assertPermissionModelActive() {
 
 assertPermissionModelActive();
 
+/** @type {typeof import("node:vm")} */
 const vm = loadBuiltin("node:vm");
 
 const DEFAULT_MAX_OUTPUT_BYTES = 16_384;
 
+/**
+ * @typedef {object} BridgeWaiter
+ * @property {(value: unknown) => void} resolve
+ * @property {(error: Error) => void} reject
+ */
+
+/** Keyed by the id sent to the host; a reply names its request by the same id, unchecked.
+ * @type {Map<unknown, BridgeWaiter>} */
 const pendingBridge = new Map();
 let nextBridgeId = 1;
 
+/**
+ * @param {string} kind
+ * @param {Record<string, unknown>} payload
+ * @returns {Promise<unknown>}
+ */
 function callHostBridge(kind, payload) {
   return new Promise((resolve, reject) => {
     if (typeof process.send !== "function") {
@@ -59,6 +74,7 @@ function callHostBridge(kind, payload) {
   });
 }
 
+/** @param {unknown} value */
 function serializeResult(value) {
   if (value === undefined) return null;
   try {
@@ -68,18 +84,29 @@ function serializeResult(value) {
   }
 }
 
-async function runCodeMessage(msg) {
-  const timeoutMs = typeof msg.timeoutMs === "number" ? msg.timeoutMs : 10_000;
-  const maxOutputBytes =
-    typeof msg.maxOutputBytes === "number" && Number.isFinite(msg.maxOutputBytes) && msg.maxOutputBytes > 0
-      ? Math.floor(msg.maxOutputBytes)
-      : DEFAULT_MAX_OUTPUT_BYTES;
-  const code = msg.code;
+/**
+ * @param {unknown} msg
+ * @returns {msg is Record<string, unknown>}
+ */
+function isMessageRecord(msg) {
+  return typeof msg === "object" && msg !== null;
+}
 
+/** @param {Record<string, unknown>} msg */
+async function runCodeMessage(msg) {
+  const timeoutMs = typeof msg["timeoutMs"] === "number" ? msg["timeoutMs"] : 10_000;
+  const maxOutputBytes =
+    typeof msg["maxOutputBytes"] === "number" && Number.isFinite(msg["maxOutputBytes"]) && msg["maxOutputBytes"] > 0
+      ? Math.floor(msg["maxOutputBytes"])
+      : DEFAULT_MAX_OUTPUT_BYTES;
+  const code = msg["code"];
+
+  /** @type {string[]} */
   const logs = [];
   let logBytes = 0;
   let truncated = false;
 
+  /** @param {unknown[]} parts */
   const appendLog = (...parts) => {
     const line = parts.map((p) => (typeof p === "string" ? p : (() => {
       try { return JSON.stringify(p); } catch { return String(p); }
@@ -99,10 +126,18 @@ async function runCodeMessage(msg) {
   };
 
   const ws = Object.freeze({
+    /** @param {unknown} relPath */
     readText: (relPath) => callHostBridge("readText", { relPath }),
+    /** @param {unknown} relDir */
     listFiles: (relDir) => callHostBridge("listFiles", { relDir: relDir ?? "." }),
+    /**
+     * @param {unknown} pattern
+     * @param {unknown} relDir
+     */
     grep: (pattern, relDir) => callHostBridge("grep", { pattern, relDir: relDir ?? "." }),
+    /** @param {unknown} args */
     gitRead: (args) => callHostBridge("gitRead", { args }),
+    /** @param {unknown} args */
     rigRead: (args) => callHostBridge("rigRead", { args }),
   });
 
@@ -150,16 +185,16 @@ async function runCodeMessage(msg) {
 }
 
 process.on("message", (msg) => {
-  if (!msg || typeof msg !== "object") return;
-  if (msg.type === "bridge_res") {
-    const waiter = pendingBridge.get(msg.id);
+  if (!isMessageRecord(msg)) return;
+  if (msg["type"] === "bridge_res") {
+    const waiter = pendingBridge.get(msg["id"]);
     if (!waiter) return;
-    pendingBridge.delete(msg.id);
-    if (msg.ok) waiter.resolve(msg.value);
-    else waiter.reject(new Error(msg.error || "bridge_denied"));
+    pendingBridge.delete(msg["id"]);
+    if (msg["ok"]) waiter.resolve(msg["value"]);
+    else waiter.reject(new Error(String(msg["error"] || "bridge_denied")));
     return;
   }
-  if (msg.type === "exec") {
+  if (msg["type"] === "exec") {
     void runCodeMessage(msg).finally(() => {
       process.exit(0);
     });

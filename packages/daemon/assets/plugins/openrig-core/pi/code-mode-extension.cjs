@@ -6,15 +6,27 @@
 //
 // Zero external dependencies; Node 22.0-22.2 compatible (`loadLocal` fallback); zero eval/Function identifiers.
 
+// TypeScript leaves module.require out of the type of module in JavaScript, so its call is narrowed.
+/** @param {string} spec */
 const loadLocal = (spec) => (
   typeof process.getBuiltinModule === "function"
     ? process.getBuiltinModule("node:module").createRequire(__filename)(spec)
-    : module.require(spec)
+    : "require" in module && typeof module.require === "function" ? module.require(spec) : undefined
 );
 
+/** @type {typeof import("node:path")} */
 const path = loadLocal("node:path");
+/** @type {typeof import("node:url")} */
 const { pathToFileURL } = loadLocal("node:url");
 
+/**
+ * The parts of the Pi API this extension uses.
+ * @typedef {{ content: { type: "text", text: string }[], isError: boolean }} PiToolResult
+ * @typedef {(toolCallId: string, params: { code?: unknown, timeoutMs?: unknown } | undefined, signal: unknown, onUpdate: unknown, ctx: { cwd?: unknown } | undefined) => Promise<PiToolResult>} PiToolExecute
+ * @typedef {{ registerTool?: (tool: typeof TOOL_DEFINITION & { execute: PiToolExecute }) => void }} PiApi
+ */
+
+/** @type {Promise<import("../../../../src/domain/code-mode-exec/ports.js").CodeModeExecutorPort> | null} */
 let executorPromise = null;
 function loadExecutor() {
   if (!executorPromise) {
@@ -24,6 +36,7 @@ function loadExecutor() {
   return executorPromise;
 }
 
+/** @type {Promise<typeof import("../../../../src/adapters/code-mode-telemetry-reporter.js") | null> | null} */
 let reporterPromise = null;
 function loadReporter() {
   if (!reporterPromise) {
@@ -50,6 +63,7 @@ const TOOL_DEFINITION = {
   },
 };
 
+/** @param {PiApi | undefined} pi */
 module.exports = function openrigCodeModeExtension(pi) {
   if (!pi || typeof pi.registerTool !== "function") return;
   pi.registerTool({

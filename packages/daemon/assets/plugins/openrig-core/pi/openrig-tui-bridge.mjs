@@ -23,32 +23,59 @@ const ERROR_LOOP_WINDOW_MS = 300_000;
 const SEAT_GATE_VERSION = 1;
 const MARKER_LINE = /^\[openrig-msg ([A-Za-z0-9._:-]+):([a-f0-9]{16,64})\]$/;
 
+/**
+ * The sidecar and marker shapes are the daemon's own, so a field it does not read as written here fails the type check.
+ * @typedef {import("../../../../src/adapters/pi-runner-protocol.js").PiRunnerState} PiRunnerState
+ * @typedef {import("../../../../src/domain/seat-gate-marker.js").SeatMarker} SeatMarker
+ */
+
+/**
+ * The parts of the Pi API this extension reads. Pi is not a dependency here, so every field is checked before use.
+ * @typedef {{ type?: unknown, text?: unknown } | null | undefined} PiContentPart
+ * @typedef {{ role?: unknown, content?: unknown, stopReason?: unknown, errorMessage?: unknown } | null | undefined} PiMessage
+ * @typedef {{ text?: unknown, message?: PiMessage, toolName?: unknown, toolCallId?: unknown, isError?: unknown } | null | undefined} PiEvent
+ * @typedef {{ sessionManager?: { getSessionFile?: () => unknown, getSessionId?: () => unknown } | null } | null | undefined} PiContext
+ * @typedef {{ on?: (event: string, handler: (event: PiEvent, ctx: PiContext) => unknown) => void } | null | undefined} PiApi
+ * @typedef {{ kind: "ignore" | "incomplete" | "clean" } | { kind: "error", message: string, providerRejected: boolean }} MessageVerdict
+ */
+
+/** @param {SeatMarker} marker */
 function seatMarkerKey(marker) {
   return `${marker.id}:${marker.nonce}`;
 }
 
+/** @param {string} text */
 function gateTextSha(text) {
   return createHash("sha256").update(text).digest("hex");
 }
 
+/**
+ * @param {string} block
+ * @returns {{ text: string, markers: SeatMarker[] }}
+ */
 function splitMarkedBlock(block) {
   const lines = String(block).split("\n");
   let end = lines.length;
-  while (end > 0 && lines[end - 1].trim() === "") end -= 1;
+  while (end > 0 && (lines[end - 1] ?? "").trim() === "") end -= 1;
+  /** @type {SeatMarker[]} */
   const markers = [];
   let start = end;
   while (start > 0) {
-    const match = MARKER_LINE.exec(lines[start - 1].replace(/\r$/, ""));
+    const match = MARKER_LINE.exec((lines[start - 1] ?? "").replace(/\r$/, ""));
     if (!match) break;
-    markers.unshift({ id: match[1], nonce: match[2] });
+    const [, id, nonce] = match;
+    if (id === undefined || nonce === undefined) break;
+    markers.unshift({ id, nonce });
     start -= 1;
   }
   if (markers.length === 0) return { text: String(block), markers };
-  while (start > 0 && lines[start - 1].trim() === "") start -= 1;
+  while (start > 0 && (lines[start - 1] ?? "").trim() === "") start -= 1;
   return { text: lines.slice(0, start).join("\n"), markers };
 }
 
+/** @param {string} logPath */
 function replayGateLog(logPath) {
+  /** @type {Map<string, "intent" | "seen">} */
   const states = new Map();
   if (!fs.existsSync(logPath)) return states;
   const text = fs.readFileSync(logPath, "utf8");
@@ -68,6 +95,10 @@ function replayGateLog(logPath) {
   return states;
 }
 
+/**
+ * @param {string} logPath
+ * @param {Record<string, unknown>} record
+ */
 function appendActivityLine(logPath, record) {
   try {
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
@@ -82,6 +113,10 @@ function appendActivityLine(logPath, record) {
   }
 }
 
+/**
+ * @param {string} logPath
+ * @param {Record<string, unknown>} record
+ */
 function appendGateRecord(logPath, record) {
   try {
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
@@ -98,17 +133,24 @@ function appendGateRecord(logPath, record) {
   }
 }
 
+/** @param {PiMessage} msg */
 function userMessageText(msg) {
   if (!msg || msg.role !== "user") return null;
   if (typeof msg.content === "string") return msg.content;
   if (!Array.isArray(msg.content)) return null;
+  /** @type {PiContentPart[]} */
+  const content = msg.content;
   const parts = [];
-  for (const part of msg.content) {
+  for (const part of content) {
     if (part && part.type === "text" && typeof part.text === "string") parts.push(part.text);
   }
   return parts.length > 0 ? parts.join("") : null;
 }
 
+/**
+ * @param {string} sidecarPath
+ * @returns {{ lastEntryId?: unknown } | null}
+ */
 function readExistingSidecar(sidecarPath) {
   try {
     if (!fs.existsSync(sidecarPath)) return null;
@@ -119,6 +161,10 @@ function readExistingSidecar(sidecarPath) {
   }
 }
 
+/**
+ * @param {string} sidecarPath
+ * @param {PiRunnerState} state
+ */
 function writeSidecarAtomic(sidecarPath, state) {
   try {
     fs.mkdirSync(path.dirname(sidecarPath), { recursive: true });
@@ -130,6 +176,7 @@ function writeSidecarAtomic(sidecarPath, state) {
   }
 }
 
+/** @param {PiContext} ctx */
 function extractSessionInfo(ctx) {
   const sm = ctx && ctx.sessionManager;
   const sessionFile = sm && typeof sm.getSessionFile === "function" ? sm.getSessionFile() : undefined;
@@ -140,13 +187,17 @@ function extractSessionInfo(ctx) {
   };
 }
 
+/**
+ * @param {PiMessage} msg
+ * @returns {MessageVerdict}
+ */
 function classifyAssistantMessage(msg) {
   if (!msg || msg.role !== "assistant") return { kind: "ignore" };
   const stopReason = typeof msg.stopReason === "string" ? msg.stopReason : "";
   const errMsg = typeof msg.errorMessage === "string" ? msg.errorMessage.trim() : "";
   if (stopReason === "error" || errMsg.length > 0) {
     const isRefusal = /\b4\d\d\b|content.?filter|policy.?refus|invalid.?request|bad.?request/i.test(errMsg);
-    return { kind: "error", message: (errMsg || "model error").split(/\r?\n/)[0].slice(0, 240), providerRejected: isRefusal };
+    return { kind: "error", message: ((errMsg || "model error").split(/\r?\n/)[0] ?? "").slice(0, 240), providerRejected: isRefusal };
   }
   const content = Array.isArray(msg.content) ? msg.content : [];
   if (stopReason === "stop" && content.length === 0) {
@@ -158,17 +209,19 @@ function classifyAssistantMessage(msg) {
   return { kind: "ignore" };
 }
 
+/** @param {PiApi} pi */
 export default function openrigTuiBridge(pi) {
-  const sidecarPath = process.env.OPENRIG_PI_SIDECAR_PATH;
+  const sidecarPath = process.env["OPENRIG_PI_SIDECAR_PATH"];
   if (!sidecarPath || !pi || typeof pi.on !== "function") return;
 
-  const launchId = process.env.OPENRIG_PI_LAUNCH_ID || undefined;
-  const seatRoot = process.env.OPENRIG_PI_SEAT_ROOT || path.dirname(sidecarPath);
+  const launchId = process.env["OPENRIG_PI_LAUNCH_ID"] || undefined;
+  const seatRoot = process.env["OPENRIG_PI_SEAT_ROOT"] || path.dirname(sidecarPath);
   const gateLogPath = path.join(seatRoot, "seat-gate.log");
   const activityLogPath = path.join(seatRoot, "tui-activity.jsonl");
   const prior = readExistingSidecar(sidecarPath);
   const lastEntryId = prior && typeof prior.lastEntryId === "string" ? prior.lastEntryId : undefined;
 
+  /** @type {PiRunnerState} */
   const state = {
     ready: false,
     ...(launchId ? { launchId } : {}),
@@ -179,10 +232,13 @@ export default function openrigTuiBridge(pi) {
     aliveAt: new Date().toISOString(),
   };
 
-  /** Pending in-flight intents keyed by textSha so user message_start/message_end settles them `seen`. */
+  /** Pending in-flight intents keyed by textSha so user message_start/message_end settles them `seen`.
+   * @type {{ markers: SeatMarker[], textSha: string }[]} */
   const inFlightIntents = [];
+  /** @type {number[]} */
   let errorTimestamps = [];
   let errorTotal = 0;
+  /** @type {string | null} */
   let errorSince = null;
   let turnHadError = false;
   let shutdownRecorded = false;
@@ -195,6 +251,11 @@ export default function openrigTuiBridge(pi) {
     writeSidecarAtomic(sidecarPath, state);
   };
 
+  /**
+   * @param {string} hookEvent
+   * @param {string} subtype
+   * @param {string} [toolCallId]
+   */
   const emitActivity = (hookEvent, subtype, toolCallId) => {
     appendActivityLine(activityLogPath, {
       ...(launchId ? { launchId } : {}),
@@ -205,6 +266,7 @@ export default function openrigTuiBridge(pi) {
     });
   };
 
+  /** @param {PiContext} ctx */
   const syncSession = (ctx) => {
     const info = extractSessionInfo(ctx);
     if (info.sessionFile) state.sessionFile = info.sessionFile;
@@ -214,6 +276,10 @@ export default function openrigTuiBridge(pi) {
     flush();
   };
 
+  /**
+   * @param {PiMessage} msg
+   * @param {string} via
+   */
   const settleUserMessage = (msg, via) => {
     const body = userMessageText(msg);
     if (body === null || inFlightIntents.length === 0) return;
@@ -221,6 +287,7 @@ export default function openrigTuiBridge(pi) {
     const idx = inFlightIntents.findIndex((item) => item.textSha === sha);
     if (idx === -1) return;
     const [matched] = inFlightIntents.splice(idx, 1);
+    if (!matched) return;
     appendGateRecord(gateLogPath, {
       op: "seen",
       markers: matched.markers,
@@ -229,6 +296,7 @@ export default function openrigTuiBridge(pi) {
     });
   };
 
+  /** @param {unknown} code */
   const recordShutdown = (code) => {
     if (shutdownRecorded) return;
     shutdownRecorded = true;

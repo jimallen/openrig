@@ -20,21 +20,39 @@ const NOTE = "OpenRig: if the shell had started, it was killed at that point, no
   + "and anything it handed to another process (systemd, the OpenRig daemon, a detached or setsid job) may still be running "
   + "or may have completed. Check the effect (its log, the target's state) before reporting the action as not run.";
 
-/** The replacement content for a bash tool result that ends in a killed command, or null to leave the result alone. Pure. */
+/**
+ * The part of a Pi tool result this extension reads, and of the Pi API it uses.
+ * @typedef {{ type?: unknown, text?: unknown } | null | undefined} PiContentPart
+ * @typedef {{ toolName?: string, isError?: boolean, content?: PiContentPart[], structuredContent?: unknown } | undefined} PiToolResult
+ * @typedef {{ content: PiContentPart[], structuredContent?: unknown } | undefined} PiToolResultChange
+ * @typedef {{ on: (event: "tool_result", handler: (event: PiToolResult) => Promise<PiToolResultChange>) => void }} PiApi
+ */
+
+/**
+ * @param {PiContentPart} part
+ * @returns {part is { type: "text", text: string }}
+ */
+function isTextPart(part) {
+  return !!part && part.type === "text" && typeof part.text === "string";
+}
+
+/** The replacement content for a bash tool result that ends in a killed command, or null to leave the result alone. Pure.
+ * @param {PiToolResult} event */
 function killedCommandNote(event) {
   if (!event || event.toolName !== "bash" || event.isError !== true || !Array.isArray(event.content)) return null;
-  const texts = event.content.filter((part) => part && part.type === "text" && typeof part.text === "string");
+  const texts = event.content.filter(isTextPart);
   const last = texts[texts.length - 1];
   if (!last || !KILLED.test(last.text)) return null;
   return [...event.content, { type: "text", text: NOTE }];
 }
 
+/** @param {PiApi} pi */
 module.exports = function killedCommandNoteExtension(pi) {
   pi.on("tool_result", async (event) => {
     try {
       const content = killedCommandNote(event);
       if (content === null) return undefined;
-      return { content, ...(event.structuredContent === undefined ? {} : { structuredContent: event.structuredContent }) };
+      return { content, ...(event?.structuredContent === undefined ? {} : { structuredContent: event.structuredContent }) };
     } catch {
       return undefined;
     }

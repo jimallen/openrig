@@ -9,13 +9,50 @@
 // Zero external dependencies beyond `./vendor/acorn.cjs`. Node 22.0-22.2 compatible (never bare
 // `process.getBuiltinModule` or bare `require()`). Zero unshadowed eval/Function identifiers.
 
+// TypeScript leaves module.require out of the type of module in JavaScript, so its call is narrowed.
+/** @param {string} spec */
 const loadLocal = (spec) => (
   typeof process.getBuiltinModule === "function"
     ? process.getBuiltinModule("node:module").createRequire(__filename)(spec)
-    : module.require(spec)
+    : "require" in module && typeof module.require === "function" ? module.require(spec) : undefined
 );
 
+/**
+ * The tree types are those of the acorn package, whose installed version is the vendored one (vendor/acorn.VENDORED).
+ * @typedef {import("acorn").AnyNode} AnyNode
+ * @typedef {import("acorn").FunctionDeclaration | import("acorn").AnonymousFunctionDeclaration | import("acorn").FunctionExpression | import("acorn").ArrowFunctionExpression} FunctionNode
+ * @typedef {"repl" | "code_exec"} GuardMode
+ * @typedef {"bind" | "ref"} NodeRole
+ */
+
+/**
+ * @typedef {object} AstViolation
+ * @property {string} kind
+ * @property {string | null} command
+ * @property {number} [maxBytes]
+ * @property {number} [actualBytes]
+ */
+
+/** @typedef {[AstViolation, ...AstViolation[]]} AstViolations */
+
+/**
+ * @typedef {object} AstVerdict
+ * @property {boolean} block
+ * @property {AstViolation[]} violations
+ * @property {string} reason
+ */
+
+/**
+ * @typedef {object} AstCheckOptions
+ * @property {GuardMode} [mode]
+ * @property {number} [maxBytes]
+ * @property {Pick<typeof import("acorn"), "parse"> | null} [acorn]
+ * @property {(literal: string) => AstVerdict | null | undefined} [checkStringLiteral]
+ */
+
+/** @type {typeof import("acorn") | null | undefined} */
 let acornModule;
+/** @returns {typeof import("acorn") | null | undefined} */
 function loadAcorn() {
   if (acornModule === undefined) {
     try {
@@ -53,6 +90,7 @@ const DANGEROUS_CODE_EXEC_PROPERTIES = new Set([
 // (while `--disallow-code-generation-from-strings` enforces against aliased/reflective escapes).
 const HOST_CODE_EXEC_ROOTS = new Set(["ws", "console"]);
 
+/** @param {AnyNode} node */
 function memberRootIdentifier(node) {
   let cur = node;
   while (cur && (cur.type === "MemberExpression" || cur.type === "ChainExpression")) {
@@ -64,7 +102,40 @@ function memberRootIdentifier(node) {
 const AST_SKIP_KEYS = new Set(["type", "start", "end", "loc", "range"]);
 const FUNCTION_NODES = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 
-/** Add every name a binding pattern introduces to `set`. */
+/**
+ * @param {unknown} value
+ * @returns {value is AnyNode}
+ */
+function isAstNode(value) {
+  return typeof value === "object" && value !== null && "type" in value && typeof value.type === "string";
+}
+
+/**
+ * @param {AnyNode} node
+ * @returns {node is FunctionNode}
+ */
+function isFunctionNode(node) {
+  return FUNCTION_NODES.has(node.type);
+}
+
+/**
+ * The fields of a node, unread: a child node, a list of them, or a plain value.
+ * @param {AnyNode} node
+ * @returns {[string, unknown][]}
+ */
+function childEntries(node) {
+  return Object.entries(node);
+}
+
+/** Whether a callee is the Import node older parsers give a dynamic import() call; acorn 8 gives ImportExpression.
+ * @param {{ type: string }} callee */
+function isImportCallee(callee) {
+  return callee.type === "Import";
+}
+
+/** Add every name a binding pattern introduces to `set`.
+ * @param {import("acorn").Pattern | null | undefined} node
+ * @param {Set<string>} set */
 function collectPatternNames(node, set) {
   if (!node || typeof node.type !== "string") return;
   switch (node.type) {
@@ -81,7 +152,9 @@ function collectPatternNames(node, set) {
   }
 }
 
-/** The names bound directly in a block/program body (let/const/class/function declarations and imports). */
+/** The names bound directly in a block/program body (let/const/class/function declarations and imports).
+ * @param {(import("acorn").Statement | import("acorn").ModuleDeclaration)[]} body
+ * @param {Set<string>} set */
 function hoistBlockBindings(body, set) {
   for (const s of body) {
     if (!s) continue;
@@ -97,33 +170,41 @@ function hoistBlockBindings(body, set) {
   }
 }
 
-/** Add every `var` name declared anywhere in a subtree to `set`, NOT crossing into a nested function. */
+/** Add every `var` name declared anywhere in a subtree to `set`, NOT crossing into a nested function.
+ * @param {unknown} node
+ * @param {Set<string>} set */
 function collectVarNames(node, set) {
-  if (!node || typeof node.type !== "string" || FUNCTION_NODES.has(node.type)) return;
+  if (!isAstNode(node) || isFunctionNode(node)) return;
   if (node.type === "VariableDeclaration" && node.kind === "var") {
     for (const d of node.declarations) collectPatternNames(d.id, set);
   }
-  for (const key of Object.keys(node)) {
+  for (const [key, child] of childEntries(node)) {
     if (AST_SKIP_KEYS.has(key)) continue;
-    const child = node[key];
     if (Array.isArray(child)) {
       for (const c of child) collectVarNames(c, set);
-    } else if (child && typeof child.type === "string") {
+    } else if (isAstNode(child)) {
       collectVarNames(child, set);
     }
   }
 }
 
-/** The static property name of a member/property node, from an Identifier key or a string/single-quasi template literal. */
+/** The static property name of a member/property node, from an Identifier key or a string/single-quasi template literal.
+ * @param {AnyNode} node
+ * @param {boolean} computed */
 function staticKeyName(node, computed) {
   if (!computed) return node.type === "Identifier" ? node.name : null;
   if (node.type === "Literal" && typeof node.value === "string") return node.value;
   if (node.type === "TemplateLiteral" && node.expressions.length === 0 && node.quasis.length === 1) {
-    return node.quasis[0].value.cooked;
+    const [quasi] = node.quasis;
+    if (quasi) return quasi.value.cooked;
   }
   return null;
 }
 
+/**
+ * @param {string} name
+ * @param {Set<string>[]} scopes
+ */
 function isBound(name, scopes) {
   for (const s of scopes) if (s.has(name)) return true;
   return false;
@@ -132,13 +213,23 @@ function isBound(name, scopes) {
 /**
  * Walk an Acorn AST with lexical + var scoping and return `{ violation, strings }`.
  * `mode`: `"repl"` (Claude REPL rules) | `"code_exec"` (strict cross-harness openrig_code_exec rules).
+ * @param {import("acorn").Program} ast
+ * @param {GuardMode} mode
+ * @returns {{ violation: AstViolation | null, strings: string[] }}
  */
 function findAstApiViolation(ast, mode) {
   const isCodeExec = mode === "code_exec";
   const dangerousGlobals = isCodeExec ? DANGEROUS_CODE_EXEC_GLOBALS : DANGEROUS_REPL_GLOBALS;
+  /** @type {AstViolation | null} */
   let found = null;
+  /** @type {string[]} */
   const strings = [];
 
+  /**
+   * @param {AnyNode} node
+   * @param {string} key
+   * @returns {NodeRole}
+   */
   function childRole(node, key) {
     if (node.type === "VariableDeclarator" && key === "id") return "bind";
     if (FUNCTION_NODES.has(node.type) && (key === "id" || key === "params")) return "bind";
@@ -149,9 +240,14 @@ function findAstApiViolation(ast, mode) {
     return "ref";
   }
 
+  /**
+   * @param {AnyNode} node
+   * @param {Set<string>[]} scopes
+   */
   function pushScope(node, scopes) {
+    /** @type {Set<string> | null} */
     let names = null;
-    if (FUNCTION_NODES.has(node.type)) {
+    if (isFunctionNode(node)) {
       names = new Set();
       for (const p of node.params) collectPatternNames(p, names);
       if (node.id && node.type !== "FunctionDeclaration") names.add(node.id.name);
@@ -168,7 +264,7 @@ function findAstApiViolation(ast, mode) {
       if (node.param) collectPatternNames(node.param, names);
     } else if (node.type === "ForStatement" || node.type === "ForInStatement" || node.type === "ForOfStatement") {
       names = new Set();
-      const init = node.init || node.left;
+      const init = node.type === "ForStatement" ? node.init : node.left;
       if (init && init.type === "VariableDeclaration") {
         for (const d of init.declarations) collectPatternNames(d.id, names);
       }
@@ -176,8 +272,13 @@ function findAstApiViolation(ast, mode) {
     return names ? [...scopes, names] : scopes;
   }
 
+  /**
+   * @param {unknown} node
+   * @param {Set<string>[]} scopes
+   * @param {NodeRole} role
+   */
   function visit(node, scopes, role) {
-    if (found || !node || typeof node.type !== "string") return;
+    if (found || !isAstNode(node)) return;
 
     // Collect all string and template-literal values for downstream shell-rule scanning.
     if (node.type === "Literal" && typeof node.value === "string") strings.push(node.value);
@@ -219,7 +320,7 @@ function findAstApiViolation(ast, mode) {
         node.type === "ExportNamedDeclaration" ||
         node.type === "ExportDefaultDeclaration" ||
         node.type === "ExportAllDeclaration" ||
-        (node.type === "CallExpression" && node.callee && node.callee.type === "Import")
+        (node.type === "CallExpression" && node.callee && isImportCallee(node.callee))
       ) {
         found = { kind: "code-exec-api", command: "module import/export syntax" };
         return;
@@ -228,7 +329,7 @@ function findAstApiViolation(ast, mode) {
         found = { kind: "code-exec-api", command: "import.meta / new.target meta-property" };
         return;
       }
-    } else if (node.type === "ImportExpression" || (node.type === "CallExpression" && node.callee && node.callee.type === "Import")) {
+    } else if (node.type === "ImportExpression" || (node.type === "CallExpression" && node.callee && isImportCallee(node.callee))) {
       const arg = node.type === "ImportExpression" ? node.source : (node.arguments && node.arguments[0]);
       const spec = arg ? staticKeyName(arg, true) : null;
       if (typeof spec === "string" && /(^|[:/])child_process$/.test(spec)) {
@@ -251,12 +352,11 @@ function findAstApiViolation(ast, mode) {
     }
 
     const childScopes = pushScope(node, scopes);
-    for (const key of Object.keys(node)) {
+    for (const [key, child] of childEntries(node)) {
       if (AST_SKIP_KEYS.has(key)) continue;
-      const child = node[key];
       if (Array.isArray(child)) {
         for (const c of child) visit(c, childScopes, childRole(node, key));
-      } else if (child && typeof child.type === "string") {
+      } else if (isAstNode(child)) {
         if (node.type === "MemberExpression" && key === "property" && !node.computed) continue;
         if ((node.type === "Property" || node.type === "MethodDefinition" || node.type === "PropertyDefinition") && key === "key" && !node.computed) continue;
         visit(child, childScopes, childRole(node, key));
@@ -273,6 +373,7 @@ function findAstApiViolation(ast, mode) {
   return { violation: found, strings };
 }
 
+/** @param {AstViolations} violations */
 function replRefusalMessage(violations) {
   const v = violations[0];
   const why = v.kind === "repl-api"
@@ -285,6 +386,7 @@ function replRefusalMessage(violations) {
   ].join("\n");
 }
 
+/** @param {AstViolations} violations */
 function codeExecRefusalMessage(violations) {
   const v = violations[0];
   let why;
@@ -308,6 +410,9 @@ function codeExecRefusalMessage(violations) {
  * Validate JavaScript source through the shared vendored Acorn 8.19.0 AST guard.
  * `opts.mode`: `"repl"` (default) | `"code_exec"`.
  * `opts.checkStringLiteral`: optional `(literal) => { block, violations, reason }` callback.
+ * @param {unknown} code
+ * @param {AstCheckOptions} [opts]
+ * @returns {AstVerdict}
  */
 function checkAstCode(code, opts) {
   const mode = opts && opts.mode === "code_exec" ? "code_exec" : "repl";
@@ -316,6 +421,7 @@ function checkAstCode(code, opts) {
 
   if (typeof code !== "string" || code.length === 0) {
     if (isCodeExec) {
+      /** @type {AstViolations} */
       const violations = [{ kind: "code-exec-missing", command: null }];
       return { block: true, violations, reason: formatRefusal(violations) };
     }
@@ -326,6 +432,7 @@ function checkAstCode(code, opts) {
     const maxBytes = opts && typeof opts.maxBytes === "number" ? opts.maxBytes : DEFAULT_CODE_EXEC_MAX_BYTES;
     const byteLen = Buffer.byteLength(code, "utf8");
     if (byteLen > maxBytes) {
+      /** @type {AstViolations} */
       const violations = [{ kind: "code-exec-size", command: null, maxBytes, actualBytes: byteLen }];
       return { block: true, violations, reason: formatRefusal(violations) };
     }
@@ -333,10 +440,12 @@ function checkAstCode(code, opts) {
 
   const acorn = opts && Object.prototype.hasOwnProperty.call(opts, "acorn") ? opts.acorn : loadAcorn();
   if (!acorn) {
+    /** @type {AstViolations} */
     const violations = [{ kind: isCodeExec ? "unparseable-code-exec" : "unparseable-repl", command: null }];
     return { block: true, violations, reason: formatRefusal(violations) };
   }
 
+  /** @type {import("acorn").Program} */
   let ast;
   try {
     ast = acorn.parse(code, {
@@ -348,19 +457,23 @@ function checkAstCode(code, opts) {
       allowSuperOutsideMethod: true,
     });
   } catch {
+    /** @type {AstViolations} */
     const violations = [{ kind: isCodeExec ? "unparseable-code-exec" : "unparseable-repl", command: null }];
     return { block: true, violations, reason: formatRefusal(violations) };
   }
 
+  /** @type {ReturnType<typeof findAstApiViolation>} */
   let result;
   try {
     result = findAstApiViolation(ast, mode);
   } catch {
+    /** @type {AstViolations} */
     const violations = [{ kind: isCodeExec ? "unparseable-code-exec" : "unparseable-repl", command: null }];
     return { block: true, violations, reason: formatRefusal(violations) };
   }
 
   if (result.violation) {
+    /** @type {AstViolations} */
     const violations = [result.violation];
     return { block: true, violations, reason: formatRefusal(violations) };
   }
