@@ -237,6 +237,26 @@ describe("send --host (cross-host short-circuit)", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  // workspaces-5zkyt: 76 is the far `rig send --verify` saying the text is at the prompt, not confirmed submitted. The relay must not turn it into 1.
+  const REMOTE_STAGED = { ok: false, failedStep: "remote-command-failed", stdout: `Typed to s@r, still staged (not submitted)\n${"x".repeat(500)} tail\n`, stderr: "", remoteExitCode: 76 } as const;
+
+  it("5zkyt: a remote exit 76 passes through with the whole remote report and a recheck that names the host", async () => {
+    const cmd = sendCommand(deps({ run: () => Promise.resolve(REMOTE_STAGED) }));
+    await cmd.parseAsync(["--host", "vm-a", "s@r", "msg", "--verify"], { from: "user" });
+    const written = [...captured.stdoutLines, ...captured.stdoutWrites].join("\n");
+    expect(written).toContain(REMOTE_STAGED.stdout);
+    expect(written).toMatch(/Do not resend; inspect with \S*rig capture s@r --host vm-a/);
+    expect(captured.stderrLines).toEqual([]);
+    expect(process.exitCode).toBe(76);
+  });
+
+  it("5zkyt: a remote exit 76 with --json keeps the envelope and exits 76", async () => {
+    const cmd = sendCommand(deps({ run: () => Promise.resolve(REMOTE_STAGED) }));
+    await cmd.parseAsync(["--host", "vm-a", "s@r", "msg", "--verify", "--json"], { from: "user" });
+    expect(JSON.parse(requireDefined(captured.stdoutLines[0], "stdout JSON line"))).toMatchObject({ result: { ok: false, remoteExitCode: 76 } });
+    expect(process.exitCode).toBe(76);
+  });
+
   it.each(["", "remote diagnostic"])("keeps the complete recheck hint after a long remote reason (stderr %j)", async (stderr) => {
     const hint = `what to do: ${"inspect the target ".repeat(30)}before sending again\nThen verify the receipt.`;
     const stdout = `Submitted, unconfirmed — ${"recheck failed ".repeat(40)}\n${hint}\n`;

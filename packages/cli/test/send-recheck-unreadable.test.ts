@@ -9,6 +9,7 @@ import { sendCommand } from "../src/commands/send.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type DaemonState } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 const STAGED_PANE = "❯ hello there\n  ⏵⏵ accept edits on (shift+tab to cycle)";
 const CLEARED_PANE = "· processing: hello there\n❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)";
@@ -62,6 +63,8 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
             // workspaces-b36y review N7: the one guarded Enter is refused, so the text stays staged.
             if (session === "refused-submit") { reply(409, { error: "fixture: submit refused" }); return; }
             // 43k2.54 F1: the daemon accepted the Enter but cannot say whether it landed (HTTP 202, ok false).
+            // workspaces-5zkyt: the daemon took the Enter and its answer cannot be read.
+            if (session === "garbled-submit") { res.writeHead(200, { "Content-Type": "application/json" }); res.end("{"); return; }
             if (session === "unknown-submit") { reply(202, { ok: false, sessionName: session, reason: "delivery_outcome_unknown", error: "fixture: input may have landed" }); return; }
             reply(200, { ok: true, sessionName: session }); return;
           }
@@ -144,15 +147,15 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(envelopeOf(json.stdout)).toMatchObject({ ok: false, outcome: "capture-refused" });
     expect(json.exitCode).toBe(1);
   });
-  it("43k2.54 F1: an Enter the daemon accepted without confirming (HTTP 202, ok false) is unanswered, never cleared; exit 1", async () => {
+  it("43k2.54 F1: an Enter the daemon accepted without confirming (HTTP 202, ok false) is unanswered, never cleared; exit 76", async () => {
     const human = await run(["unknown-submit", "hello there", "--verify"]);
     expect(human.stdout.join("\n")).not.toMatch(/^Sent to/m);
     expect(human.stdout.join("\n")).not.toMatch(CLEARED_CLAIM);
     expect(human.stdout.join("\n")).toContain("Submitted to unknown-submit, unconfirmed");
-    expect(human.exitCode).toBe(1);
+    expect(human.exitCode).toBe(76);
     const json = await run(["unknown-submit", "hello there", "--verify", "--json"]);
     expect(envelopeOf(json.stdout)["effectCheck"]).toMatchObject({ remedy: "submit-unanswered", detail: "fixture: input may have landed" });
-    expect(json.exitCode).toBe(1);
+    expect(json.exitCode).toBe(76);
   });
 
   it("keeps the transport outcome for an unguided initial capture failure", async () => {
@@ -213,7 +216,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(all).not.toMatch(CLEARED_CLAIM);
     expect(all).toMatch(/unconfirmed/i);
     expect(occurrences(all, `what to do: ${FIXTURE_WHAT_TO_DO}`)).toBe(1);
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(76);
   });
 
   it("json, refused (403) recheck: the effect is submitted-unconfirmed with the refusal's what_to_do; no delivered claim", async () => {
@@ -225,7 +228,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(envelope["verified"]).toBe(false);
     expect(envelope["outcome"]).toBe("submit-unconfirmed");
     expect(JSON.stringify(envelope)).not.toContain("submitted-cleared");
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(76);
   });
 
   it("human and json, unreadable (500, no pane) recheck: unconfirmed with the capture's own reason, no what_to_do invented", async () => {
@@ -235,12 +238,12 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(all).toMatch(/unconfirmed/i);
     expect(all).toContain("capture failed: pane gone");
     expect(all).not.toContain("what to do:");
-    expect(human.exitCode).toBe(1);
+    expect(human.exitCode).toBe(76);
     const json = await run(["unreadable-recheck", "hello there", "--verify", "--json"]);
     const effect = envelopeOf(json.stdout)["effectCheck"] as Record<string, unknown>;
     expect(effect).toMatchObject({ remedy: "submitted-unconfirmed", detail: "capture failed: pane gone" });
     expect(effect).not.toHaveProperty("whatToDo");
-    expect(json.exitCode).toBe(1);
+    expect(json.exitCode).toBe(76);
   });
 
   it("control: a readable cleared recheck still reports submitted-cleared, in human and JSON, and is not a failure", async () => {
@@ -266,7 +269,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(all).toContain(`what to do: ${FIXTURE_WHAT_TO_DO}`);
     expect(stdout.find((l) => l.startsWith("cleared-recheck:"))).toMatch(/cleared by one guarded Enter \(consumed\)/);
     expect(all).toContain("1/2 delivered, 1 unconfirmed");
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(76);
   });
 
   it("fan-out, json: the refused recipient's row is not a delivery and says unconfirmed; the aggregate counts only the cleared one", async () => {
@@ -278,18 +281,18 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(envelope["sent"]).toBe(1);
     const checks = envelope["effectChecks"] as { sessionName: string; effect: Record<string, unknown> }[];
     expect(checks.find((c) => c.sessionName === "refused-recheck")?.effect).toMatchObject({ remedy: "submitted-unconfirmed", whatToDo: FIXTURE_WHAT_TO_DO });
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(76);
   });
   // ---- workspaces-b36y review (verify-qa2): F1, a guided 200 recheck; F2, no success indicator beside an unconfirmed verdict ----
 
-  it("F1 human, guided 200 recheck with a cleared pane: unconfirmed, its what_to_do once, no cleared claim, exit 1", async () => {
+  it("F1 human, guided 200 recheck with a cleared pane: unconfirmed, its what_to_do once, no cleared claim, exit 76", async () => {
     const { stdout, stderr, exitCode } = await run(["guided200-recheck", "hello there", "--verify"]);
     const all = [...stdout, ...stderr].join("\n");
     expect(submits).toEqual(["guided200-recheck"]);
     expect(all).not.toMatch(CLEARED_CLAIM);
     expect(all).toMatch(/unconfirmed/i);
     expect(occurrences(all, `what to do: ${GUIDED200_WHAT_TO_DO}`)).toBe(1);
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(76);
   });
 
   it("F1 json, guided 200 recheck: ok false, submit-unconfirmed, remedy submitted-unconfirmed with the what_to_do", async () => {
@@ -298,7 +301,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(envelope).toMatchObject({ ok: false, verified: false, outcome: "submit-unconfirmed" });
     expect(envelope["effectCheck"]).toMatchObject({ remedy: "submitted-unconfirmed", whatToDo: GUIDED200_WHAT_TO_DO });
     expect(JSON.stringify(envelope)).not.toContain("submitted-cleared");
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(76);
   });
 
   it("F1 fan-out, human and json: the guided 200 recipient is unconfirmed with its hint, never delivered; the aggregate ok is false", async () => {
@@ -310,14 +313,14 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(line[0]).not.toMatch(CLEARED_CLAIM);
     expect(occurrences(all, `what to do: ${GUIDED200_WHAT_TO_DO}`)).toBe(1);
     expect(all).toContain("1/2 delivered, 1 unconfirmed");
-    expect(human.exitCode).toBe(1);
+    expect(human.exitCode).toBe(76);
     const json = await run(["--to", "cleared-recheck,guided200-recheck", "hello there", "--verify", "--json"]);
     const envelope = envelopeOf(json.stdout);
     expect(envelope["ok"]).toBe(false);
     expect((envelope["results"] as Record<string, unknown>[]).find((r) => r["sessionName"] === "guided200-recheck"))
       .toMatchObject({ ok: false, verified: false, outcome: "submit-unconfirmed" });
     expect(envelope["sent"]).toBe(1);
-    expect(json.exitCode).toBe(1);
+    expect(json.exitCode).toBe(76);
   });
 
   // workspaces-fr8q item 3: the unconfirmed line says WHY the recheck proved nothing: a guided refusal is "refused", an
@@ -337,15 +340,15 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(stdout.filter((l) => /\b(delivered|cleared)\b/i.test(l))).toEqual([]);
     expect(stdout[0]).toMatch(/^Submitted to refused-recheck, unconfirmed\b/);
     expect(stdout[1]).toBe(`what to do: ${FIXTURE_WHAT_TO_DO}`);
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(76);
   });
 
-  it("F2 json, refused recheck: top-level ok is false, agreeing with exit 1; outcome and remedy still say unconfirmed (do not resend)", async () => {
+  it("F2 json, refused recheck: top-level ok is false, agreeing with exit 76; outcome and remedy still say unconfirmed (do not resend)", async () => {
     const { stdout, exitCode } = await run(["refused-recheck", "hello there", "--verify", "--json"]);
     const envelope = envelopeOf(stdout);
     expect(envelope).toMatchObject({ ok: false, outcome: "submit-unconfirmed" });
     expect(envelope["effectCheck"]).toMatchObject({ remedy: "submitted-unconfirmed" });
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(76);
   });
 
   it("F2 fan-out json: the aggregate ok is false when a target is unconfirmed, and true when every target cleared", async () => {
@@ -375,7 +378,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(stdout[1]).toMatch(/^Remedy: one guarded Enter submitted, but the text is STILL at the prompt/);
     expect(stdout).toHaveLength(2);
     expect([...stdout, ...stderr].filter((l) => /^(Sent to|Verified:)/.test(l))).toEqual([]);
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(76);
   });
 
   it("S2 human, the one guarded Enter refused: one still-staged line, then the remedy; no Sent to, no Verified", async () => {
@@ -385,17 +388,53 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(stdout[1]).toMatch(/^Remedy: the single guarded Enter \(submit path\) was refused \(fixture: submit refused\)/);
     expect(stdout).toHaveLength(2);
     expect([...stdout, ...stderr].filter((l) => /^(Sent to|Verified:)/.test(l))).toEqual([]);
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(76);
   });
 
-  it("S3 json, both staged-not-consumed shapes: ok false with exit 1; outcome and remedy kept", async () => {
+  it("S3 json, both staged-not-consumed shapes: ok false with exit 76; outcome and remedy kept", async () => {
     for (const [seat, remedy] of [["still-staged-recheck", "submitted-still-staged"], ["refused-submit", "submit-refused"]] as const) {
       const { stdout, exitCode } = await run([seat, "hello there", "--verify", "--json"]);
       const envelope = envelopeOf(stdout);
       expect(envelope).toMatchObject({ ok: false, verified: false, outcome: "staged-not-consumed" });
       expect(envelope["effectCheck"]).toMatchObject({ state: "staged", remedy });
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(76);
     }
+  });
+
+  it("5zkyt: an Enter whose answer cannot be read may have been pressed: unconfirmed, exit 76, one Enter", async () => {
+    const human = await run(["garbled-submit", "hello there", "--verify"]);
+    expect(submits).toEqual(["garbled-submit"]);
+    expect(human.stdout[0]).toMatch(/^Submitted to garbled-submit, unconfirmed — .*no answer came back for the Enter/);
+    expect([human.exitCode, human.stderr]).toEqual([76, []]);
+  });
+
+  it("5zkyt: a refused Enter says the text is at the prompt and not to resend it", async () => {
+    const { stdout } = await run(["refused-submit", "hello there", "--verify"]);
+    expect(stdout[1]).toContain("Do not resend: the text is already at the prompt.");
+  });
+
+  it.each([false, true])("5zkyt fan-out: a staged seat beside one whose pane could not be read exits 1, not 76 (json=%s)", async (json) => {
+    const { exitCode } = await run(["--to", "still-staged-recheck,guided-initial-403", "hello there", "--verify", ...(json ? ["--json"] : [])]);
+    expect(submits).toEqual(["still-staged-recheck"]);
+    expect(exitCode).toBe(1);
+  });
+
+  it("5zkyt: an error that is not the transport's is still thrown", async () => {
+    const bug = new TypeError("fixture: a defect in the client");
+    const client = asDaemonClient({
+      post: (path: string, body?: unknown) => (body as Record<string, unknown>)["submitOnly"] === true ? Promise.reject(bug)
+        : Promise.resolve({ status: 200, data: path.endsWith("/capture") ? { content: STAGED_PANE } : { ok: true, verified: true, outcome: "delivered" } }),
+    });
+    const send = sendCommand({ ...deps(), clientFactory: () => client });
+    await expect(send.parseAsync(["still-staged-recheck", "hello there", "--verify"], { from: "user" })).rejects.toBe(bug);
+  });
+
+  it("5zkyt: --help names every exit code of rig send and says 76 is not to be resent", () => {
+    let help = "";
+    sendCommand(deps()).configureOutput({ writeOut: (text) => { help += text; } }).outputHelp();
+    const codes = help.slice(help.indexOf("Exit codes:"));
+    expect([...codes.matchAll(/^ {2}(\d+) {2,}/gm)].map((m) => m[1])).toEqual(["0", "1", "2", "75", "76"]);
+    expect(codes.slice(codes.indexOf("  76  "))).toMatch(/--verify[\s\S]*at the target's prompt[\s\S]*Do NOT resend/);
   });
 
   it("S4 fan-out, per row: a staged-not-consumed row is never sent or delivered; json rows and the aggregate ok are false", async () => {
@@ -407,7 +446,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     }
     expect(human.stdout).toContain("cleared-recheck: sent — staged at the prompt, cleared by one guarded Enter (consumed)");
     expect(human.stdout.join("\n")).toContain("1/3 delivered, 2 staged-not-consumed");
-    expect(human.exitCode).toBe(1);
+    expect(human.exitCode).toBe(76);
     const json = await run(["--to", "still-staged-recheck,refused-submit,cleared-recheck", "hello there", "--verify", "--json"]);
     const envelope = envelopeOf(json.stdout);
     expect(envelope["ok"]).toBe(false);
@@ -415,6 +454,6 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
       expect((envelope["results"] as Record<string, unknown>[]).find((r) => r["sessionName"] === seat))
         .toMatchObject({ ok: false, verified: false, outcome: "staged-not-consumed" });
     }
-    expect(json.exitCode).toBe(1);
+    expect(json.exitCode).toBe(76);
   });
 });

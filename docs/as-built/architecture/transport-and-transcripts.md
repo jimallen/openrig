@@ -139,10 +139,15 @@ Routes: `packages/daemon/src/routes/{transport,transcripts,ask,chat,whoami}.ts`
    Enter-only retry through the daemon's `submitOnly` path
    (`session-transport.ts:1344`, which refuses with `staged_mismatch` unless the
    pane shows the expected staged text), and ends `staged-not-consumed` with
-   exit code 1 if it is still there. If the recheck capture after that Enter
+   exit code 76 if it is still there. Exit 76 (workspaces-5zkyt) means the text
+   was seen at the target's prompt and was not submitted, or its submission is
+   not confirmed: the caller must not resend. It is distinct from 1, 2 and 75
+   (the message never left this host). An effect the check could not read at all
+   keeps exit 1, a fan-out with any failed or unread recipient exits 1, and an
+   ssh `--host` relay passes the far side's 76 through. If the recheck capture after that Enter
    cannot be read (refused, for example 403, no readable pane, or a body that
    carries `what_to_do` at any status, 200 included), it ends
-   `submit-unconfirmed` (effect remedy `submitted-unconfirmed`) with exit code 1,
+   `submit-unconfirmed` (effect remedy `submitted-unconfirmed`) with exit code 76,
    never as cleared, and shows the refusal's `what_to_do` once when the daemon
    sent one. The human line says the text was submitted and that whether it
    left the prompt is unknown, with no `Sent to` line; in JSON the top-level
@@ -152,7 +157,12 @@ Routes: `packages/daemon/src/routes/{transport,transcripts,ask,chat,whoami}.ts`
    Enter refused) is no success either: the human output is one line,
    `Typed to <seat>, still staged (not submitted)`, then the remedy, with no
    `Sent to` or `Verified` line; JSON `ok` is `false`; a fan-out row reads
-   `staged, not consumed` and is never counted delivered.
+   `staged, not consumed` and is never counted delivered. An Enter whose request
+   fails on the way to the local daemon is the Enter's failure, not the
+   message's: provably unsent (a stalled or unverified daemon, a refused
+   connection) ends `staged-not-consumed` with remedy `submit-not-sent`; a lost,
+   late or unreadable answer ends `submit-unconfirmed` with remedy
+   `submit-unanswered`. In a fan-out the other recipients are still checked.
    A `rig send --host <http host> --verify` runs the same check on the remote
    seat (workspaces-pna8): the capture and the guarded Enter go to the remote
    daemon's `/api/transport/capture` and `submitOnly` `/api/transport/send`

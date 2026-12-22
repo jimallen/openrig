@@ -136,6 +136,11 @@ export function captureRechecks(target: { session?: string; to?: readonly string
 }
 
 const NOT_SENT_STALL_EXIT = 75;
+/**
+ * workspaces-5zkyt: with --verify, the text reached the target's prompt and was seen there, but it is still staged, or whether it was
+ * submitted is unknown. Its own code, so a caller never reads it as "nothing was delivered" (1, 2, 75) and sends the text again.
+ */
+const STAGED_NOT_SUBMITTED_EXIT = 76;
 
 function printTransportFailure(err: DaemonConnectionError, opts?: { json?: boolean | undefined; rechecks?: readonly string[] }): void {
   // Remediation values are defined ONCE; the human path adds its two-space
@@ -368,6 +373,18 @@ answer is visibly staged in a recognized text input. Combining --verify with
 --dangerously-interact never adds an automatic submit retry, even when the daemon
 did not detect a prompt or did not report its disposition. Unknown consumption
 is not a send failure.
+
+Exit codes:
+  0   Sent, or accepted and held for the seat (the output says which). With --verify, a
+      note says so when the prompt could not be checked.
+  1   Refused, failed, or unconfirmed: read the output before you send again. In a
+      fan-out it means at least one recipient failed or could not be checked; the rows
+      say which, and another recipient may still have the text.
+  2   The daemon answered with a server error.
+  75  NOT SENT: the daemon stalled before the message left this host. Safe to retry.
+  76  Only with --verify: the text is at the target's prompt but was not submitted, or
+      its submission is not confirmed. Do NOT resend it: a second send arrives twice.
+      Look with 'rig capture <session>' (add --host <id> for a remote seat).
 
 --host sends on a remote host declared in ~/.openrig/hosts.yaml. The host
 entry's transport decides the path: ssh hosts run the same command via
@@ -713,7 +730,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         emitEffectWithheldHint(effect);
         const exitCode = daemonResponseExitCode(res);
         if (exitCode !== 0) process.exitCode = exitCode;
-        if (effectUnresolved(effect)) process.exitCode = 1;
+        if (effect && effectUnresolved(effect)) process.exitCode = unresolvedExitCode([effect]);
         return;
       }
 
@@ -735,7 +752,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         for (const line of effectHumanLines(effect, session)) console.log(line);
         const unconfirmedAdvisory = res.data["warning"] as string | undefined;
         if (unconfirmedAdvisory) console.log(`Advisory: ${unconfirmedAdvisory}`);
-        process.exitCode = 1;
+        process.exitCode = unresolvedExitCode([effect]);
         return;
       }
 
@@ -764,8 +781,9 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
 type EffectCheck =
   | {
     checked: true; state: "staged";
-    /** workspaces-pna8: submit-unanswered is a guarded Enter that got no answer (it may have pressed Enter): unconfirmed, never refused. */
-    remedy: "submitted-cleared" | "submitted-still-staged" | "submit-refused" | "submitted-unconfirmed" | "submit-unanswered";
+    /** workspaces-pna8: submit-unanswered is a guarded Enter that got no answer (it may have pressed Enter): unconfirmed, never refused.
+     *  workspaces-5zkyt: submit-not-sent is one that provably never left this host: the text is still at the prompt. */
+    remedy: "submitted-cleared" | "submitted-still-staged" | "submit-refused" | "submit-not-sent" | "submitted-unconfirmed" | "submit-unanswered";
     detail?: string;
     /** workspaces-b36y: a refused recheck's own next step (the daemon body's what_to_do), shown with the unconfirmed verdict */
     whatToDo?: string;
@@ -812,11 +830,25 @@ interface PaneEffectTransport {
 /** A pane read. `readable` is the host's own success; `detail` names the failure when the body names none. */
 interface PaneCapture { readable: boolean; body: Record<string, unknown>; detail: string }
 
-/** The one guarded Enter. `unanswered`: no answer came back, so the Enter may have been pressed. */
+/** The one guarded Enter. `unanswered`: no answer came back, so the Enter may have been pressed. `unsent`: it provably never left. */
 type GuardedEnter =
   | { kind: "accepted" }
   | { kind: "refused"; detail: string; whatToDo?: string; withheldReason?: string }
-  | { kind: "unanswered"; detail: string };
+  | { kind: "unanswered"; detail: string }
+  | { kind: "unsent"; detail: string };
+
+/**
+ * workspaces-5zkyt: a guarded Enter whose request failed, in the check's words. The text is at the prompt already, so the failure is the
+ * Enter's alone and never the message's. Undefined for an error that is not the transport's, which stays the caller's to throw.
+ */
+function failedEnter(err: unknown): GuardedEnter | undefined {
+  // Not its message: that ends by telling the reader to repeat the command, which would type the text a second time.
+  if (err instanceof PeerUidUnverifiedError) return { kind: "unsent", detail: `the daemon's identity was not verified: ${err.reason}` };
+  if (err instanceof DaemonConnectionError) {
+    return { kind: err.provablyNotSent === true ? "unsent" : "unanswered", detail: err.message };
+  }
+  return err instanceof DaemonResponseError ? { kind: "unanswered", detail: err.message } : undefined;
+}
 
 function guardedEnterBody(session: string, identity: StagedIdentity): Record<string, unknown> {
   return { session, submitOnly: true, expectedStagedText: identity.expectedStagedText, expectedStagedLineCount: identity.expectedLines };
@@ -854,7 +886,7 @@ function emitEffectWithheldHint(effect: EffectCheck | undefined): void {
   }
 }
 
-/** This host's daemon, as before pna8. A guarded Enter whose request throws still throws to the caller. */
+/** This host's daemon. A guarded Enter whose request fails is unsent or unanswered (workspaces-5zkyt), never a failure of the send. */
 function localPaneEffectTransport(client: DaemonClient): PaneEffectTransport {
   return {
     async capture(session, lines) {
@@ -866,7 +898,14 @@ function localPaneEffectTransport(client: DaemonClient): PaneEffectTransport {
       }
     },
     async submitStaged(session, identity, waitForIdleMs) {
-      const enter = await retryUnsentStall(() => client.post<Record<string, unknown>>("/api/transport/send", guardedEnterBody(session, identity), transportRequestOptions(waitForIdleMs)));
+      let enter: { status: number; data: Record<string, unknown> };
+      try {
+        enter = await retryUnsentStall(() => client.post<Record<string, unknown>>("/api/transport/send", guardedEnterBody(session, identity), transportRequestOptions(waitForIdleMs)));
+      } catch (err) {
+        const failed = failedEnter(err);
+        if (failed === undefined) throw err;
+        return failed;
+      }
       const body = bodyOf(enter.data);
       const hint = refusalHintLine(body);
       // 43k2.54 F1: an Enter the daemon accepted without confirming is unanswered (it may have pressed Enter), never accepted.
@@ -948,6 +987,7 @@ async function classifyDeliveryEffect(
     };
   }
   if (enter.kind === "unanswered") return { checked: true, state: "staged", remedy: "submit-unanswered", detail: enter.detail };
+  if (enter.kind === "unsent") return { checked: true, state: "staged", remedy: "submit-not-sent", detail: enter.detail };
   const recheck = await detectStagedAtPrompt(transport, session, identity);
   if (recheck.state === "staged") return { checked: true, state: "staged", remedy: "submitted-still-staged" };
   // workspaces-b36y: a recheck that could not read the pane (refused, or no readable pane) proves nothing about
@@ -1001,8 +1041,10 @@ function effectHumanLines(effect: EffectCheck, session: string, hostId?: string)
     out.push("Remedy: one guarded Enter submitted — the staged text left the prompt.");
   } else if (effect.remedy === "submitted-still-staged") {
     out.push(`Remedy: one guarded Enter submitted, but the text is STILL at the prompt — not consumed; stopping here (one submit is the contract). Inspect with ${paneCaptureCommand(session, hostId)}.`);
+  } else if (effect.remedy === "submit-not-sent") {
+    out.push(`Remedy: the text was delivered, but the one guarded Enter was not sent${effect.detail ? ` (${effect.detail})` : ""}. Do not resend: the text is already at the prompt. Inspect with ${paneCaptureCommand(session, hostId)}.`);
   } else {
-    out.push(`Remedy: the single guarded Enter (submit path) was refused${effect.detail ? ` (${effect.detail})` : ""}; stopping here — one submit is the contract. Inspect with ${paneCaptureCommand(session, hostId)}.`);
+    out.push(`Remedy: the single guarded Enter (submit path) was refused${effect.detail ? ` (${effect.detail})` : ""}; stopping here — one submit is the contract. Do not resend: the text is already at the prompt. Inspect with ${paneCaptureCommand(session, hostId)}.`);
     out.push(...effectHintLines(effect));
   }
   return out;
@@ -1045,6 +1087,14 @@ function unresolvedOutcome(effect: EffectCheck | undefined): "submit-unconfirmed
   if (effect && !effect.checked) return hasEffectGuidance(effect) ? "capture-refused" : "capture-unconfirmed";
   return effect?.state === "staged" && (effect.remedy === "submitted-unconfirmed" || effect.remedy === "submit-unanswered")
     ? "submit-unconfirmed" : "staged-not-consumed";
+}
+
+/**
+ * workspaces-5zkyt: the exit code of a send whose only trouble is these unresolved effects. Text seen at the prompt has its own code; an
+ * effect the check could not read at all stays 1. A fan-out with both says 1.
+ */
+function unresolvedExitCode(unresolved: readonly EffectCheck[]): number {
+  return unresolved.every((effect) => effect.checked) ? STAGED_NOT_SUBMITTED_EXIT : 1;
 }
 
 /** True when a staged detection did not end consumed — a non-silent failure. */
@@ -1213,13 +1263,16 @@ async function runCrossHostSend(
     Boolean(relayData["messageId"]) && (opts.id === undefined || relayData["messageId"] === opts.id) &&
     relayData["urgency"] === "urgent";
   const relayUrgencyUnconfirmed = opts.urgent === true && result.ok && !relayUrgencyConfirmed;
+  // workspaces-5zkyt: the far `rig send` typed the text and left it staged or unconfirmed. Its code and its own words pass through whole:
+  // the failure line below would call it a failed command and cut the report short.
+  const remoteStaged = "remoteExitCode" in result && result.remoteExitCode === STAGED_NOT_SUBMITTED_EXIT;
   if (opts.json) {
     console.log(JSON.stringify({
       cross_host: { host: host.id, target: hostDisplayTarget(host) },
       result,
       ...(relayUrgencyUnconfirmed ? { urgency_warning: URGENCY_UNCONFIRMED } : {}),
     }));
-    if (!result.ok) process.exitCode = 1;
+    if (!result.ok) process.exitCode = remoteStaged ? STAGED_NOT_SUBMITTED_EXIT : 1;
     return;
   }
 
@@ -1245,6 +1298,13 @@ async function runCrossHostSend(
       }
     } else if (result.stdout) process.stdout.write(result.stdout);
     if (result.stderr) process.stderr.write(result.stderr);
+    return;
+  }
+  if (remoteStaged) {
+    process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
+    console.log(`The text reached ${session} on ${host.id}, but it was not confirmed submitted. Do not resend; inspect with ${paneCaptureCommand(session, host.id)}.`);
+    process.exitCode = STAGED_NOT_SUBMITTED_EXIT;
     return;
   }
   emitCrossHostFailure(host.id, hostDisplayTarget(host), result, opts.json);
@@ -1453,7 +1513,8 @@ async function runHttpHostSend(
       ...(binding ? { binding } : {}),
     }));
     emitEffectWithheldHint(effect);
-    if (!result.ok || unresolved) process.exitCode = 1;
+    if (!result.ok) process.exitCode = 1;
+    else if (effect && unresolved) process.exitCode = unresolvedExitCode([effect]);
     return;
   }
 
@@ -1489,7 +1550,7 @@ async function runHttpHostSend(
   if (effect && unresolved) {
     for (const line of effectHumanLines(effect, session, host.id)) console.log(line);
     if (advisory) console.log(`Advisory: ${advisory}`);
-    process.exitCode = 1;
+    process.exitCode = unresolvedExitCode([effect]);
     return;
   }
   console.log(`Sent to ${session}`);
@@ -1621,7 +1682,8 @@ async function runFanOutSend(params: {
     }
   }
   const effectBySeat = new Map((effects ?? []).map((e) => [e.sessionName, e.effect]));
-  const unresolvedCount = (effects ?? []).filter((e) => effectUnresolved(e.effect)).length;
+  const unresolvedEffects = (effects ?? []).map((e) => e.effect).filter((effect) => effectUnresolved(effect));
+  const unresolvedCount = unresolvedEffects.length;
 
   if (opts.json) {
     // Round-2 F1: ONE verdict per recipient — a staged-unresolved recipient's
@@ -1634,7 +1696,9 @@ async function runFanOutSend(params: {
         return { ...r, ok: false, verified: false, outcome: unresolvedOutcome(effect), error: unresolvedOutcome(effect) === "capture-refused" ? "pane capture refused; delivery is unconfirmed" : "pane verification not attempted after a prior refusal; delivery is unconfirmed" };
       }
       return unresolvedOutcome(effect) === "submit-unconfirmed"
-        ? { ...r, ok: false, verified: false, outcome: "submit-unconfirmed", error: "staged; the one guarded submit fired, but the recheck could not read the pane, so consumption is unconfirmed" }
+        ? { ...r, ok: false, verified: false, outcome: "submit-unconfirmed", error: effect?.checked && effect.state === "staged" && effect.remedy === "submit-unanswered"
+          ? "staged; no answer came back for the one guarded submit, so consumption is unconfirmed"
+          : "staged; the one guarded submit fired, but the recheck could not read the pane, so consumption is unconfirmed" }
         : { ...r, ok: false, verified: false, outcome: "staged-not-consumed", error: "staged, not consumed (pane effect); the one guarded submit did not clear it" };
     });
     // Round-3 (r2 row 00fb3a68): the machine-readable AGGREGATE derives from
@@ -1646,8 +1710,9 @@ async function runFanOutSend(params: {
       : res.data));
     const withheldEffect = (effects ?? []).find((e) => (!e.effect.checked || e.effect.state === "staged") && e.effect.withheldReason !== undefined)?.effect;
     emitEffectWithheldHint(withheldEffect);
+    if (unresolvedCount > 0) process.exitCode = unresolvedExitCode(unresolvedEffects);
+    // A recipient that got nothing outranks a staged one: the exit then says 1, and the rows say which is which.
     if (isDaemonResponseError(res) || rawResults.some((r) => !r.ok)) process.exitCode = 1;
-    if (unresolvedCount > 0) process.exitCode = 1;
     return;
   }
 
@@ -1682,7 +1747,7 @@ async function runFanOutSend(params: {
     if (ec && ec.checked && ec.state === "staged") {
       if (ec.remedy === "submitted-cleared") {
         console.log(`${r.sessionName}: sent — staged at the prompt, cleared by one guarded Enter (consumed)`);
-      } else if (ec.remedy === "submitted-unconfirmed") {
+      } else if (ec.remedy === "submitted-unconfirmed" || ec.remedy === "submit-unanswered") {
         const [line, ...hints] = unconfirmedLines(ec, `${r.sessionName}: submitted, unconfirmed`, r.sessionName);
         console.log(line);
         for (const hint of hints) console.log(`  ${hint}`);
@@ -1709,7 +1774,7 @@ async function runFanOutSend(params: {
   if (fanoutAdvisory) {
     console.log(`Advisory: ${fanoutAdvisory}`);
   }
-  if (unresolvedCount > 0) process.exitCode = 1;
+  if (unresolvedCount > 0) process.exitCode = unresolvedExitCode(unresolvedEffects);
   if ((data.failed ?? 0) > 0 || results.some((r) => !r.ok)) {
     process.exitCode = 1;
   }

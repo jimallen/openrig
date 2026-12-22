@@ -1549,7 +1549,7 @@ describe("Send CLI", () => {
       expect(effect).toBeDefined();
       if (!effect) throw new Error("expected effectCheck in envelope");
       expect(effect["state"]).toBe("staged");
-      expect(exitCode).toBe(1); // staged-not-cleared is not a silent success in JSON either
+      expect(exitCode).toBe(76); // staged-not-cleared is not a silent success in JSON either
     });
 
     it("F2: fan-out with --verify reports per-recipient effect — staged named, consumed never claimed staged", async () => {
@@ -1580,7 +1580,7 @@ describe("Send CLI", () => {
       expect(lines.join("\n")).not.toContain("2/2 delivered");
       // and exactly one verdict line for the staged recipient
       expect(lines.filter((l) => l.startsWith("staged-session:"))).toHaveLength(1);
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(76);
     });
 
     it("R2-F1 json: the same recipient can never be simultaneously delivered and staged-not-consumed in the envelope", async () => {

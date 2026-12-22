@@ -88,11 +88,12 @@ function lifecycle(port: number): LifecycleDeps {
   };
 }
 
-async function run(at: { url: string; port: number }, argv: readonly string[]): Promise<{ code: number; exitCode: unknown; stderr: string }> {
+async function run(at: { url: string; port: number }, argv: readonly string[]): Promise<{ code: number; exitCode: unknown; stdout: string; stderr: string }> {
+  const stdout: string[] = [];
   const stderr: string[] = [];
   const saved = { log: console.log, error: console.error, code: process.exitCode };
   process.exitCode = undefined;
-  console.log = () => { /* the write receipt is not under test */ };
+  console.log = (...args: unknown[]) => { stdout.push(args.join(" ")); };
   console.error = (...args: unknown[]) => { stderr.push(args.join(" ")); };
   try {
     const deps = { lifecycleDeps: lifecycle(at.port), clientFactory: () => new DaemonClient(at.url) };
@@ -100,7 +101,7 @@ async function run(at: { url: string; port: number }, argv: readonly string[]): 
     program.addCommand(sendCommand(deps));
     program.addCommand(queueCommand(deps));
     const code = await runProgram(program, ["node", "rig", ...argv], { out: () => { /* noop */ }, err: (l) => stderr.push(l), exit: () => { /* noop */ } });
-    return { code, exitCode: process.exitCode, stderr: stderr.join("\n") };
+    return { code, exitCode: process.exitCode, stdout: stdout.join("\n"), stderr: stderr.join("\n") };
   } finally {
     console.log = saved.log;
     console.error = saved.error;
@@ -224,30 +225,47 @@ describe("xzed4: rig send and the queue writes retry an unfinished proof", () =>
 });
 
 describe("xzed4 review F1: rig send --verify retries an unfinished proof of the guarded Enter, and only the Enter", () => {
-  /** A seat whose prompt holds the text until the guarded Enter arrives. `landed` lists what reached the daemon, in order. */
+  /** Seats whose prompt holds the text until their guarded Enter arrives. `landed` lists what reached the daemon, in order. A fan-out
+   *  reaches every seat it names except gone@rig, whose row failed. */
   async function stagedSeat(enterReply: "answered" | "lost", ...plan: ProofStep[]): Promise<FakeDaemon & { landed: string[] }> {
     const landed: string[] = [];
+    const entered: Set<unknown> = new Set();
     const d = await daemonAnswering((path, body) => {
       if (path === "/api/transport/capture") {
         landed.push("capture");
-        return { content: landed.includes("enter") ? "❯ " : "❯ hello there" };
+        return { content: entered.has(body["session"]) ? "❯ " : "❯ hello there" };
       }
       if (body["submitOnly"] === true) {
         landed.push("enter");
+        entered.add(body["session"]);
         return enterReply === "lost" ? "lost" : { ok: true };
       }
       landed.push("text");
       const delivered = { ok: true, verified: true, outcome: "delivered" };
-      return path === "/api/transport/broadcast"
-        ? { ok: true, total: 1, sent: 1, failed: 0, results: [{ sessionName: "peer@rig", ...delivered }] }
-        : { sessionName: "peer@rig", ...delivered };
+      if (path !== "/api/transport/broadcast") return { sessionName: "peer@rig", ...delivered };
+      const results = (body["sessions"] as string[]).map((sessionName) =>
+        sessionName === "gone@rig" ? { sessionName, ok: false, error: "session not found" } : { sessionName, ...delivered });
+      const sent = results.filter((r) => r.ok).length;
+      return { ok: true, total: results.length, sent, failed: results.length - sent, results };
     }, ...plan);
     return { ...d, landed };
   }
 
-  for (const [shape, argv] of [
-    ["one seat", ["send", "peer@rig", "hello there", "--verify", "--raw"]],
-    ["fan-out", ["send", "--to", "peer@rig", "--verify", "--raw", "hello there"]],
+  /** workspaces-5zkyt: the text reached the prompt, so nothing printed may say the message was not sent or ask for it again. */
+  function expectStagedReport(result: { code: number; exitCode: unknown; stdout: string; stderr: string }): void {
+    expect([result.code, result.exitCode]).toEqual([0, 76]);
+    expect(result.stdout).toMatch(/do not resend/i);
+    expect(result.stdout).toMatch(/capture \S*peer@rig/);
+    expect(result.stdout).not.toMatch(/\b(repeat|retry)\b|seat launch/i);
+    expect(result.stdout).not.toMatch(/^Sent to|^peer@rig: sent\b/m);
+    expect(result.stderr).toBe("");
+  }
+
+  interface Verdict { ok?: boolean; error?: string; effectCheck?: unknown }
+  interface VerdictJson extends Verdict { results?: Verdict[]; effectChecks?: { effect: unknown }[] }
+  for (const [shape, argv, staged] of [
+    ["one seat", ["send", "peer@rig", "hello there", "--verify", "--raw"], "Typed to peer@rig, still staged (not submitted)"],
+    ["fan-out", ["send", "--to", "peer@rig", "--verify", "--raw", "hello there"], "peer@rig: staged, not consumed — "],
   ] as const) {
     it(`${shape}: two unfinished proofs, then one Enter; the text is typed once`, async () => {
       const d = await stagedSeat("answered", "right", "right", "drop", "reset", "right");
@@ -263,8 +281,19 @@ describe("xzed4 review F1: rig send --verify retries an unfinished proof of the 
       const result = await run(d, argv);
       expect(d.landed).toEqual(["text", "capture"]);
       expect(d.proofs()).toBe(5);
-      expect(result.code).toBe(1);
-      expect(result.stderr).toContain("peer-proof-connection-lost");
+      expectStagedReport(result);
+      expect(result.stdout).toContain(staged);
+      expect(result.stdout).toContain("the one guarded Enter was not sent");
+      expect(result.stdout).toContain("peer-proof-connection-lost");
+    });
+
+    it(`${shape}, --json: the same stall is ok false, staged-not-consumed, remedy submit-not-sent, exit 76`, async () => {
+      const result = await run(await stagedSeat("answered", "right", "right", "drop"), [...argv, "--json"]);
+      expect([result.code, result.exitCode, result.stderr]).toEqual([0, 76, ""]);
+      const out = JSON.parse(result.stdout) as VerdictJson;
+      expect(out.ok).toBe(false);
+      expect(out.results?.[0] ?? out).toMatchObject({ ok: false, verified: false, outcome: "staged-not-consumed" });
+      expect(out.effectChecks?.[0]?.effect ?? out.effectCheck).toMatchObject({ checked: true, state: "staged", remedy: "submit-not-sent" });
     });
 
     for (const step of ["wrong", "unknown"] as const) {
@@ -273,7 +302,9 @@ describe("xzed4 review F1: rig send --verify retries an unfinished proof of the 
         const result = await run(d, argv);
         expect(d.landed).toEqual(["text", "capture"]);
         expect(d.proofs()).toBe(3);
-        expect(result.code).toBe(1);
+        expectStagedReport(result);
+        expect(result.stdout).toContain(staged);
+        expect(result.stdout).toContain(`the one guarded Enter was not sent (the daemon's identity was not verified: ${step === "wrong" ? "peer-proof-failed" : "peer-proof-unknown-credential"})`);
       });
     }
 
@@ -282,9 +313,38 @@ describe("xzed4 review F1: rig send --verify retries an unfinished proof of the 
       const result = await run(d, argv);
       expect(d.landed).toEqual(["text", "capture", "enter"]);
       expect(d.proofs()).toBe(3);
-      expect(result.code).toBe(1);
+      expectStagedReport(result);
+      expect(result.stdout).toMatch(/no answer came back for the Enter/);
+      expect(result.stdout).not.toMatch(/was not sent|staged, not consumed/);
+    });
+
+    it(`${shape}, --json: a lost Enter reply is submit-unconfirmed, remedy submit-unanswered, exit 76`, async () => {
+      const result = await run(await stagedSeat("lost", "right"), [...argv, "--json"]);
+      expect([result.code, result.exitCode, result.stderr]).toEqual([0, 76, ""]);
+      const out = JSON.parse(result.stdout) as VerdictJson;
+      const row = out.results?.[0] ?? out;
+      expect(row).toMatchObject({ ok: false, verified: false, outcome: "submit-unconfirmed" });
+      expect(row.error ?? "").not.toContain("recheck");
+      expect(out.effectChecks?.[0]?.effect ?? out.effectCheck).toMatchObject({ remedy: "submit-unanswered" });
     });
   }
+
+  it("5zkyt fan-out: an Enter that cannot be sent to one seat leaves the other seat checked and reported", async () => {
+    const d = await stagedSeat("answered", "right", "right", "drop", "drop", "drop", "right");
+    const result = await run(d, ["send", "--to", "peer@rig,other@rig", "--verify", "--raw", "hello there"]);
+    expect(d.landed).toEqual(["text", "capture", "capture", "enter", "capture"]);
+    expectStagedReport(result);
+    expect(result.stdout).toContain("other@rig: sent — staged at the prompt, cleared by one guarded Enter (consumed)");
+    expect(result.stdout).toContain("1/2 delivered, 1 staged-not-consumed");
+  });
+
+  it.each([false, true])("5zkyt fan-out: a seat that got nothing makes the exit 1, beside a staged one (json=%s)", async (json) => {
+    const d = await stagedSeat("answered", "right", "right", "drop");
+    const result = await run(d, ["send", "--to", "peer@rig,gone@rig", "--verify", "--raw", ...(json ? ["--json"] : []), "hello there"]);
+    expect([result.code, result.exitCode]).toEqual([0, 1]);
+    expect(result.stdout).toContain("peer-proof-connection-lost");
+    expect(result.stdout).toContain("session not found");
+  });
 
   it("census: every post in send.ts goes through the retry, except the pane read", () => {
     const source = readFileSync(new URL("../src/commands/send.ts", import.meta.url), "utf8");

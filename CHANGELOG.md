@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### `rig send --verify` no longer says "not sent" when the text is already at the prompt; new exit code 76 (workspaces-5zkyt)
+
+- Symptom: `rig send --verify` typed the message, saw it still staged at the prompt, and its one guarded Enter failed (a stalled daemon, an unfinished peer proof, a lost answer). The command then printed "The command and credential were not sent" with advice to retry, and exited 1. A sender that believed it sent the message twice. In a fan-out the same failure also dropped every other recipient's result.
+- Now a failed Enter is reported as the Enter's failure: `Typed to <seat>, still staged (not submitted)` (or `Submitted to <seat>, unconfirmed` when the Enter may have arrived), "Do not resend", and the `rig capture` command to look with. JSON carries `ok: false`, the outcome, and `effectCheck.remedy` (`submit-not-sent` is new). A fan-out reports every recipient.
+- **Behaviour change:** every `--verify` send whose text was seen at the prompt and not confirmed submitted now exits **76** instead of 1, on one seat, a fan-out, and an http or ssh `--host`. 1, 2 and 75 keep their meaning. `rig send --help` lists all of them. A caller that tests only for non-zero is unaffected.
+
 ### A Codex seat's Code Mode is Codex's own code mode (workspaces-vf4pb.4)
 
 - Symptom (measured 2026-12-19 on Codex 0.178.0): Codex seats declared `code_mode: true` never called `openrig_code_exec`; its MCP server had zero CPU time after hours of work. Codex already runs its own code mode: its only working tool is `exec`, which runs JavaScript that composes the other tools (one live seat: 194 `exec` cells, 71 of them batching several calls). Inside `exec` the `openrig_code_mode` MCP tool was deferred, missing from the described tool list, with an empty namespace description, and could read only the seat folder, not the repositories and worktrees a seat works in.

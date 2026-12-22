@@ -1,7 +1,7 @@
 // workspaces-pna8: `rig send --host <http host> --verify` runs the same pane-effect check as a local send, against the
 // remote daemon: one capture, the one guarded Enter (submitOnly) when this send's text is staged, and one recheck, all
 // through the host's HTTP route. A send whose effect is unresolved (still staged, the Enter refused, or unconfirmed)
-// never prints "Sent to", and its JSON says ok false with exit 1. A capture the remote cannot answer leaves the effect
+// never prints "Sent to", and its JSON says ok false with exit 76. A capture the remote cannot answer leaves the effect
 // unchecked, never cleared. Driven through the real send command against a stub remote client (no daemon, no network).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
@@ -107,71 +107,71 @@ afterEach(() => {
 });
 
 describe("pna8: an http host send with --verify runs the pane-effect check on the remote", () => {
-  it("still staged after the one Enter: no Sent to, says still staged, exit 1 (human)", async () => {
+  it("still staged after the one Enter: no Sent to, says still staged, exit 76 (human)", async () => {
     const r = remote();
     const out = await run(r.deps, ["still-staged", "hello there", "--verify"]);
     expect(out.stdout).not.toMatch(/^Sent to/m);
     expect(out.stdout).toContain("Typed to still-staged, still staged (not submitted)");
     expect(out.stdout).not.toMatch(/Effect: UNCHECKED/);
-    expect(out.exitCode).toBe(1);
+    expect(out.exitCode).toBe(76);
   });
 
-  it("still staged (JSON): ok false everywhere, outcome staged-not-consumed, the effect carried, exit 1", async () => {
+  it("still staged (JSON): ok false everywhere, outcome staged-not-consumed, the effect carried, exit 76", async () => {
     const r = remote();
     const out = await run(r.deps, ["still-staged", "hello there", "--verify", "--json"]);
     const env = envelope(out.stdout);
     expect(resultOf(env).ok).toBe(false);
     expect(resultOf(env).data).toMatchObject({ ok: false, verified: false, outcome: "staged-not-consumed" });
     expect(env["effectCheck"]).toMatchObject({ checked: true, state: "staged", remedy: "submitted-still-staged" });
-    expect(out.exitCode).toBe(1);
+    expect(out.exitCode).toBe(76);
   });
 
-  it("the one Enter refused by the remote: no Sent to, the refusal named, exit 1; JSON ok false", async () => {
+  it("the one Enter refused by the remote: no Sent to, the refusal named, exit 76; JSON ok false", async () => {
     const human = await run(remote().deps, ["refused-submit", "hello there", "--verify"]);
     expect(human.stdout).not.toMatch(/^Sent to/m);
     expect(human.stdout).toContain("was refused (fixture: submit refused)");
-    expect(human.exitCode).toBe(1);
+    expect(human.exitCode).toBe(76);
     const json = await run(remote().deps, ["refused-submit", "hello there", "--verify", "--json"]);
     const env = envelope(json.stdout);
     expect(resultOf(env).ok).toBe(false);
     expect(resultOf(env).data).toMatchObject({ ok: false, outcome: "staged-not-consumed" });
     expect(env["effectCheck"]).toMatchObject({ remedy: "submit-refused" });
-    expect(json.exitCode).toBe(1);
+    expect(json.exitCode).toBe(76);
   });
 
-  it("a recheck the remote refuses: Submitted, unconfirmed, with its what_to_do; JSON submit-unconfirmed; exit 1", async () => {
+  it("a recheck the remote refuses: Submitted, unconfirmed, with its what_to_do; JSON submit-unconfirmed; exit 76", async () => {
     const human = await run(remote().deps, ["refused-recheck", "hello there", "--verify"]);
     expect(human.stdout).not.toMatch(/^Sent to/m);
     expect(human.stdout).toContain("Submitted to refused-recheck, unconfirmed");
     expect(human.stdout).toContain(`what to do: ${RECHECK_WHAT_TO_DO}`);
-    expect(human.exitCode).toBe(1);
+    expect(human.exitCode).toBe(76);
     const json = await run(remote().deps, ["refused-recheck", "hello there", "--verify", "--json"]);
     expect(resultOf(envelope(json.stdout)).data).toMatchObject({ ok: false, outcome: "submit-unconfirmed" });
-    expect(json.exitCode).toBe(1);
+    expect(json.exitCode).toBe(76);
   });
 
-  it("an Enter that got no answer (timeout): unconfirmed, never refused or cleared; exit 1; JSON submit-unconfirmed", async () => {
+  it("an Enter that got no answer (timeout): unconfirmed, never refused or cleared; exit 76; JSON submit-unconfirmed", async () => {
     const human = await run(remote().deps, ["unanswered-submit", "hello there", "--verify"]);
     expect(human.stdout).not.toMatch(/^Sent to/m);
     expect(human.stdout).toContain("Submitted to unanswered-submit, unconfirmed");
     expect(human.stdout).toMatch(/no answer came back/);
     expect(human.stdout).not.toMatch(/was refused|left the prompt\./);
-    expect(human.exitCode).toBe(1);
+    expect(human.exitCode).toBe(76);
     const json = await run(remote().deps, ["unanswered-submit", "hello there", "--verify", "--json"]);
     const env = envelope(json.stdout);
     expect(resultOf(env).data).toMatchObject({ ok: false, outcome: "submit-unconfirmed" });
     expect(env["effectCheck"]).toMatchObject({ remedy: "submit-unanswered" });
-    expect(json.exitCode).toBe(1);
+    expect(json.exitCode).toBe(76);
   });
 
-  it("43k2.54 F1: an Enter the remote accepted without confirming (HTTP 202, ok false) is unanswered, never cleared; exit 1", async () => {
+  it("43k2.54 F1: an Enter the remote accepted without confirming (HTTP 202, ok false) is unanswered, never cleared; exit 76", async () => {
     const human = await run(remote().deps, ["unknown-submit", "hello there", "--verify"]);
     expect(human.stdout).not.toMatch(/^Sent to/m);
     expect(human.stdout).toContain("Submitted to unknown-submit, unconfirmed");
-    expect(human.exitCode).toBe(1);
+    expect(human.exitCode).toBe(76);
     const json = await run(remote().deps, ["unknown-submit", "hello there", "--verify", "--json"]);
     expect(envelope(json.stdout)["effectCheck"]).toMatchObject({ remedy: "submit-unanswered", detail: "fixture: input may have landed" });
-    expect(json.exitCode).toBe(1);
+    expect(json.exitCode).toBe(76);
   });
 
   it("cleared by the one Enter: Sent to with the cleared remedy, exit 0; JSON keeps ok and carries the effect", async () => {
@@ -265,7 +265,7 @@ describe("pna8: an http host send with --verify runs the pane-effect check on th
   it("hwzc: remote guarded-submit refusal preserves what_to_do in human and JSON output", async () => {
     const human = await run(remote().deps, ["guided-refused-submit", "hello there", "--verify"]);
     expect(human.stdout.split("\n")).toContain("what to do: fixture: admit guarded submit");
-    expect(human.exitCode).toBe(1);
+    expect(human.exitCode).toBe(76);
     const json = await run(remote().deps, ["guided-refused-submit", "hello there", "--verify", "--json"]);
     const env = envelope(json.stdout);
     expect(resultOf(env)).toMatchObject({ ok: false, data: { ok: false, verified: false, outcome: "staged-not-consumed" } });
@@ -276,7 +276,7 @@ describe("pna8: an http host send with --verify runs the pane-effect check on th
       detail: "outside_tailnet",
       whatToDo: "fixture: admit guarded submit",
     });
-    expect(json.exitCode).toBe(1);
+    expect(json.exitCode).toBe(76);
   });
 
   // workspaces-fr8q item 1: every re-read the send tells the operator to run names the host it was given, so it reads the

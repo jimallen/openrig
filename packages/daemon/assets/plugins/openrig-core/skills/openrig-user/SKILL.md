@@ -852,6 +852,13 @@ Observed operator nuance for `--verify`:
 - `Sent to ...` + `Verified: no` + `Delivery: failed` = send-transport failure.
 - no `Sent to ...` line or a hard error = send failure.
 
+Exit codes of `rig send` (a script reads these before it decides to send again):
+- `0`: sent, or accepted and held for the seat; the output says which.
+- `1`: refused, failed or unconfirmed. Read the output before sending again. In a fan-out, at least one recipient failed or could not be checked; the rows say which.
+- `2`: the daemon answered with a server error.
+- `75`: NOT SENT. The daemon stalled before the message left this host; retrying is safe.
+- `76` (only with `--verify`): the text **is at the target's prompt**, but it was not submitted, or its submission is not confirmed. **Do not resend it: a second send arrives twice.** Look with `rig capture <session>` (add `--host <id>` for a remote seat). The output starts `Typed to <session>, still staged (not submitted)` or `Submitted to <session>, unconfirmed`; in JSON, `outcome` is `staged-not-consumed` or `submit-unconfirmed`, and `effectCheck.remedy` says why.
+
 When you get `Verified: no`, do not immediately retry blindly. First check one of:
 - a direct reply from the target
 - `rig capture <session>`
