@@ -108,8 +108,15 @@ export interface EdgClaudeNativeReplFact {
   readonly createdAt: string;
 }
 
-/** Structural input: one live Claude seat's transcript coverage, in the terms of a Codex rollout read. */
-export interface EdgClaudeTranscriptCoverageFact extends EdgCodexRolloutCoverage {
+/** How a live Claude seat's transcript read covers the summary window: as a rollout read does, or partial when a record was too long. */
+export interface EdgClaudeTranscriptCoverage {
+  readonly status: EdgCodexRolloutStatus | "partial";
+  /** Whether the read covers the summary window (decided by the code-mode-exec context's rule and passed in). */
+  readonly windowCovered: boolean;
+}
+
+/** Structural input: one live Claude seat's transcript coverage. */
+export interface EdgClaudeTranscriptCoverageFact extends EdgClaudeTranscriptCoverage {
   readonly rigId: string | null;
   readonly ownerSession: string;
 }
@@ -190,7 +197,7 @@ export interface EdgSummaryBucket {
    *  not cover the window; `null` when the seat is no Claude seat, or nothing was found in a transcript that does not cover it. */
   readonly claudeNativeRepl: EdgClaudeNativeReplCounts | null;
   /** workspaces-vf4pb.5: this Claude seat's transcript coverage; `null` when the owner is not a Claude seat. */
-  readonly claudeTranscriptCoverage: EdgCodexRolloutCoverage | null;
+  readonly claudeTranscriptCoverage: EdgClaudeTranscriptCoverage | null;
   /** workspaces-vf4pb.2: graph shape for this rig/seat in the window. */
   readonly graphShape: EdgGraphShapeSummary;
 }
@@ -631,10 +638,10 @@ export function summarizeEdgGraphs(
   let claudeReplCells = 0;
   let claudeReplToolCalls = 0;
   let claudeTranscriptUncoveredSeats = 0;
-  const transcriptBySeat: Map<string, EdgCodexRolloutCoverage> = new Map();
+  const transcriptBySeat: Map<string, EdgClaudeTranscriptCoverage> = new Map();
   for (const fact of claudeNative.coverage) transcriptBySeat.set(fact.ownerSession, { status: fact.status, windowCovered: fact.windowCovered });
   /** A Claude seat with no transcript read (no longer live, or not listed) has a missing transcript, never an empty one. */
-  const claudeTranscriptOf = (ownerSession: string | null): EdgCodexRolloutCoverage | null => {
+  const claudeTranscriptOf = (ownerSession: string | null): EdgClaudeTranscriptCoverage | null => {
     if (ownerSession === null) return null;
     return transcriptBySeat.get(ownerSession) ?? (claudeNative.isClaudeSeat(ownerSession) ? { status: "missing", windowCovered: false } : null);
   };

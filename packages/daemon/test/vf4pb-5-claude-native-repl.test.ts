@@ -11,8 +11,8 @@ import { openConfinedJsonl } from "../src/adapters/confined-jsonl-file.js";
 import { SqliteEdgGraphStore } from "../src/adapters/sqlite-edg-graph-store.js";
 import { SqliteCodeModeExecStore } from "../src/adapters/sqlite-code-mode-exec-store.js";
 import {
+  claudeTranscriptCoversWindow,
   codeModeCallEvidence,
-  rolloutCoversWindow,
   type ClaudeNativeReplReader,
   type ClaudeTranscriptCoverage,
   type NativeClaudeReplFact,
@@ -127,7 +127,7 @@ describe("vf4pb.5: how much of a transcript was read", () => {
     const read = await reader([target(file)], { chunkBytes: 64 }).readNativeRepl({ ...EVERYTHING, sinceIso });
     expect(ids(read, "cell")).toEqual(["toolu_late", "toolu_new"]);
     expect(read.coverage).toEqual([{ rigId: "openrig", ownerSession: SEAT, status: "truncated", coveredSince: "2026-12-20T08:59:00.000Z" }]);
-    expect(read.coverage.every((entry) => rolloutCoversWindow(entry, sinceIso))).toBe(true);
+    expect(read.coverage.every((entry) => claudeTranscriptCoversWindow(entry, sinceIso))).toBe(true);
   });
 
   it("a transcript past a request's byte budget is truncated and covers no window older than an hour past the oldest record it read", async () => {
@@ -275,7 +275,7 @@ describe("vf4pb.5: what rig usage edg claims from the transcript read", () => {
     expect([idle["codeModeShare"], idle["codeModeShareCoverage"]]).toEqual([0, { status: "complete", verifiedGraphs: 0, unverifiableGraphs: 0 }]);
   });
 
-  it.each(["missing", "unreadable", "truncated"] as const)("a %s transcript with nothing found is unknown, never 0, for the seat, the totals and the share", async (status) => {
+  it.each(["missing", "unreadable", "truncated", "partial"] as const)("a %s transcript with nothing found is unknown, never 0, for the seat, the totals and the share", async (status) => {
     const body = await summary(read([], [covers(status)]));
     expect(seatRow(body)).toMatchObject({ claudeNativeRepl: null, claudeTranscriptCoverage: { status, windowCovered: false } });
     expect([body["claudeNativeRepl"], body["claudeTranscriptUncoveredSeats"]]).toEqual([null, 1]);
@@ -295,6 +295,11 @@ describe("vf4pb.5: what rig usage edg claims from the transcript read", () => {
     const body = await summary(read(activity, [covers("truncated", "2026-12-20T10:30:00.000Z")]));
     expect(seatRow(body)).toMatchObject({ claudeNativeRepl: { cells: 2, toolCalls: 1 }, claudeTranscriptCoverage: { status: "truncated", windowCovered: false } });
     expect([body["claudeNativeRepl"], body["claudeTranscriptUncoveredSeats"], body["codeModeShare"]]).toEqual([{ cells: 2, toolCalls: 1 }, 1, 1]);
+  });
+
+  it("a transcript with a record passed over covers a window after that record", async () => {
+    const body = await summary(read([], [covers("partial", "2026-12-20T08:30:00.000Z")]), "?window_hours=2");
+    expect(seatRow(body)).toMatchObject({ claudeNativeRepl: { cells: 0, toolCalls: 0 }, claudeTranscriptCoverage: { status: "partial", windowCovered: true } });
   });
 
   it("only cells and calls inside the window, rig and seat asked for count, and the reader is asked for just that", async () => {
@@ -326,6 +331,8 @@ describe("vf4pb.5: what rig usage edg claims from the transcript read", () => {
     expect(evidence({})).toBe("complete");
     expect(evidence({ claudeRead: read([], [covers("truncated", "2026-12-20T08:00:00.000Z")]) })).toBe("complete");
     expect(evidence({ claudeRead: read([], [covers("truncated", T10)]) })).toBe("unknown");
+    expect(evidence({ claudeRead: read([], [covers("partial", "2026-12-20T08:00:00.000Z")]) })).toBe("complete");
+    expect(evidence({ claudeRead: read([], [covers("partial", T10)]) })).toBe("unknown");
     expect(evidence({ claudeRead: read([], [covers("complete", null, "build-peer@openrig")]) })).toBe("unknown");
     expect(evidence({ claudeRead: read([], [covers("complete")], "unreadable") })).toBe("unknown");
     expect(evidence({ claudeRead: undefined })).toBe("unknown");

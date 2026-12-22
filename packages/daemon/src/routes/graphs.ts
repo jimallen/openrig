@@ -13,6 +13,7 @@ import {
   parseCodeModeExecInvocationInput,
   type CodeModeExecStore,
   codeModeCallEvidence,
+  claudeTranscriptCoversWindow,
   rolloutCoversWindow,
   usesNativeClaudeCodeMode,
   type ClaudeNativeReplReader,
@@ -174,7 +175,7 @@ export function graphRoutes(
           rigId: entry.rigId,
           ownerSession: entry.ownerSession,
           status: entry.status,
-          windowCovered: rolloutCoversWindow(entry, filter.sinceIso),
+          windowCovered: claudeTranscriptCoversWindow(entry, filter.sinceIso),
         })),
         isClaudeSeat: (ownerSession: string): boolean => usesNativeClaudeCodeMode(runtimeOf(ownerSession)),
       };

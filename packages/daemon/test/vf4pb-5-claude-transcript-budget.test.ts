@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClaudeTranscriptReplReader, type ClaudeSeatTranscriptTarget } from "../src/adapters/claude-transcript-repl.js";
 import type { NativeClaudeReplRead } from "../src/domain/code-mode-exec/ports.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 /** The bytes the reader asked the file system for: it reads through promisify(fs.read), so this must be in place before it is imported. */
 const io = await vi.hoisted(async () => {
@@ -49,7 +50,7 @@ function transcript(content: string, folder = dir): string {
 function target(transcriptPath: string, ownerSession = SEAT): ClaudeSeatTranscriptTarget {
   return { rigId: "openrig", ownerSession, conversation: { transcriptPath, conversationId: SESSION }, allowedRoots: [dir] };
 }
-function reader(targets: readonly ClaudeSeatTranscriptTarget[], limits: { requestBytes?: number; requestMs?: number; chunkBytes?: number; nowMs?: () => number } = {}): ClaudeTranscriptReplReader {
+function reader(targets: readonly ClaudeSeatTranscriptTarget[], limits: { requestBytes?: number; requestMs?: number; chunkBytes?: number; recordBytes?: number; nowMs?: () => number } = {}): ClaudeTranscriptReplReader {
   return new ClaudeTranscriptReplReader({ targets: () => targets, ...limits });
 }
 /** One request's cells, status and the bytes it read. */
@@ -78,8 +79,7 @@ describe("review-318 F2: a request reads a bounded part of the transcripts and t
     expect(statuses.slice(0, -1).every((status) => status === "truncated")).toBe(true);
     expect(statuses.length).toBeGreaterThan(2);
     expect([statuses.at(-1), found]).toEqual(["complete", names(40)]);
-    // Only the part of a line cut by a chunk's start is read again.
-    expect(total).toBeLessThan(fs.statSync(file).size * 1.4);
+    expect(total).toBe(fs.statSync(file).size);
     expect((await ask(subject)).bytes).toBe(0);
   });
 
@@ -181,5 +181,134 @@ describe("review-318 F2: a request reads a bounded part of the transcripts and t
     expect(first.facts.length).toBeGreaterThan(0);
     expect(second.facts).toEqual(first.facts);
     expect(io.bytes - before).toBe(1000);
+  });
+});
+
+/** A cell whose record is at least `bytes` long. */
+function longCell(id: string, minute: number, bytes: number): string {
+  return cell(id, minute).replace('{"type"', () => '{"padding":"' + "x".repeat(bytes) + '","type"');
+}
+/** Ask until the reader reads nothing more; every request must stay within its budget. */
+async function askUntilDone(subject: ClaudeTranscriptReplReader, requestBytes: number): Promise<{ readonly statuses: (string | undefined)[]; readonly last: Awaited<ReturnType<typeof ask>>; readonly bytes: number }> {
+  const statuses: (string | undefined)[] = [];
+  let last = await ask(subject);
+  let bytes = 0;
+  while (last.bytes > 0) {
+    expect(last.bytes).toBeLessThanOrEqual(requestBytes);
+    statuses.push(last.status);
+    bytes += last.bytes;
+    if (statuses.length > 200) throw new Error("the reader never finished");
+    last = await ask(subject);
+  }
+  return { statuses, last, bytes };
+}
+
+describe("review-318b F2: a record longer than one request may read never stops the reader", () => {
+  it("counts the cell in a 65 MiB record behind a short one, within the reader's own limits", async () => {
+    const file = transcript(longCell("older", 0, 65 * 1024 * 1024) + "\n" + cell("latest", 1) + "\n");
+    const { statuses, last, bytes } = await askUntilDone(reader([target(file)]), 64 * 1024 * 1024);
+    expect([statuses, last.cells, last.status]).toEqual([["truncated", "complete"], ["latest", "older"], "complete"]);
+    expect(bytes).toBe(fs.statSync(file).size);
+  });
+
+  it("finds every cell once, reading no byte twice, wherever the long records are and at every chunk size", async () => {
+    const long = longCell("long", 1, 300) + "\n";
+    const other = longCell("other", 2, 300) + "\n";
+    const contents = [long + lines(2), lines(2) + long, lines(1) + long + other + cell("end", 3) + "\n", long, long.trimEnd(), lines(1) + long.trimEnd()];
+    for (const [n, content] of contents.entries()) {
+      const expected = [...content.matchAll(/"id":"(\w+)"/g)].map((match) => match[1]).sort();
+      for (const chunkBytes of [1, 2, 7, 64, 150, 299, 512, 4096]) {
+        const file = transcript(content);
+        const { last, bytes } = await askUntilDone(reader([target(file)], { chunkBytes, requestBytes: 100 }), 100);
+        expect([n, chunkBytes, last.cells, last.status, bytes]).toEqual([n, chunkBytes, expected, "complete", fs.statSync(file).size]);
+      }
+    }
+  });
+
+  it("gets through a long record appended later, though the transcript grows between the requests", async () => {
+    const file = transcript(lines(2));
+    const subject = reader([target(file)], { chunkBytes: 50, requestBytes: 200 });
+    await askUntilDone(subject, 200);
+    fs.appendFileSync(file, longCell("long", 5, 600) + "\n");
+    for (const [n, id] of names(3, "n").entries()) {
+      expect((await ask(subject)).status).toBe("truncated");
+      fs.appendFileSync(file, cell(id, 6 + n) + "\n");
+    }
+    const { last } = await askUntilDone(subject, 200 + 64);
+    expect([last.cells, last.status]).toEqual([[...names(2), "long", ...names(3, "n")], "complete"]);
+  });
+
+  it("passes over a record above the ceiling, reads what is behind it, and says partial, never complete", async () => {
+    for (const chunkBytes of [1, 50, 200]) {
+      const file = transcript(cell("before", 0) + "\n" + longCell("lost", 200, 900) + "\n" + cell("after", 201) + "\n");
+      const subject = reader([target(file)], { chunkBytes, requestBytes: 300, recordBytes: 500 });
+      const { last, bytes } = await askUntilDone(subject, 300);
+      expect([last.cells, bytes]).toEqual([["after", "before"], fs.statSync(file).size]);
+      // The record passed over is no newer than the one after it: a window from an hour past that one is whole.
+      const coveredSince = new Date(START_MS + (201 + 60) * 60_000).toISOString();
+      expect(last.read.coverage).toEqual([{ rigId: "openrig", ownerSession: SEAT, status: "partial", coveredSince }]);
+    }
+  });
+
+  it("with two records above the ceiling, what is covered starts after the newer one, and a window past it reads no further than it must", async () => {
+    const content = [cell("first", 0), longCell("lost", 100, 900), cell("mid", 200), longCell("gone", 300, 900), cell("end", 400)].map((line) => line + "\n").join("");
+    const subject = reader([target(transcript(content))], { chunkBytes: 50, requestBytes: 300, recordBytes: 500 });
+    const { last } = await askUntilDone(subject, 300);
+    expect(last.cells).toEqual(["end", "first", "mid"]);
+    expect(last.read.coverage[0]).toMatchObject({ status: "partial", coveredSince: new Date(START_MS + 460 * 60_000).toISOString() });
+    const recent = reader([target(transcript(content))], { chunkBytes: 50, recordBytes: 500 });
+    const before = io.bytes;
+    const windowed = await recent.readNativeRepl({ ...EVERYTHING, sinceIso: parseInstant(new Date(START_MS + 270 * 60_000).toISOString()) });
+    expect(windowed.coverage[0]).toMatchObject({ status: "truncated", coveredSince: new Date(START_MS + 460 * 60_000).toISOString() });
+    expect(io.bytes - before).toBeLessThan(content.length - 900);
+  });
+
+  it("an appended record above the ceiling leaves nothing covered until a later record dates it", async () => {
+    const file = transcript(lines(2));
+    // Each request may also check the 64 bytes it read last.
+    const most = 300 + 64;
+    const subject = reader([target(file)], { chunkBytes: 50, requestBytes: 300, recordBytes: 500 });
+    expect((await askUntilDone(subject, 300)).last.status).toBe("complete");
+    fs.appendFileSync(file, longCell("lost", 5, 900));
+    const unfinished = (await askUntilDone(subject, most)).last;
+    expect([unfinished.cells, unfinished.read.coverage[0]]).toEqual([names(2), { rigId: "openrig", ownerSession: SEAT, status: "partial", coveredSince: null }]);
+    fs.appendFileSync(file, "\n");
+    expect((await askUntilDone(subject, most)).last.read.coverage[0]).toEqual({ rigId: "openrig", ownerSession: SEAT, status: "partial", coveredSince: null });
+    fs.appendFileSync(file, cell("next", 10) + "\n" + cell("last", 400) + "\n");
+    const dated = (await askUntilDone(subject, most)).last;
+    expect(dated.cells).toEqual([...names(2), "last", "next"]);
+    expect(dated.read.coverage[0]?.status).toBe("partial");
+    expect(dated.read.coverage[0]?.coveredSince).toBe(new Date(START_MS + 70 * 60_000).toISOString());
+  });
+
+  it("a transcript that is only a record above the ceiling is partial with nothing found, not a zero", async () => {
+    const file = transcript(longCell("lost", 0, 900) + "\n");
+    const { last } = await askUntilDone(reader([target(file)], { chunkBytes: 50, requestBytes: 300, recordBytes: 500 }), 300);
+    expect(last.read).toEqual({ facts: [], coverage: [{ rigId: "openrig", ownerSession: SEAT, status: "partial", coveredSince: null }], enumeration: "complete" });
+  });
+
+  it("starts again from the new end when the transcript grows before the end of its last whole line was found", async () => {
+    const file = transcript(lines(2) + cell("half", 3));
+    const subject = reader([target(file)], { chunkBytes: 45, requestBytes: 45 });
+    expect((await ask(subject)).status).toBe("truncated");
+    fs.appendFileSync(file, "\n" + cell("next", 4) + "\n");
+    const { last } = await askUntilDone(subject, 45);
+    expect([last.cells, last.status]).toEqual([[...names(2), "half", "next"], "complete"]);
+  });
+
+  it("notices a rewrite that grew the transcript, though the last read took a single byte", async () => {
+    const file = transcript(lines(4));
+    const subject = reader([target(file)]);
+    await ask(subject);
+    fs.appendFileSync(file, "\n");
+    await ask(subject);
+    transcript(lines(4, "q") + "\n" + lines(1, "z"));
+    expect((await ask(subject)).cells).toEqual([...names(4, "q"), "z000"]);
+  });
+
+  it("a chunk larger than the request may read is cut to it", async () => {
+    const file = transcript(lines(10));
+    const { last } = await askUntilDone(reader([target(file)], { chunkBytes: 1000, requestBytes: 90 }), 90);
+    expect([last.cells, last.status]).toEqual([names(10), "complete"]);
   });
 });

@@ -8,7 +8,7 @@
 // - `api-request-blob` records repeat the blocks of earlier records: duplicates, never counted;
 // - a forked conversation copies its parent's records, restamping `sessionId` but keeping the parent's `session_id`.
 import { instantOf, timeTextOf, type Instant, type TimeText } from "../time-values.js";
-import type { CodexRolloutCoverageStatus } from "./native-codex-exec.js";
+import { rolloutCoversWindow, type CodexRolloutCoverageStatus } from "./native-codex-exec.js";
 
 /** Claude Code's native Code Mode tool name. */
 export const NATIVE_CLAUDE_REPL_TOOL_NAME = "REPL";
@@ -30,12 +30,18 @@ export interface NativeClaudeReplFact {
   readonly createdAt: TimeText;
 }
 
-/** How much of a Claude seat's current transcript was read, in the terms of a Codex rollout read (native-codex-exec.ts). */
+/**
+ * How much of a Claude seat's current transcript was read, in the terms of a Codex rollout read (native-codex-exec.ts), or partial:
+ * read to its start, except for a record too long to hold. No later read adds what that record holds.
+ */
+export type ClaudeTranscriptCoverageStatus = CodexRolloutCoverageStatus | "partial";
+
+/** How much of one live Claude seat's current transcript was read. */
 export interface ClaudeTranscriptCoverage {
   readonly rigId: string | null;
   readonly ownerSession: string;
-  readonly status: CodexRolloutCoverageStatus;
-  /** For a truncated read: every record of the conversation at or after this time was read. */
+  readonly status: ClaudeTranscriptCoverageStatus;
+  /** For a truncated or partial read: every record of the conversation at or after this time was read. */
   readonly coveredSince: TimeText | null;
 }
 
@@ -140,6 +146,11 @@ export class ClaudeTranscriptTally {
       if (prior === undefined || atMs < prior) this.times[kind].set(block["id"], atMs);
     }
   }
+}
+
+/** Whether a transcript read covers activity since a time, by the rule for a rollout; a partial read covers what a truncated one does. */
+export function claudeTranscriptCoversWindow(coverage: Pick<ClaudeTranscriptCoverage, "status" | "coveredSince">, sinceIso: string | null): boolean {
+  return rolloutCoversWindow({ status: coverage.status === "partial" ? "truncated" : coverage.status, coveredSince: coverage.coveredSince }, sinceIso);
 }
 
 /** From when a backward read that stopped at records no newer than `latestMs` has the whole conversation (see the disorder bound). */
