@@ -7,6 +7,10 @@ const os = module.require("node:os");
 const path = module.require("node:path");
 // If a partial installation lacks the protected transport, send nothing. (It checks a request that carries a credential header; the
 // relay's posts carry none since workspaces-06u5, so it hands them to fetch unchanged, while localConnectionLocality verifies the target host.)
+/**
+ * @param {typeof fetch} [transport]
+ * @param {Parameters<typeof import("./credential-transport.mjs").safeCredentialFetch>[1]} [protection]
+ */
 async function loadProtectedTransport(transport = fetch, protection) {
   try {
     const module = await import("./credential-transport.mjs");
@@ -17,6 +21,10 @@ async function loadProtectedTransport(transport = fetch, protection) {
   } catch { return null; }
 }
 
+/**
+ * @param {typeof fetch} [transport]
+ * @param {Parameters<typeof import("./credential-transport.mjs").safeCredentialFetch>[1]} [protection]
+ */
 async function protectedFetch(transport = fetch, protection) {
   const loaded = await loadProtectedTransport(transport, protection);
   return loaded ? loaded.fetch : null;
@@ -47,6 +55,9 @@ async function readStdin() {
   });
 }
 
+/**
+ * @param {string} [value]
+ */
 function parseJson(value) {
   try {
     const parsed = JSON.parse(value || "{}");
@@ -56,6 +67,9 @@ function parseJson(value) {
   }
 }
 
+/**
+ * @param {...unknown} values
+ */
 function firstString(...values) {
   for (const value of values) {
     if (typeof value === "string" && value.trim().length > 0) return value.trim();
@@ -63,6 +77,12 @@ function firstString(...values) {
   return null;
 }
 
+/**
+ * @typedef {{ hookEvent?: unknown, hookEventName?: unknown, hook_event_name?: unknown, event?: unknown, eventName?: unknown, agent_id?: unknown, source?: unknown, prompt?: unknown, subtype?: unknown, notification_type?: unknown, notificationType?: unknown, tool_name?: unknown, toolName?: unknown, matcher?: unknown, tool_use_id?: unknown, toolUseId?: unknown, tool_input?: { questions?: unknown } | null, transcript_path?: unknown, prompt_id?: unknown, session_id?: unknown, sessionId?: unknown, turn_id?: unknown }} HookPayload
+ * @typedef {{ id: string | undefined, nonce: string | undefined }} NativeMarker
+ * @typedef {{ runtime: string | null, session: string, turn: string, promptSha256: string }} Submission
+ * @typedef {{ eventFamily: string, sessionName: string | null, nodeId: string | null, runtime: string, generation: string | null, hookEvent: string, source: string | null, resumeLaunch: string | null, hookPid: number, sessionId: string, occurredAt: string, resumeLaunchFirst?: boolean }} IdentityPayload
+ */
 const CODE_OUTPUT_PROMPT_SOURCE = "poll_event";
 // workspaces-o9o.124 (verify-sec review F2): Code Mode's code output is recognised by TWO signals, never the source alone: the source, and the
 // prompt's shape as captured (Claude Code 2.1.327, o9o.122 report M10): the whole prompt is one `<event kind="…" …>` … `</event>` envelope.
@@ -70,7 +90,9 @@ const CODE_OUTPUT_PROMPT_SOURCE = "poll_event";
 // handled exactly as the same prompt with no source.
 const CODE_OUTPUT_ENVELOPE = /^<event kind="[A-Za-z0-9_-]+"[^>\n]*>\n[\s\S]*\n<\/event>\s*$/;
 
-/** Whether a hook payload is Code Mode's code output dressed as a UserPromptSubmit (both signals). */
+/** Whether a hook payload is Code Mode's code output dressed as a UserPromptSubmit (both signals).
+ * @param {HookPayload} providerPayload
+ */
 function isCodeModeOutput(providerPayload) {
   return Boolean(providerPayload) && typeof providerPayload === "object"
     && hookEventOf(providerPayload) === "UserPromptSubmit"
@@ -79,11 +101,14 @@ function isCodeModeOutput(providerPayload) {
     && CODE_OUTPUT_ENVELOPE.test(providerPayload.prompt);
 }
 
+/**
+ * @param {HookPayload} providerPayload
+ */
 function buildOpenRigPayload(providerPayload, env = process.env, now = () => new Date()) {
-  const sessionName = firstString(env.OPENRIG_SESSION_NAME, env.RIGGED_SESSION_NAME);
-  const nodeId = firstString(env.OPENRIG_NODE_ID, env.RIGGED_NODE_ID);
-  const runtime = firstString(env.OPENRIG_RUNTIME, env.RIGGED_RUNTIME);
-  const generation = firstString(env.OPENRIG_OCCUPANT_GENERATION, env.RIGGED_OCCUPANT_GENERATION);
+  const sessionName = firstString(env["OPENRIG_SESSION_NAME"], env["RIGGED_SESSION_NAME"]);
+  const nodeId = firstString(env["OPENRIG_NODE_ID"], env["RIGGED_NODE_ID"]);
+  const runtime = firstString(env["OPENRIG_RUNTIME"], env["RIGGED_RUNTIME"]);
+  const generation = firstString(env["OPENRIG_OCCUPANT_GENERATION"], env["RIGGED_OCCUPANT_GENERATION"]);
   const hookEvent = firstString(
     providerPayload.hookEvent,
     providerPayload.hookEventName,
@@ -150,7 +175,9 @@ function buildOpenRigPayload(providerPayload, env = process.env, now = () => new
 
 /** OF-278 / workspaces-o9o.56: the digest that ties an AskUserQuestion call to the question the daemon recorded for it: sha256 of the
  *  JSON of tool_input.questions, first 32 hex. Twin of questionKeyOf in daemon src/domain/seat-question-policy.ts (a test holds them equal).
- *  Null when the input has no questions to name. */
+ *  Null when the input has no questions to name.
+ * @param {{ questions?: unknown } | null | undefined} toolInput
+ */
 function questionKeyOf(toolInput) {
   const questions = toolInput && typeof toolInput === "object" ? toolInput.questions : undefined;
   if (!Array.isArray(questions) || questions.length === 0) return null;
@@ -158,6 +185,10 @@ function questionKeyOf(toolInput) {
 }
 
 // JSON with every object's keys sorted, at every depth; lists keep their order (twin of the daemon's canonicalJson).
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
 function canonicalJson(value) {
   if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
   if (value !== null && typeof value === "object") {
@@ -185,6 +216,10 @@ function canonicalJson(value) {
 // (no hard link), owned by this user with no group/other bits, cap the size, read that descriptor. Any failure is null, and the caller no-ops on the file.
 // activity-endpoint-credential.test.ts runs one fixture table through this and the daemon's readers and requires the same verdicts.
 const ACTIVITY_ENDPOINT_MAX_BYTES = 16 * 1024;
+/**
+ * @param {typeof import("node:fs")} fs
+ * @param {string} file
+ */
 function readSecretFileSafely(fs, file) {
   let fd;
   try {
@@ -213,18 +248,27 @@ function readSecretFileSafely(fs, file) {
 }
 
 // workspaces-06u5 (CoS ruling on verify-sec re-review R2): a loopback name, as the CLI reads one (127.0.0.0/8, ::1, localhost).
+/**
+ * @param {unknown} hostname
+ */
 function isLoopbackHost(hostname) {
   const host = String(hostname).toLowerCase();
   return host === "localhost" || host === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
 }
 
+/**
+ * @param {URL} url
+ */
 function urlPort(url) {
   return url.port || (url.protocol === "https:" ? "443" : "80");
 }
 
+/**
+ * @param {NodeJS.ProcessEnv} env
+ */
 function readRecordedBaseUrl(env) {
   try {
-    const home = firstString(env.OPENRIG_HOME, env.RIGGED_HOME) || path.join(os.homedir(), ".openrig");
+    const home = firstString(env["OPENRIG_HOME"], env["RIGGED_HOME"]) || path.join(os.homedir(), ".openrig");
     const raw = readSecretFileSafely(fs, path.join(home, "activity-endpoint.json"));
     const parsed = raw === null ? {} : JSON.parse(raw);
     return typeof parsed.baseUrl === "string" && parsed.baseUrl.length > 0 ? parsed.baseUrl : undefined;
@@ -238,6 +282,10 @@ function readRecordedBaseUrl(env) {
 // when that address is not loopback itself (a test home's loopback listener), means that daemon: the recorded address is used, with
 // the given path. A loopback OPENRIG_URL on another port of such a home answers nothing, as the CLI refuses it (verify-sec N-a): null,
 // and the relay posts nothing. Every other address is used as given.
+/**
+ * @param {string} baseUrl
+ * @param {NodeJS.ProcessEnv} env
+ */
 function resolvePreUpgradeLoopback(baseUrl, env) {
   let given;
   try { given = new URL(baseUrl); } catch { return baseUrl; }
@@ -252,7 +300,7 @@ function resolvePreUpgradeLoopback(baseUrl, env) {
 }
 
 function resolveEndpoint(env = process.env) {
-  let baseUrl = firstString(env.OPENRIG_URL, env.RIGGED_URL);
+  let baseUrl = firstString(env["OPENRIG_URL"], env["RIGGED_URL"]);
   if (baseUrl) {
     baseUrl = resolvePreUpgradeLoopback(baseUrl, env);
     if (baseUrl === null) return { baseUrl: undefined };
@@ -260,8 +308,8 @@ function resolveEndpoint(env = process.env) {
 
   // workspaces-06u5: a host and a port only together; the daemon has no loopback listener, so no 127.0.0.1 default.
   if (!baseUrl) {
-    const port = firstString(env.OPENRIG_PORT, env.RIGGED_PORT);
-    const host = firstString(env.OPENRIG_HOST, env.RIGGED_HOST);
+    const port = firstString(env["OPENRIG_PORT"], env["RIGGED_PORT"]);
+    const host = firstString(env["OPENRIG_HOST"], env["RIGGED_HOST"]);
     if (port && host) baseUrl = `http://${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${port}`;
   }
 
@@ -274,6 +322,10 @@ function resolveEndpoint(env = process.env) {
 // workspaces-lhmu: a hook POST may only reach this host's daemon — never an external host, another tailnet peer,
 // a wildcard, a non-http(s) scheme, or a URL carrying userinfo. Non-loopback literals must match one of this host's
 // own network interfaces via credential-transport.mjs's localConnectionLocality (no DNS lookups).
+/**
+ * @param {string} baseUrl
+ * @param {{ isLocal?: (connection: { local: { address: string, port: number }, peer: { address: string, port: number } }) => unknown } | null | undefined} locality
+ */
 function isOwnHostUrl(baseUrl, locality) {
   let url;
   try { url = new URL(baseUrl); } catch { return false; }
@@ -288,6 +340,9 @@ function isOwnHostUrl(baseUrl, locality) {
   }
 }
 
+/**
+ * @param {object | null | undefined} payload
+ */
 async function postHookPayload(payload, env = process.env) {
   const { baseUrl } = resolveEndpoint(env);
   if (!baseUrl || !payload || typeof fetch !== "function") return;
@@ -313,6 +368,10 @@ async function postHookPayload(payload, env = process.env) {
 
 // Native comms step 3: posts to a native route and returns the parsed JSON reply, or null on any failure (the daemon
 // unreachable, a timeout, a non-JSON reply). A null reply never blocks the agent.
+/**
+ * @param {string} route
+ * @param {object | null | undefined} payload
+ */
 async function postNativeJson(route, payload, env = process.env, timeoutMs = 1500) {
   const { baseUrl } = resolveEndpoint(env);
   if (!baseUrl || !payload || typeof fetch !== "function") return null;
@@ -336,6 +395,10 @@ async function postNativeJson(route, payload, env = process.env, timeoutMs = 150
   }
 }
 
+/**
+ * @param {HookPayload} providerPayload
+ * @returns {string | null}
+ */
 function hookEventOf(providerPayload) {
   return firstString(providerPayload.hookEvent, providerPayload.hookEventName, providerPayload.hook_event_name, providerPayload.event, providerPayload.eventName);
 }
@@ -344,22 +407,25 @@ function hookEventOf(providerPayload) {
 // Claude Code puts in the hook's environment and payload (measured on 2.1.314, Linux and macOS: CLAUDE_CODE_MESSAGING_SOCKET
 // and CLAUDE_PID are there; CLAUDE_CODE_EXECPATH is NOT, so the daemon finds the binary from the pid: ncomms-3c). The
 // messaging token is never read or sent: it restricts nothing.
+/**
+ * @param {HookPayload} providerPayload
+ */
 function buildNativeEndpointPayload(providerPayload, env = process.env) {
   if (hookEventOf(providerPayload) !== "SessionStart") return null;
-  const runtime = firstString(env.OPENRIG_RUNTIME, env.RIGGED_RUNTIME);
-  const socketPath = firstString(env.CLAUDE_CODE_MESSAGING_SOCKET);
+  const runtime = firstString(env["OPENRIG_RUNTIME"], env["RIGGED_RUNTIME"]);
+  const socketPath = firstString(env["CLAUDE_CODE_MESSAGING_SOCKET"]);
   if (runtime !== "claude-code" || !socketPath) return null;
-  const sessionName = firstString(env.OPENRIG_SESSION_NAME, env.RIGGED_SESSION_NAME);
-  const nodeId = firstString(env.OPENRIG_NODE_ID, env.RIGGED_NODE_ID);
+  const sessionName = firstString(env["OPENRIG_SESSION_NAME"], env["RIGGED_SESSION_NAME"]);
+  const nodeId = firstString(env["OPENRIG_NODE_ID"], env["RIGGED_NODE_ID"]);
   if (!sessionName && !nodeId) return null;
-  const pid = Number(firstString(env.CLAUDE_PID));
+  const pid = Number(firstString(env["CLAUDE_PID"]));
   return {
     sessionName, nodeId, runtime,
-    generation: firstString(env.OPENRIG_OCCUPANT_GENERATION, env.RIGGED_OCCUPANT_GENERATION),
+    generation: firstString(env["OPENRIG_OCCUPANT_GENERATION"], env["RIGGED_OCCUPANT_GENERATION"]),
     socketPath,
     transcriptPath: firstString(providerPayload.transcript_path),
     claudePid: Number.isInteger(pid) && pid > 0 ? pid : null,
-    execPath: firstString(env.CLAUDE_CODE_EXECPATH),
+    execPath: firstString(env["CLAUDE_CODE_EXECPATH"]),
   };
 }
 
@@ -373,13 +439,16 @@ const WRAPPER_CLOSE = /^<\/(?:cross-session-message|pasted_content(?: id="[^"]*"
 
 // A prompt's markers: its trailing lines only, read through a closing wrapper (adapters/seat-gate-marker.ts `trailingMarkers`, same rule).
 // A marker quoted anywhere else is that message's text, and confirms and blocks nothing.
+/**
+ * @param {string} prompt
+ */
 function trailingMarkers(prompt) {
   const lines = prompt.split("\n").map((line) => line.replace(/\r$/, ""));
   let end = lines.length;
-  while (end > 0 && (lines[end - 1].trim() === "" || WRAPPER_CLOSE.test(lines[end - 1].trim()))) end -= 1;
+  while (end > 0 && ((lines[end - 1] ?? "").trim() === "" || WRAPPER_CLOSE.test((lines[end - 1] ?? "").trim()))) end -= 1;
   const markers = [];
   while (end > 0) {
-    const match = MARKER_LINE.exec(lines[end - 1].trim());
+    const match = MARKER_LINE.exec((lines[end - 1] ?? "").trim());
     if (!match) break;
     markers.unshift({ id: match[1], nonce: match[2] });
     end -= 1;
@@ -388,16 +457,19 @@ function trailingMarkers(prompt) {
 }
 
 // Native comms step 3, UserPromptSubmit of a Claude seat: the markers of native messages in the prompt.
+/**
+ * @param {HookPayload} providerPayload
+ */
 function buildNativeAckPayload(providerPayload, env = process.env) {
   if (hookEventOf(providerPayload) !== "UserPromptSubmit") return null;
-  const runtime = firstString(env.OPENRIG_RUNTIME, env.RIGGED_RUNTIME);
+  const runtime = firstString(env["OPENRIG_RUNTIME"], env["RIGGED_RUNTIME"]);
   if (runtime !== "claude-code" || typeof providerPayload.prompt !== "string") return null;
   const markers = trailingMarkers(providerPayload.prompt);
   if (markers.length === 0) return null;
   return {
-    sessionName: firstString(env.OPENRIG_SESSION_NAME, env.RIGGED_SESSION_NAME),
-    nodeId: firstString(env.OPENRIG_NODE_ID, env.RIGGED_NODE_ID),
-    generation: firstString(env.OPENRIG_OCCUPANT_GENERATION, env.RIGGED_OCCUPANT_GENERATION),
+    sessionName: firstString(env["OPENRIG_SESSION_NAME"], env["RIGGED_SESSION_NAME"]),
+    nodeId: firstString(env["OPENRIG_NODE_ID"], env["RIGGED_NODE_ID"]),
+    generation: firstString(env["OPENRIG_OCCUPANT_GENERATION"], env["RIGGED_OCCUPANT_GENERATION"]),
     // The same prompt's hook running twice is one delivery: the daemon acks a repeat with the same prompt id.
     promptId: firstString(providerPayload.prompt_id),
     markers,
@@ -412,20 +484,28 @@ function buildNativeAckPayload(providerPayload, env = process.env) {
 // Keep this small and first. A hook that crashes or times out fails OPEN: the prompt runs with no record (M4). What this code can catch
 // fails closed; what it cannot, the daemon's reconcile finds in the transcript.
 const SEAT_GATE_VERSION = 3;
+/** @type {Set<string | null>} */
 const SEAT_GATE_RUNTIMES = new Set(["claude-code", "codex"]);
 const SEAT_GATE_UNAVAILABLE_REASON =
   "OpenRig: this message could not record its delivery, so it was not shown to the agent; OpenRig will send it again.";
 
+/**
+ * @param {NodeJS.ProcessEnv} env
+ */
 function seatGateDir(env, dirname = __dirname) {
-  const seat = firstString(env.OPENRIG_SESSION_NAME, env.RIGGED_SESSION_NAME);
-  if (!seat || !SEAT_GATE_RUNTIMES.has(firstString(env.OPENRIG_RUNTIME, env.RIGGED_RUNTIME))) return null;
+  const seat = firstString(env["OPENRIG_SESSION_NAME"], env["RIGGED_SESSION_NAME"]);
+  if (!seat || !SEAT_GATE_RUNTIMES.has(firstString(env["OPENRIG_RUNTIME"], env["RIGGED_RUNTIME"]))) return null;
   // The installed copy sits in `<home>/state/<folder>/`, which names the instance even for a restored seat with a frozen env.
   const root = path.basename(path.dirname(dirname)) === "state"
     ? path.resolve(dirname, "..", "seat-gates")
-    : path.join(firstString(env.OPENRIG_HOME, env.RIGGED_HOME) || path.join(os.homedir(), ".openrig"), "state", "seat-gates");
+    : path.join(firstString(env["OPENRIG_HOME"], env["RIGGED_HOME"]) || path.join(os.homedir(), ".openrig"), "state", "seat-gates");
   return path.join(root, encodeURIComponent(seat).replace(/\./g, "%2E"));
 }
 
+/**
+ * @param {string} file
+ * @param {string} text
+ */
 function writeDurable(file, text) {
   const fd = fs.openSync(file, "wx", 0o600);
   try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
@@ -434,8 +514,12 @@ function writeDurable(file, text) {
 // Seat Messaging invariant: one showing per message, except for accepted fail-open cases.
 // Two byte-identical inputs in the same Codex turn cannot be distinguished here;
 // a repeated input can therefore be shown twice, rather than a message being lost.
+/**
+ * @param {HookPayload} payload
+ * @param {NodeJS.ProcessEnv} env
+ */
 function submissionOf(payload, env) {
-  const runtime = firstString(env.OPENRIG_RUNTIME, env.RIGGED_RUNTIME);
+  const runtime = firstString(env["OPENRIG_RUNTIME"], env["RIGGED_RUNTIME"]);
   const session = firstString(payload.session_id);
   const turn = runtime === "codex" ? firstString(payload.turn_id)
     : runtime === "claude-code" ? firstString(payload.prompt_id) : null;
@@ -443,6 +527,11 @@ function submissionOf(payload, env) {
   return { runtime, session, turn, promptSha256: crypto.createHash("sha256").update(payload.prompt, "utf8").digest("hex") };
 }
 
+/**
+ * @param {string} seenDir
+ * @param {string} name
+ * @param {Submission | null} submission
+ */
 function sameSubmission(seenDir, name, submission) {
   if (!submission) return false;
   try {
@@ -452,6 +541,11 @@ function sameSubmission(seenDir, name, submission) {
   } catch { return false; }
 }
 
+/**
+ * @param {string} seenDir
+ * @param {NativeMarker} marker
+ * @param {object} record
+ */
 function recordSeen(seenDir, marker, record) {
   const name = crypto.createHash("sha256").update(`${marker.id}:${marker.nonce}`).digest("hex");
   const tmp = path.join(seenDir, `.${name}.${process.pid}.tmp`);
@@ -460,7 +554,7 @@ function recordSeen(seenDir, marker, record) {
     fs.linkSync(tmp, path.join(seenDir, name));
     return name;
   } catch (err) {
-    if (err.code === "EEXIST") return null;
+    if (err instanceof Error && "code" in err && err.code === "EEXIST") return null;
     throw err;
   } finally {
     fs.rmSync(tmp, { force: true });
@@ -478,23 +572,31 @@ function recordSeen(seenDir, marker, record) {
 // Concurrent hooks can both read the spool before either records, so they can both inject the text; this favors duplicate text over loss.
 const SPOOLED_NOTE = /^OpenRig: long message(?:, part \d+ of \d+)?(?:, resent: not confirmed on file)?\. Its text comes with this prompt as additional context\. If you do not see it, OpenRig sends it again\. \(([a-f0-9]{16})\)$/;
 
+/**
+ * @param {string} prompt
+ * @returns {NativeMarker | null}
+ */
 function spooledMarker(prompt) {
   const markers = trailingMarkers(prompt);
   if (markers.length !== 1) return null;
   const lines = prompt.split("\n").map((line) => line.replace(/\r$/, "").trim());
   let end = lines.length;
-  while (end > 0 && (lines[end - 1] === "" || WRAPPER_CLOSE.test(lines[end - 1]))) end -= 1;
+  while (end > 0 && (lines[end - 1] === "" || WRAPPER_CLOSE.test(lines[end - 1] ?? ""))) end -= 1;
   // The tag binds the note to the nonce, which no sender knows: a body that ends in this note is an ordinary prompt.
-  const tag = crypto.createHash("sha256").update(`spooled:${markers[0].id}:${markers[0].nonce}`).digest("hex").slice(0, 16);
-  return (SPOOLED_NOTE.exec(lines[end - 2] || "") || [])[1] === tag ? markers[0] : null;
+  const tag = crypto.createHash("sha256").update(`spooled:${markers[0]?.id}:${markers[0]?.nonce}`).digest("hex").slice(0, 16);
+  return (SPOOLED_NOTE.exec(lines[end - 2] || "") || [])[1] === tag ? markers[0] ?? null : null;
 }
 
 // null: not a long message's paste. Otherwise what the gate says of it, with the text when it may pass.
+/**
+ * @param {HookPayload} providerPayload
+ * @returns {{ gate: "same" | "repeat" | "unrecorded" } | { gate: "pass", marker: NativeMarker, seenDir: string, text: string } | null}
+ */
 function readSpooled(providerPayload, env = process.env) {
   if (hookEventOf(providerPayload) !== "UserPromptSubmit" || typeof providerPayload.prompt !== "string") return null;
   const marker = spooledMarker(providerPayload.prompt);
   const dir = marker ? seatGateDir(env) : null;
-  if (!dir) return null;
+  if (!marker || !dir) return null;
   const name = crypto.createHash("sha256").update(`${marker.id}:${marker.nonce}`).digest("hex");
   try {
     const seenDir = path.join(dir, "seen");
@@ -508,10 +610,14 @@ function readSpooled(providerPayload, env = process.env) {
   }
 }
 
+/**
+ * @param {{ marker: NativeMarker, seenDir: string, text: string }} spooled
+ * @param {HookPayload} providerPayload
+ */
 async function deliverSpooled(spooled, providerPayload, env = process.env, now = () => new Date()) {
   const output = { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: spooled.text } };
   await new Promise((resolve) => process.stdout.write(JSON.stringify(output) + "\n", resolve));
-  const agentPid = Number(firstString(env.CLAUDE_PID));
+  const agentPid = Number(firstString(env["CLAUDE_PID"]));
   try {
     recordSeen(spooled.seenDir, spooled.marker, {
       ...spooled.marker, recordedAt: now().toISOString(), via: "hook", durable: false,
@@ -529,6 +635,9 @@ async function deliverSpooled(spooled, providerPayload, env = process.env, now =
 
 // `pass`: the agent may see it. `repeat`: every marker was seen before. `unrecorded`: the store failed, so the prompt must not run and
 // must not be acked: a resend has to find this message unrecorded.
+/**
+ * @param {HookPayload} providerPayload
+ */
 function runSeatGate(providerPayload, env = process.env, now = () => new Date()) {
   if (hookEventOf(providerPayload) !== "UserPromptSubmit" || typeof providerPayload.prompt !== "string") return "pass";
   const markers = trailingMarkers(providerPayload.prompt);
@@ -540,7 +649,7 @@ function runSeatGate(providerPayload, env = process.env, now = () => new Date())
   let anySame = false;
   try {
     fs.mkdirSync(seenDir, { recursive: true, mode: 0o700 });
-    const agentPid = Number(firstString(env.CLAUDE_PID));
+    const agentPid = Number(firstString(env["CLAUDE_PID"]));
     for (const marker of markers) {
       const name = recordSeen(seenDir, marker, {
         ...marker, recordedAt: now().toISOString(), via: "hook", durable: false,
@@ -564,6 +673,9 @@ function runSeatGate(providerPayload, env = process.env, now = () => new Date())
 }
 
 // SessionStart: this seat carries the gate. A seat on an older relay never writes this, so the daemon knows it has none.
+/**
+ * @param {HookPayload} providerPayload
+ */
 function declareSeatGate(providerPayload, env = process.env) {
   if (hookEventOf(providerPayload) !== "SessionStart") return;
   const dir = seatGateDir(env);
@@ -576,6 +688,10 @@ function declareSeatGate(providerPayload, env = process.env) {
   } catch { /* no declaration: the daemon treats the seat as ungated */ }
 }
 
+/**
+ * @param {HookPayload} providerPayload
+ * @returns {IdentityPayload | null}
+ */
 function buildSessionIdentityPayload(providerPayload, env = process.env, now = () => new Date()) {
   if (!providerPayload || typeof providerPayload !== "object") return null;
   const hookEvent = firstString(
@@ -587,16 +703,16 @@ function buildSessionIdentityPayload(providerPayload, env = process.env, now = (
   const sessionId = firstString(providerPayload.session_id, providerPayload.sessionId);
   if (!sessionId) return null;
 
-  const sessionName = firstString(env.OPENRIG_SESSION_NAME, env.RIGGED_SESSION_NAME);
-  const nodeId = firstString(env.OPENRIG_NODE_ID, env.RIGGED_NODE_ID);
-  const runtime = firstString(env.OPENRIG_RUNTIME, env.RIGGED_RUNTIME);
-  const generation = firstString(env.OPENRIG_OCCUPANT_GENERATION, env.RIGGED_OCCUPANT_GENERATION);
+  const sessionName = firstString(env["OPENRIG_SESSION_NAME"], env["RIGGED_SESSION_NAME"]);
+  const nodeId = firstString(env["OPENRIG_NODE_ID"], env["RIGGED_NODE_ID"]);
+  const runtime = firstString(env["OPENRIG_RUNTIME"], env["RIGGED_RUNTIME"]);
+  const generation = firstString(env["OPENRIG_OCCUPANT_GENERATION"], env["RIGGED_OCCUPANT_GENERATION"]);
   // How this session began (startup, resume, clear or compact). The daemon tells a resumed
   // conversation's new id from a /clear by it; it is absent from runtimes that do not report it.
   const source = firstString(providerPayload.source);
   // Set only on the command OpenRig sends to resume this seat, so the daemon can tell the process
   // it launched from another Claude sharing the seat's environment.
-  const resumeLaunch = firstString(env.OPENRIG_RESUME_LAUNCH);
+  const resumeLaunch = firstString(env["OPENRIG_RESUME_LAUNCH"]);
 
   if ((!sessionName && !nodeId) || !runtime) return null;
 
@@ -620,6 +736,10 @@ function buildSessionIdentityPayload(providerPayload, env = process.env, now = (
 // for this occupant generation). Recorded on local disk before anything is posted, so a first hook
 // whose post never reaches the daemon still makes every later one (an in-process /resume, a child
 // sharing the environment) report false. Any error reports false.
+/**
+ * @param {string | null} resumeLaunch
+ * @param {string | null} generation
+ */
 function claimFirstLaunchHook(resumeLaunch, generation, dir = path.join(os.tmpdir(), `openrig-resume-launch-${uid()}`)) {
   if (!resumeLaunch || !generation) return false;
   try {
@@ -644,6 +764,10 @@ function uid() {
 // it running: an event is never left with no copy.
 const MANAGED_HOOK_DIR = path.join("state", "claude-activity-hooks");
 
+/**
+ * @param {string} child
+ * @param {string} parent
+ */
 function isInside(child, parent) {
   try {
     const rel = path.relative(fs.realpathSync(parent), fs.realpathSync(child));
@@ -653,25 +777,36 @@ function isInside(child, parent) {
   }
 }
 
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string | null} hookEvent
+ * @param {string} script
+ * @param {string} selfPath
+ */
 function defersToManagedCopy(env, hookEvent, script, selfPath) {
   // The plugin copy: Claude Code sets CLAUDE_PLUGIN_ROOT; Codex sets PLUGIN_ROOT and CLAUDE_PLUGIN_ROOT (measured, 0.166.0: workspaces-o9o.76).
-  const pluginRoot = firstString(env.CLAUDE_PLUGIN_ROOT, env.PLUGIN_ROOT);
+  const pluginRoot = firstString(env["CLAUDE_PLUGIN_ROOT"], env["PLUGIN_ROOT"]);
   if (!pluginRoot || !hookEvent || !isInside(selfPath, pluginRoot)) return false;
-  const projectDir = firstString(env.CLAUDE_PROJECT_DIR);
+  const projectDir = firstString(env["CLAUDE_PROJECT_DIR"]);
   if (projectDir) return claudeSettingsRunManagedCopy(projectDir, hookEvent, script);
   // A Codex hook has no CLAUDE_PROJECT_DIR; its managed copy is the OpenRig block of CODEX_HOME/config.toml (codex-runtime-adapter).
-  const codexHome = firstString(env.CODEX_HOME);
+  const codexHome = firstString(env["CODEX_HOME"]);
   if (codexHome) return codexConfigRunsManagedCopy(codexHome, hookEvent, script, env);
   return false;
 }
 
+/**
+ * @param {string} projectDir
+ * @param {string} hookEvent
+ * @param {string} script
+ */
 function claudeSettingsRunManagedCopy(projectDir, hookEvent, script) {
   let settings;
   try { settings = JSON.parse(fs.readFileSync(path.join(projectDir, ".claude", "settings.local.json"), "utf8")); } catch { return false; }
   const groups = settings && typeof settings === "object" && settings.hooks && Array.isArray(settings.hooks[hookEvent]) ? settings.hooks[hookEvent] : [];
   const managed = path.join(MANAGED_HOOK_DIR, script);
   return groups.some((group) => group && Array.isArray(group.hooks)
-    && group.hooks.some((hook) => hook && typeof hook.command === "string" && runsManagedScript(hook.command, managed)));
+    && group.hooks.some((/** @type {{ command?: unknown }} */ hook) => hook && typeof hook.command === "string" && runsManagedScript(hook.command, managed)));
 }
 
 // workspaces-o9o.76 (verify-sec review): CODEX_HOME/config.toml is read as TOML, not text, with no dependency (this script runs from Codex's
@@ -685,7 +820,9 @@ const CODEX_MANAGED_END = "# END OPENRIG MANAGED ACTIVITY HOOKS";
 const CODEX_MANAGED_RELAY_RECORD = path.join("state", "codex-activity-hooks", "relay-path");
 
 /** The top-level lines of a TOML text: each line that starts outside every string, array and inline table, with its text. Null when the
- *  text ends inside a string, an array or an inline table (not valid TOML: nothing is trusted). */
+ *  text ends inside a string, an array or an inline table (not valid TOML: nothing is trusted).
+ * @param {string} text
+ */
 function tomlTopLevelLines(text) {
   const out = [];
   let multiline = null;   // '"""' or "'''" while inside a multiline string
@@ -730,9 +867,15 @@ function tomlTopLevelLines(text) {
   return multiline === null && depth === 0 ? out : null;
 }
 
+/**
+ * @param {string} codexHome
+ * @param {string} hookEvent
+ * @param {string} script
+ * @param {NodeJS.ProcessEnv} env
+ */
 function codexConfigRunsManagedCopy(codexHome, hookEvent, script, env) {
   if (script !== "activity-relay.cjs") return false;   // OpenRig's Codex block runs the relay only
-  const openrigHome = firstString(env.OPENRIG_HOME, env.RIGGED_HOME) || path.join(os.homedir(), ".openrig");
+  const openrigHome = firstString(env["OPENRIG_HOME"], env["RIGGED_HOME"]) || path.join(os.homedir(), ".openrig");
   let expected;
   try { expected = fs.readFileSync(path.join(openrigHome, CODEX_MANAGED_RELAY_RECORD), "utf8").trim(); } catch { return false; }
   if (!expected || !path.isAbsolute(expected)) return false;
@@ -755,27 +898,34 @@ function codexConfigRunsManagedCopy(codexHome, hookEvent, script, env) {
     if (event !== hookEvent) continue;
     // The adapter writes a TOML literal string ('...'); a command in any other form is not counted, and the plugin copy runs.
     const literal = /^command\s*=\s*'([^']*)'$/.exec(trimmed);
-    if (literal && runsRecordedRelay(literal[1], expected)) return true;
+    if (literal && runsRecordedRelay(literal[1] ?? "", expected)) return true;
   }
   return false;
 }
 
 // The command runs EXACTLY the recorded relay: `node <that path>` (node, or any path whose basename is node), the file readable.
+/**
+ * @param {string} command
+ * @param {string} expected
+ */
 function runsRecordedRelay(command, expected) {
   const words = shellWords(command);
   if (!words || words.length !== 2) return false;
-  if (words[0] !== "node" && path.basename(words[0]) !== "node") return false;
+  if (words[0] !== "node" && path.basename(words[0] ?? "") !== "node") return false;
   if (words[1] !== expected) return false;
   try { fs.accessSync(expected, fs.constants.R_OK); return fs.statSync(expected).isFile(); } catch { return false; }
 }
 // The words of a shell command as a POSIX shell splits them, for the plain forms the adapter writes (`node '<path>'`, an apostrophe in the
 // path written '"'"'): single quotes, double quotes with backslash escapes, bare words. Null when the command uses anything a plain
 // invocation does not (an unquoted ; | & < > $ ` ( ) or a newline), so a chained or redirected command never counts as running the script.
+/**
+ * @param {string} command
+ */
 function shellWords(command) {
   const words = [];
   let word = null;
   for (let i = 0; i < command.length; i += 1) {
-    const c = command[i];
+    const c = command[i] ?? "";
     if (c === "'") {
       const end = command.indexOf("'", i + 1);
       if (end === -1) return null;
@@ -804,11 +954,15 @@ function shellWords(command) {
 // workspaces-o9o.33 (verify-qa review): a settings command counts as the managed copy only when it RUNS the managed script, either the
 // script itself (then executable) or `node <script>` (then readable), and that script is a regular file. A command that only mentions the path, names a missing file, or
 // hands it to another program leaves the plugin copy running: an event is never lost to a copy that cannot run.
+/**
+ * @param {string} command
+ * @param {string} managed
+ */
 function runsManagedScript(command, managed) {
   const words = shellWords(command);
   if (!words || words.length === 0 || words.length > 2) return false;
-  if (words.length === 2 && words[0] !== "node" && path.basename(words[0]) !== "node") return false;
-  const target = words[words.length - 1];
+  if (words.length === 2 && words[0] !== "node" && path.basename(words[0] ?? "") !== "node") return false;
+  const target = words[words.length - 1] ?? "";
   if (!path.isAbsolute(target) || !target.endsWith(path.sep + managed)) return false;
   // Run directly, the script must be executable (question-wait.cjs ships 100644, and the adapter keeps the source mode); node only reads it.
   const access = words.length === 1 ? fs.constants.X_OK : fs.constants.R_OK;
@@ -845,12 +999,15 @@ async function main() {
     // delivered: a block here would lose the message with the row saying received. On a seat with no gate the daemon's word is the only
     // dedupe (measured: a UserPromptSubmit block stops a socket-injected copy cleanly). No reply lets the prompt through.
     const reply = await postNativeJson("/api/activity/native-ack", ack);
-    if (reply && reply.block === true && gate === "pass" && seatGateDir(process.env) === null) writeBlock(NATIVE_DUPLICATE_BLOCK_REASON);
+    if (typeof reply === "object" && reply !== null && "block" in reply && reply.block === true && gate === "pass" && seatGateDir(process.env) === null) writeBlock(NATIVE_DUPLICATE_BLOCK_REASON);
   }
   // Last of all, so a daemon that is slow to answer above cannot time the hook out with a record already written.
   if (spooled && spooled.gate === "pass") await deliverSpooled(spooled, providerPayload);
 }
 
+/**
+ * @param {string} reason
+ */
 function writeBlock(reason) {
   process.stdout.write(JSON.stringify({ decision: "block", reason }) + "\n");
 }
@@ -859,7 +1016,7 @@ if (require.main === module) {
   main().catch(() => {});
 }
 
-module.exports = {
+Object.assign(module.exports, {
   protectedFetch,
   isOwnHostUrl,
   CODE_OUTPUT_PROMPT_SOURCE,
@@ -877,4 +1034,4 @@ module.exports = {
   runSeatGate,
   seatGateDir,
   resolveEndpoint,
-};
+});

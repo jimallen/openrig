@@ -16,6 +16,12 @@ const fs = module.require("node:fs");
 const os = module.require("node:os");
 const path = module.require("node:path");
 
+/**
+ * @typedef {{ session_id?: unknown, sessionId?: unknown, session_name?: unknown, sessionName?: unknown, transcript_path?: string, transcriptPath?: unknown, hook_event_name?: unknown, hookEventName?: unknown, hookEvent?: unknown, event_name?: unknown, eventName?: unknown, event?: unknown }} HookPayload
+ * @typedef {{ sessionName?: unknown, outputDir?: unknown, expectedAck?: unknown, postCompactInstruction?: unknown, restoreMapPath?: unknown, transcriptPath?: unknown, sessionId?: unknown, lastBridgeEvent?: string, postCompactAt?: string, deliveredAt?: string, deliveryCount?: number }} MarkerData
+ * @typedef {{ filePath: string, data: MarkerData }} Marker
+ */
+
 async function readStdin() {
   return new Promise((resolve) => {
     let data = "";
@@ -28,6 +34,9 @@ async function readStdin() {
   });
 }
 
+/**
+ * @param {string} [value]
+ */
 function parseJson(value) {
   try {
     const parsed = JSON.parse(value || "{}");
@@ -37,6 +46,9 @@ function parseJson(value) {
   }
 }
 
+/**
+ * @param {...unknown} values
+ */
 function firstString(...values) {
   for (const value of values) {
     if (typeof value === "string" && value.trim().length > 0) return value.trim();
@@ -49,22 +61,28 @@ function firstString(...values) {
 // OPENRIG_TEST_CLOCK_NOW is set (an ISO instant). An empty/absent var = production
 // real-time (absence is the production state — the only unguarded path, on purpose).
 function nowIso(env = process.env) {
-  const injected = env.OPENRIG_TEST_CLOCK_NOW;
+  const injected = env["OPENRIG_TEST_CLOCK_NOW"];
   return typeof injected === "string" && injected.trim().length > 0 ? injected : new Date().toISOString();
 }
 
 function openrigHome(env = process.env) {
-  return firstString(env.OPENRIG_HOME, env.RIGGED_HOME) || path.join(os.homedir(), ".openrig");
+  return firstString(env["OPENRIG_HOME"], env["RIGGED_HOME"]) || path.join(os.homedir(), ".openrig");
 }
 
+/**
+ * @param {string} value
+ */
 function sanitizeKey(value) {
   return value.replace(/[^a-zA-Z0-9_.@-]/g, "_");
 }
 
+/**
+ * @param {HookPayload} payload
+ */
 function sessionKey(payload, env = process.env) {
   const raw = firstString(
-    env.OPENRIG_SESSION_NAME,
-    env.RIGGED_SESSION_NAME,
+    env["OPENRIG_SESSION_NAME"],
+    env["RIGGED_SESSION_NAME"],
     payload.session_id,
     payload.sessionId,
     payload.session_name,
@@ -78,6 +96,9 @@ function markerDir(env = process.env) {
   return path.join(openrigHome(env), "compaction", "restore-pending");
 }
 
+/**
+ * @param {string} filePath
+ */
 function readMarker(filePath) {
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -88,6 +109,9 @@ function readMarker(filePath) {
   }
 }
 
+/**
+ * @param {HookPayload} payload
+ */
 function findMarker(payload, env = process.env) {
   // OPR.0.4.1.09 (never deliver wrong-seat state): resolve ONLY this seat's keyed marker.
   // The previous fallback-to-newest handed a seat with NO marker the NEWEST marker on
@@ -109,25 +133,40 @@ function findMarker(payload, env = process.env) {
 // R5 absent-when-needed: the expected-sentinel the PreCompact hook drops FIRST (same seat
 // key + identity binding as the marker). Its presence-without-a-marker is what makes an
 // absent marker LOUD; its lifecycle mirrors the marker (removed once the marker delivers).
+/**
+ * @param {HookPayload} payload
+ */
 function sentinelPath(payload, env = process.env) {
   const key = sessionKey(payload, env);
   return key ? path.join(markerDir(env), `${key}.expected.json`) : null;
 }
 
+/**
+ * @param {HookPayload} payload
+ */
 function findSentinel(payload, env = process.env) {
   const p = sentinelPath(payload, env);
   return p ? readMarker(p) : null;
 }
 
+/**
+ * @param {HookPayload} payload
+ */
 function removeSentinel(payload, env = process.env) {
   const p = sentinelPath(payload, env);
   if (p) { try { fs.unlinkSync(p); } catch { /* best-effort cleanup */ } }
 }
 
+/**
+ * @param {Marker} marker
+ */
 function writeMarker(marker) {
   fs.writeFileSync(marker.filePath, `${JSON.stringify(marker.data, null, 2)}\n`, "utf8");
 }
 
+/**
+ * @param {Marker} marker
+ */
 function buildRestoreContext(marker) {
   const outputDir = firstString(marker.data.outputDir) || "/tmp/claude-compaction-restore";
   const ack = firstString(marker.data.expectedAck) || "restored from packet at <path>; resumed at step <X>";
@@ -156,6 +195,10 @@ function buildRestoreContext(marker) {
 // start MATCHES that premise — binding to EVENT+IDENTITY, not recency (a clock window
 // misfires both directions; recency would only ever be a belt). A legacy marker that
 // recorded no identity falls back to the seat-key + deliver-once behavior (transitional).
+/**
+ * @param {MarkerData} markerData
+ * @param {HookPayload} payload
+ */
 function premiseMatches(markerData, payload) {
   const markerTranscript = firstString(markerData.transcriptPath);
   const markerSession = firstString(markerData.sessionId);
@@ -166,6 +209,9 @@ function premiseMatches(markerData, payload) {
   return payloadSession === markerSession;
 }
 
+/**
+ * @param {HookPayload} payload
+ */
 function hookEventName(payload) {
   return firstString(
     payload.hook_event_name,
@@ -230,9 +276,9 @@ if (require.main === module) {
   main().catch(() => {});
 }
 
-module.exports = {
+Object.assign(module.exports, {
   buildRestoreContext,
   findMarker,
   hookEventName,
   parseJson,
-};
+});

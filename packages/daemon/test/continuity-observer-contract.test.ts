@@ -36,7 +36,7 @@ describe("S20 P5 current-occupant observer contract", () => {
     expect(handover.match(/launchGenerations\.reserve\(node\.id\)/g)).toHaveLength(1);
     expect(launcher).toMatch(/OPENRIG_OCCUPANT_GENERATION:\s*occupantGeneration/);
     expect(successor).toMatch(/OPENRIG_OCCUPANT_GENERATION:\s*input\.occupantGeneration/);
-    expect(relay).toMatch(/const generation = firstString\(env\.OPENRIG_OCCUPANT_GENERATION/);
+    expect(relay).toMatch(/const generation = firstString\(env\["OPENRIG_OCCUPANT_GENERATION"\]/);
     expect(relay).toMatch(/generation,/);
   });
 

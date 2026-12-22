@@ -14,8 +14,12 @@ if (!outputTarget) {
   process.exit(0); // No output path — silently exit
 }
 
+/**
+ * @param {string} message
+ * @param {unknown} [error]
+ */
 function logFailure(message, error) {
-  const suffix = error && error.message ? `: ${error.message}` : "";
+  const suffix = (typeof error === "object" || typeof error === "function") && error !== null && "message" in error && error.message ? `: ${error.message}` : "";
   console.error(`[openrig][collector] ${message}${suffix}`);
 }
 
@@ -42,7 +46,7 @@ process.stdin.on("end", () => {
       },
       session_id: raw.session_id ?? null,
       session_name: raw.session_name ?? null,
-      occupant_generation: process.env.OPENRIG_OCCUPANT_GENERATION || process.env.RIGGED_OCCUPANT_GENERATION || null,
+      occupant_generation: process.env["OPENRIG_OCCUPANT_GENERATION"] || process.env["RIGGED_OCCUPANT_GENERATION"] || null,
       transcript_path: raw.transcript_path ?? null,
       // Claude's own client-side cost estimate for this session (cumulative; not an invoice).
       cost: raw.cost && typeof raw.cost.total_cost_usd === "number" ? { total_cost_usd: raw.cost.total_cost_usd } : null,
@@ -77,6 +81,10 @@ process.stdin.on("end", () => {
   }
 });
 
+/**
+ * @param {string} target
+ * @param {{ session_name?: unknown, session_id?: unknown }} raw
+ */
 function resolveOutputPath(target, raw) {
   if (target.endsWith(".json")) {
     return target;
@@ -91,8 +99,13 @@ function resolveOutputPath(target, raw) {
   return path.join(target, safe + ".json");
 }
 
+/**
+ * @typedef {{ resets_at?: unknown, used_percentage?: unknown }} RateWindow
+ * @param {{ [key: string]: RateWindow | null | undefined } | null | undefined} value
+ */
 function normalizeRateLimits(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  /** @type {Record<string, { usedPercent: number, resetsAt: string }>} */
   const result = {};
   for (const key of ["five_hour", "seven_day"]) {
     const window = value[key];
@@ -104,15 +117,22 @@ function normalizeRateLimits(value) {
       || typeof resetsAt !== "string") continue;
     result[key] = { usedPercent: window.used_percentage, resetsAt };
   }
-  return result.five_hour || result.seven_day ? result : null;
+  return result["five_hour"] || result["seven_day"] ? result : null;
 }
 
+/**
+ * @param {number} value
+ */
 function unixSecondsToIso(value) {
   if (!Number.isFinite(value)) return null;
   const date = new Date(value * 1000);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
+/**
+ * @param {string} outputPath
+ * @param {object} value
+ */
 function writeJsonAtomic(outputPath, value) {
   const tmpPath = outputPath + ".tmp";
   const dir = path.dirname(outputPath);

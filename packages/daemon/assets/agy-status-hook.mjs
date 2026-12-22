@@ -12,6 +12,9 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 
+/**
+ * @param {...unknown} values
+ */
 function firstString(...values) {
   for (const value of values) {
     if (typeof value === "string" && value.trim().length > 0) return value.trim();
@@ -27,6 +30,13 @@ function loadActivityRelay() {
   }
 }
 
+/**
+ * @param {string} event
+ * @param {string | null} terminationReason
+ * @param {string} sessionName
+ * @param {NodeJS.ProcessEnv} env
+ * @param {number} nowMs
+ */
 function buildAgyActivityPayload(event, terminationReason, sessionName, env, nowMs) {
   let hookEvent = null;
   let subtype = null;
@@ -41,45 +51,55 @@ function buildAgyActivityPayload(event, terminationReason, sessionName, env, now
   }
   if (!hookEvent) return null;
   // H3: sessionName comes from CLI argv (or daemon-seeded env fallback), never from stdin payload.
-  const resolvedSessionName = firstString(sessionName, env.OPENRIG_SESSION_NAME, env.RIGGED_SESSION_NAME);
-  const nodeId = firstString(env.OPENRIG_NODE_ID, env.RIGGED_NODE_ID);
+  const resolvedSessionName = firstString(sessionName, env["OPENRIG_SESSION_NAME"], env["RIGGED_SESSION_NAME"]);
+  const nodeId = firstString(env["OPENRIG_NODE_ID"], env["RIGGED_NODE_ID"]);
   if (!resolvedSessionName && !nodeId) return null;
   return {
     runtime: "agy",
     sessionName: resolvedSessionName,
     nodeId,
-    generation: firstString(env.OPENRIG_OCCUPANT_GENERATION, env.RIGGED_OCCUPANT_GENERATION),
+    generation: firstString(env["OPENRIG_OCCUPANT_GENERATION"], env["RIGGED_OCCUPANT_GENERATION"]),
     hookEvent,
     subtype,
     occurredAt: new Date(nowMs).toISOString(),
   };
 }
 
+/**
+ * @param {string[]} argv
+ */
 function parseArgs(argv) {
   const out = { statusPath: "", stateRoot: "", launchId: "", sessionName: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--status" && i + 1 < argv.length) {
-      out.statusPath = argv[i + 1];
+      out.statusPath = argv[i + 1] ?? "";
       i += 1;
     } else if (arg === "--state-root" && i + 1 < argv.length) {
-      out.stateRoot = argv[i + 1];
+      out.stateRoot = argv[i + 1] ?? "";
       i += 1;
     } else if (arg === "--launch-id" && i + 1 < argv.length) {
-      out.launchId = argv[i + 1];
+      out.launchId = argv[i + 1] ?? "";
       i += 1;
     } else if (arg === "--session" && i + 1 < argv.length) {
-      out.sessionName = argv[i + 1];
+      out.sessionName = argv[i + 1] ?? "";
       i += 1;
     }
   }
   return out;
 }
 
+/**
+ * @param {{ [key: string]: unknown } | null | undefined} obj
+ * @param {string} key
+ */
 function stringField(obj, key) {
   return obj && typeof obj[key] === "string" ? obj[key] : undefined;
 }
 
+/**
+ * @param {string} targetPath
+ */
 function lstatKind(targetPath) {
   const st = fs.lstatSync(targetPath, { throwIfNoEntry: false });
   if (!st) return null;
@@ -88,6 +108,10 @@ function lstatKind(targetPath) {
   return st.isFile() ? "file" : "other";
 }
 
+/**
+ * @param {string} root
+ * @param {string} targetDir
+ */
 function ensureConfinedDir(root, targetDir) {
   const resolvedRoot = path.resolve(root);
   const resolvedTarget = path.resolve(targetDir);
@@ -114,6 +138,9 @@ function ensureConfinedDir(root, targetDir) {
   }
 }
 
+/**
+ * @param {string} statusPath
+ */
 function readExisting(statusPath) {
   try {
     if (lstatKind(statusPath) !== "file") return {};
@@ -133,6 +160,11 @@ function readStdin() {
   }
 }
 
+/**
+ * @param {string} statusPath
+ * @param {string} stateRoot
+ * @param {string} content
+ */
 function writeAtomicConfined(statusPath, stateRoot, content) {
   const dir = path.dirname(statusPath);
   if (stateRoot) {
@@ -172,9 +204,10 @@ function writeAtomicConfined(statusPath, stateRoot, content) {
 async function main() {
   try {
     const args = parseArgs(process.argv.slice(2));
-    const statusPath = args.statusPath || process.env.OPENRIG_AGY_STATUS_PATH || "";
+    const statusPath = args.statusPath || process.env["OPENRIG_AGY_STATUS_PATH"] || "";
     const input = readStdin();
 
+    /** @type {{ fullyIdle?: unknown }} */
     let payload = {};
     if (input.trim().length > 0) {
       try {

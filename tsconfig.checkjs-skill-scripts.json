@@ -213,6 +213,12 @@
     "scripts/side-effect-assets.test.mjs",
     "scripts/verify-packaged-builtins.mjs",
     "scripts/test-tui-package.mjs",
-    "scripts/product-control-plane.test.mjs"
+    "scripts/product-control-plane.test.mjs",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs",
+    "packages/daemon/assets/agy-status-hook.mjs",
+    "packages/daemon/assets/claude-statusline-context.cjs",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/compaction-restore-bridge.cjs",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/refocus.cjs",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/refocus-health.cjs"
   ]
 }

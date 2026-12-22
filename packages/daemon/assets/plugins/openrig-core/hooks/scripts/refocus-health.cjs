@@ -6,6 +6,9 @@ const { spawnSync } = module.require("node:child_process");
 
 // One issue per failure episode, after three unsuccessful attempts. Retrying an
 // uncertain stream write uses the same id; a successful delivery starts afresh.
+/**
+ * @param {{ home: string, seat: string, identity: string, failed: boolean }} outcome
+ */
 function recordRefocusResult({ home, seat, identity, failed }) {
   if (!seat || !identity) return;
   const key = crypto.createHash("sha256").update(JSON.stringify([seat, identity])).digest("hex");
@@ -34,8 +37,8 @@ function recordRefocusResult({ home, seat, identity, failed }) {
       process.stderr.write("refocus: issue-stream report unconfirmed; retained for the next failed attempt\n");
     }
   } catch (error) {
-    process.stderr.write(`refocus: failure accounting unavailable: ${error.message}\n`);
+    process.stderr.write(`refocus: failure accounting unavailable: ${error instanceof Error ? error.message : String(error)}\n`);
   }
 }
 
-module.exports = { recordRefocusResult };
+Object.assign(module.exports, { recordRefocusResult });

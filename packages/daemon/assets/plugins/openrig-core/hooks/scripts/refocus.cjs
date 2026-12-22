@@ -7,6 +7,9 @@
 // retain due-state; context is consumed exclusively at a UserPromptSubmit
 // boundary where the harness can actually deliver additionalContext.
 
+/**
+ * @param {string} spec
+ */
 const loadLocal = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : module.require(spec));
 const fs = module.require("node:fs");
 const path = module.require("node:path");
@@ -14,6 +17,14 @@ const crypto = module.require("node:crypto");
 const { spawnSync } = module.require("node:child_process");
 const { recordRefocusResult } = loadLocal("./refocus-health.cjs");
 
+/**
+ * @typedef {{ resolvedPath?: unknown, state: string }} RoleFile
+ * @typedef {{ files: RoleFile[], state: string, reason?: unknown, recordedAt?: unknown, note?: unknown }} Role
+ * @typedef {{ role?: Role, currentWork?: { workNodePath?: unknown }, currentWorkBasis?: unknown, workCandidates?: unknown }} Whoami
+ * @typedef {{ unknown?: string, answer?: Whoami }} WhoamiResult
+ * @typedef {{ hook_event_name?: string, prompt?: unknown, transcript_path?: string, transcriptPath?: string, session_id?: unknown, sessionId?: unknown }} HookInput
+ * @typedef {{ lastBytes?: number, baselineAt?: string, pendingOn?: string, pendingAt?: string, lastReset?: { at: string, fromBytes: number, toBytes: number }, managedRestorePending?: boolean, managedRestorePendingAt?: string, firedAt?: string, firedOn?: string }} RefocusState
+ */
 const DEFAULT_THRESHOLD = 2_600_000;
 const FALSE_VALUES = new Set(["0", "false", "off", "no"]);
 const CONTENT_LOOKUP_TIMEOUT_MS = 2_000;
@@ -26,13 +37,17 @@ function runtime() {
   return index >= 0 && process.argv[index + 1] === "codex" ? "codex" : "claude";
 }
 
+/**
+ * @param {string | undefined} value
+ * @param {boolean} [fallback]
+ */
 function enabled(value, fallback = true) {
   if (value === undefined || value === "") return fallback;
   return !FALSE_VALUES.has(String(value).trim().toLowerCase());
 }
 
 function threshold() {
-  const value = Number(process.env.OPENRIG_REFOCUS_BYTES || DEFAULT_THRESHOLD);
+  const value = Number(process.env["OPENRIG_REFOCUS_BYTES"] || DEFAULT_THRESHOLD);
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_THRESHOLD;
 }
 
@@ -44,8 +59,11 @@ const readStdin = () => new Promise((resolve) => {
   process.stdin.on("error", () => resolve(""));
 });
 
+/**
+ * @param {string} home
+ */
 function readConfiguredContent(home) {
-  const contentRef = process.env.OPENRIG_REFOCUS_CONTENT_REF || "";
+  const contentRef = process.env["OPENRIG_REFOCUS_CONTENT_REF"] || "";
   if (contentRef) {
     const result = spawnSync("rig", ["context", "get", contentRef], {
       encoding: "utf8",
@@ -68,7 +86,7 @@ function readConfiguredContent(home) {
   }
 
   const configuredFile = [
-    process.env.OPENRIG_REFOCUS_CONTENT_FILE,
+    process.env["OPENRIG_REFOCUS_CONTENT_FILE"],
     path.join(home, "refocus", "REFOCUS.md"),
   ].filter(Boolean).find((candidate) => {
     try { return fs.existsSync(candidate); } catch { return false; }
@@ -107,9 +125,12 @@ function readConfiguredContent(home) {
 // labelled work candidates and carries duties and notes as text. With it off, every path below
 // is unchanged.
 function workPacketEnabled() {
-  return enabled(process.env.OPENRIG_REFOCUS_WORK_PACKET, false);
+  return enabled(process.env["OPENRIG_REFOCUS_WORK_PACKET"], false);
 }
 
+/**
+ * @returns {WhoamiResult}
+ */
 function readQueueWhoami(timeout = 2_000) {
   const args = ["queue", "whoami", "--json", ...(workPacketEnabled() ? ["--work-candidates"] : [])];
   let result = spawnSync("rig", args, {
@@ -134,8 +155,12 @@ function readQueueWhoami(timeout = 2_000) {
   catch { return { unknown: "queue whoami answer was not JSON" }; }
 }
 
+/**
+ * @param {() => WhoamiResult} lookup
+ * @returns {{ start?: string, basis?: string, unknown?: string, answer?: Whoami }}
+ */
 function deriveWorkStart(lookup) {
-  if (process.env.OPENRIG_REFOCUS_WORK_NODE) return { start: process.env.OPENRIG_REFOCUS_WORK_NODE };
+  if (process.env["OPENRIG_REFOCUS_WORK_NODE"]) return { start: process.env["OPENRIG_REFOCUS_WORK_NODE"] };
   const result = lookup();
   if (result.unknown) return result;
   const workNodePath = result.answer?.currentWork?.workNodePath;
@@ -147,11 +172,15 @@ function deriveWorkStart(lookup) {
 // One optional lookup shares the trace/config budget. Reuse even a failed work lookup;
 // retrying here would spend the same budget twice and cannot make absence trustworthy.
 function remainingLookupBudget() {
-  const contentReserve = process.env.OPENRIG_REFOCUS_CONTENT_REF ? CONTENT_LOOKUP_TIMEOUT_MS : 0;
+  const contentReserve = process.env["OPENRIG_REFOCUS_CONTENT_REF"] ? CONTENT_LOOKUP_TIMEOUT_MS : 0;
   return Math.floor(Math.min(2_000, 4_500 - 2_000 - contentReserve - process.uptime() * 1_000));
 }
 
+/**
+ * @param {WhoamiResult} result
+ */
 function renderRole(result) {
+  /** @param {unknown} reason */
   const unknown = reason => `Role file: unknown (${reason})`;
   if (result.unknown) return unknown(result.unknown);
   const role = result.answer?.role;
@@ -180,12 +209,17 @@ function renderRole(result) {
 // what is left of a 4.5 s budget, counted from process start, after reserving python's 2 s and,
 // when a content ref is configured, the content lookup that runs after python; with 250 ms or
 // less left it is skipped, so the read never pushes a fire main would deliver past the kill.
+/**
+ * @param {string} trees
+ */
 function traceEnv(trees) {
   const env = { ...process.env };
-  const missing = [
+  /** @type {Array<[string, string, string]>} */
+  const roots = [
     ["OPENRIG_TOPOLOGY_ROOT", "topology", "topology"],
     ["OPENRIG_WORKSPACE_ROOT", "workspace", "work"],
-  ].filter(([name, , tree]) => (trees === "both" || trees === tree) && !env[name]);
+  ];
+  const missing = roots.filter(([name, , tree]) => (trees === "both" || trees === tree) && !env[name]);
   if (missing.length === 0) return env;
   const timeout = remainingLookupBudget();
   if (timeout <= 250) return env;
@@ -207,15 +241,15 @@ function traceEnv(trees) {
 
 function renderTrace() {
   const script = path.resolve(__dirname, "../../skills/refocusing/scripts/trace-to-root.py");
-  const trees = process.env.OPENRIG_REFOCUS_TREES || "both";
+  const trees = process.env["OPENRIG_REFOCUS_TREES"] || "both";
   const args = [
     script,
     "--trees", trees,
-    "--depth", process.env.OPENRIG_REFOCUS_DEPTH || "light",
+    "--depth", process.env["OPENRIG_REFOCUS_DEPTH"] || "light",
     "--check",
   ];
-  if (process.env.OPENRIG_REFOCUS_TOPOLOGY_NODE) {
-    args.push("--topology-start", process.env.OPENRIG_REFOCUS_TOPOLOGY_NODE);
+  if (process.env["OPENRIG_REFOCUS_TOPOLOGY_NODE"]) {
+    args.push("--topology-start", process.env["OPENRIG_REFOCUS_TOPOLOGY_NODE"]);
   }
   let whoami;
   const lookup = () => whoami ??= readQueueWhoami();
@@ -243,14 +277,14 @@ function renderTrace() {
   }
   // An explicit start always wins. Otherwise the candidates replace the strict answer: the
   // strict node ignores mission-only rows, so it could hide a second mission in flight.
-  const explicitStart = Boolean(process.env.OPENRIG_REFOCUS_WORK_NODE);
+  const explicitStart = Boolean(process.env["OPENRIG_REFOCUS_WORK_NODE"]);
   if (work.start && (explicitStart || !evidence)) args.push("--work-start", work.start);
   else if (evidence) args.push("--work-candidates", "-");
   else if (work.basis) args.push("--work-basis", work.basis);
   else if (work.unknown) args.push("--work-unknown", work.unknown);
   // With an explicit start, the evidence supplies only held and next work.
   if (explicitStart && evidence) args.push("--work-candidates", "-");
-  const result = spawnSync(process.env.PYTHON || "python3", args, {
+  const result = spawnSync(process.env["PYTHON"] || "python3", args, {
     encoding: "utf8",
     ...(evidence ? { input: evidence } : {}),
     env: traceEnv(trees),
@@ -270,8 +304,9 @@ function renderTrace() {
 }
 
 (async () => {
-  if (!enabled(process.env.OPENRIG_REFOCUS_ENABLED)) process.exit(0);
+  if (!enabled(process.env["OPENRIG_REFOCUS_ENABLED"])) process.exit(0);
 
+  /** @type {HookInput} */
   let input = {};
   try { input = JSON.parse((await readStdin()) || "{}") || {}; } catch { /* ignore malformed hook payload */ }
   const event = input.hook_event_name || "UserPromptSubmit";
@@ -291,8 +326,8 @@ function renderTrace() {
   // no-op here, so a stale registration cannot corrupt the world install.
   if (event === "SessionStart") process.exit(0);
 
-  const seat = process.env.OPENRIG_SESSION_NAME || "unknown-seat";
-  const home = process.env.OPENRIG_HOME || path.join(process.env.HOME || "/tmp", ".openrig");
+  const seat = process.env["OPENRIG_SESSION_NAME"] || "unknown-seat";
+  const home = process.env["OPENRIG_HOME"] || path.join(process.env["HOME"] || "/tmp", ".openrig");
   const transcriptPath = input.transcript_path || input.transcriptPath || "";
   let size = 0;
   try { size = fs.statSync(transcriptPath).size; } catch { /* transcript missing or unreadable */ }
@@ -305,8 +340,10 @@ function renderTrace() {
   // hook family's own fields; the guarded expression never evaluates basename on an
   // absent value. The legacy `${seat}.json` is NEVER read, imported, or rewritten —
   // it stays on disk as diagnosis/migration material only.
+  /** @param {unknown} raw */
   const sanitize = (raw) => String(raw).replace(/[^A-Za-z0-9@._-]/g, "_");
   const seatKey = sanitize(seat);
+  /** @param {...unknown} vals */
   const firstString = (...vals) => {
     for (const v of vals) if (typeof v === "string" && v.trim()) return v.trim();
     return null;
@@ -322,6 +359,7 @@ function renderTrace() {
   // appends a stable short hash of the full pre-sanitization identity, so distinct
   // identities stay distinct and every path stays inside the state directory.
   const KEY_MAX = 64;
+  /** @param {unknown} raw */
   const keyFor = (raw) => {
     const bounded = sanitize(raw).slice(0, KEY_MAX);
     if (bounded === String(raw)) return bounded;
@@ -355,6 +393,7 @@ function renderTrace() {
   } catch { /* best-effort sentinel clear */ }
 
   const stateFile = path.join(stateDir, `${seatKey}__${keyFor(identity)}.json`);
+  /** @type {RefocusState | null} */
   let state = null;
   try { state = JSON.parse(fs.readFileSync(stateFile, "utf8")) || null; } catch { /* no prior state */ }
   const persist = () => {
@@ -386,7 +425,7 @@ function renderTrace() {
 
   const lastBytes = Number(state.lastBytes || 0);
   const grown = size > lastBytes ? size - lastBytes : 0;
-  const onDemand = enabled(process.env.OPENRIG_REFOCUS_NOW, false);
+  const onDemand = enabled(process.env["OPENRIG_REFOCUS_NOW"], false);
   const thresholdDue = harness === "claude" && grown >= threshold();
   const due = onDemand
     || event === "PostCompact"
@@ -418,7 +457,7 @@ function renderTrace() {
   }
 
   if (harness === "claude" && state.managedRestorePending) {
-    const heldFor = Date.now() - Date.parse(state.managedRestorePendingAt);
+    const heldFor = Date.now() - Date.parse(state.managedRestorePendingAt ?? "");
     // Missing/invalid timestamps from older state, or a clock moving backwards,
     // cannot establish a live hold. No timer or extra turn is created here.
     if (heldFor >= 0 && heldFor < MANAGED_RESTORE_HOLD_MS
