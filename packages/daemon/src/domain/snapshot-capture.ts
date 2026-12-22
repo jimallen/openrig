@@ -110,7 +110,8 @@ export class SnapshotCapture {
     // (a deliberate `rig seat launch --fresh` successor, above all) current state still identifies, and the restore check
     // refused it as naming an older occupant.
     // workspaces-xdac4: which kinds read lost occupants is decided per kind in snapshot-occupant-reading.ts (auto-periodic
-    // joined auto-rehydrate and auto-pre-down after a post-reboot periodic capture cost six seats their conversations).
+    // joined auto-rehydrate and auto-pre-down after a post-reboot periodic capture cost six seats their conversations;
+    // pre_restore joined them in workspaces-8e9p2; manual stays running-only).
     const readsLostOccupants = occupantReadingOf(kind) === "lost-occupants";
     const recorded = readsLostOccupants ? readFreshOccupantRelations(this.sessionRecords, this.eventBus.eventLog, rigId) : {};
     // The registry guards its records against the same DB that this capture guards above. The stop mark is read

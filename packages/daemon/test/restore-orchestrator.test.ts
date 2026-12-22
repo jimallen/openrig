@@ -1296,6 +1296,28 @@ describe("RestoreOrchestrator", () => {
     }
   });
 
+  it("workspaces-8e9p2: the pre_restore snapshot of a rig a host loss left part detached names the detached seat's occupant", async () => {
+    const rig = rigRepo.createRig("lost-host-rig");
+    const back = rigRepo.addNode(rig.id, mintLogicalId("back"), { role: "worker", runtime: "claude-code" });
+    const lost = rigRepo.addNode(rig.id, mintLogicalId("lost"), { role: "worker", runtime: "claude-code" });
+    const backRow = sessionRegistry.registerSession(back.id, mintSessionName("back@lost-host-rig"));
+    const lostRow = sessionRegistry.registerSession(lost.id, mintSessionName("lost@lost-host-rig"));
+    forceSessionStatus(sessionRegistry, backRow.id, "running");
+    forceSessionStatus(sessionRegistry, lostRow.id, "running");
+    const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
+    // The host is lost: boot reconcile detached the seat whose terminal did not come back.
+    forceSessionStatus(sessionRegistry, lostRow.id, "detached");
+
+    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(false)) });
+    const result = await createOrchestrator({ tmux }).restore(snap.id);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const preSnap = snapshotRepo.getSnapshot(must(result.result.preRestoreSnapshotId));
+      expect(must(preSnap).kind).toBe("pre_restore");
+      expect(usableSnapshotData(preSnap).activeOccupantsByNode?.[lost.id]).toEqual({ kind: "resolved", sessionId: lostRow.id });
+    }
+  });
+
   it("blocks when older running session is live even if newer same-node session is detached", async () => {
     const rig = rigRepo.createRig("multi-sess-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });

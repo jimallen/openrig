@@ -63,10 +63,10 @@ describe("snapshot kinds and how they read occupants after a host loss (workspac
     });
   });
 
-  it("the decisions as made for workspaces-xdac4: the three automatic captures a restore prefers read lost occupants", () => {
+  it("the decisions as made for workspaces-xdac4 and workspaces-8e9p2: every kind but manual reads lost occupants", () => {
     expect(OCCUPANT_READING_BY_KIND).toEqual({
       "auto-rehydrate": "lost-occupants", "auto-pre-down": "lost-occupants", "auto-periodic": "lost-occupants",
-      manual: "running-only", pre_restore: "running-only",
+      manual: "running-only", pre_restore: "lost-occupants",
     });
   });
 

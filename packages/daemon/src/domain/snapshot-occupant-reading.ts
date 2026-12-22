@@ -22,11 +22,13 @@ export const OCCUPANT_READING_BY_KIND: Readonly<Record<SnapshotCaptureKind, Occu
   // source, and the restore stopped them at absent_history without checking their tokens.
   "auto-periodic": "lost-occupants",
   // The operator's "rig snapshot" (the route's default kind): the stopped-seat restore contract pins a manual capture
-  // of a seat with only detached history to "ask before resuming".
+  // of a seat with only detached history to "ask before resuming". Kept running-only on purpose (workspaces-8e9p2):
+  // reading lost occupants here would reverse that decided contract, which is Jim's call.
   "manual": "running-only",
-  // The rollback record a restore takes before it touches the rig. Never preferred over a crash-insurance capture as an
-  // automatic source; left as it was.
-  "pre_restore": "running-only",
+  // The rollback record a restore takes before it touches the rig. workspaces-8e9p2: taken right after a host loss it
+  // recorded every detached seat with no occupant, so a rollback from it stopped them. It reads lost occupants like the
+  // automatic kinds; its ranking is unchanged (never preferred over a crash-insurance capture as an automatic source).
+  "pre_restore": "lost-occupants",
 };
 
 /** True for a kind the daemon captures. The snapshot route uses it to refuse a kind the client names that has no decision. */

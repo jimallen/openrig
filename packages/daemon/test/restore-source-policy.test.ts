@@ -35,6 +35,15 @@ describe("restore source policy", () => {
     expect(selection.ok && selection.selection.newerUsableAlternative?.snapshotId).toBe("manual-new");
   });
 
+  it("workspaces-8e9p2: a newer pre_restore never outranks a crash-insurance capture; below that tier it still competes by time", () => {
+    const periodic = candidate("periodic-old", "auto-periodic", "2026-09-30 01:00:00", 1);
+    const rehydrate = candidate("rehydrate-old", "auto-rehydrate", "2026-09-30 02:00:00", 2);
+    const rollback = candidate("pre-restore-new", "pre_restore", "2026-09-30 03:00:00", 3);
+    expect(latestRestoreSource([periodic, rehydrate, rollback])?.id).toBe("periodic-old");
+    // Control: with no crash-insurance capture, the newest usable capture of any other kind wins, as before.
+    expect(latestRestoreSource([rehydrate, rollback])?.id).toBe("pre-restore-new");
+  });
+
   it("ranks an unreadable time last, while a damaged capture is never usable", () => {
     const malformed = candidate("bad-time", "auto-pre-down", "not-a-moment", 3);
     const damaged = { ...candidate("damaged", "auto-periodic", "2026-09-30 03:00:00", 2), snapshot: null };
