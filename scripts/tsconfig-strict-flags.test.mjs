@@ -20,7 +20,13 @@ const projectTsconfigs = execFileSync("git", ["-C", repo, "ls-files", "*tsconfig
   .filter((file) => file && file !== "tsconfig.base.json")
   .sort();
 
-/** The effective compiler options resolved for one tsconfig project (extends + local overrides). */
+/** @import { CompilerOptions } from "typescript" */
+
+/**
+ * The effective compiler options resolved for one tsconfig project (extends + local overrides).
+ * @param {string} project
+ * @returns {CompilerOptions}
+ */
 function resolvedOptionsOf(project) {
   const parsed = ts.getParsedCommandLineOfConfigFile(join(repo, project), {}, {
     ...ts.sys,
@@ -100,6 +106,10 @@ test("noEmitOnError control: erroneous TypeScript emits when false and emits not
   writeFileSync(join(dir, "broken.ts"), 'export const broken: number = "not-a-number";\n');
   writeFileSync(join(dir, "valid.ts"), "export const ok: number = 1;\n");
 
+  /**
+   * @param {string} name
+   * @param {{ compilerOptions: Record<string, unknown>, files: string[] }} cfg
+   */
   const runCompile = (name, cfg) => {
     const cfgPath = join(dir, `tsconfig.${name}.json`);
     const outDir = join(dir, `out-${name}`);
@@ -109,6 +119,7 @@ test("noEmitOnError control: erroneous TypeScript emits when false and emits not
       files: cfg.files,
     }, null, 2));
     const result = spawnSync(process.execPath, [tscBin, "-p", cfgPath], { cwd: dir, encoding: "utf8" });
+    /** @type {string[]} */
     let emitted;
     try { emitted = readdirSync(outDir).sort(); } catch { emitted = []; }
     return { result, emitted };

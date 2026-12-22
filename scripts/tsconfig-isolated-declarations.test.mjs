@@ -21,7 +21,13 @@ const configs = execFileSync("git", ["-C", repo, "ls-files", "*tsconfig*.json"],
   .filter((file) => file !== "" && file !== "tsconfig.base.json")
   .sort();
 
-/** The options one project resolves, extends and all, as the compiler reads them. */
+/** @import { CompilerOptions } from "typescript" */
+
+/**
+ * The options one project resolves, extends and all, as the compiler reads them.
+ * @param {string} config
+ * @returns {CompilerOptions}
+ */
 function optionsOf(config) {
   const parsed = ts.getParsedCommandLineOfConfigFile(join(repo, config), {}, {
     ...ts.sys,
@@ -32,7 +38,13 @@ function optionsOf(config) {
   return parsed.options;
 }
 
-/** The diagnostic codes the compiler reports for one in-memory source file in the project (its rootDir, else its folder), compiled under the given options. */
+/**
+ * The diagnostic codes the compiler reports for one in-memory source file in the project (its rootDir, else its folder), compiled under the given options.
+ * @param {string} config
+ * @param {CompilerOptions} options
+ * @param {string} source
+ * @returns {number[]}
+ */
 function codesFor(config, options, source) {
   const file = join(options.rootDir ?? join(repo, dirname(config)), "isolated-declarations-probe.ts");
   const host = ts.createCompilerHost(options);

@@ -46,6 +46,14 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/**
+ * @typedef {Record<string, Record<string, { count: number }>>} SuppressionRecord
+ * @typedef {{ name: string, peakGb: number, args: string[] }} LintRun
+ * @typedef {(args: string[]) => string} GitRunner
+ * @typedef {{ file: string, rule: string, base: number | null, now: number }} RecordRaise
+ * @typedef {{ error?: Error | null, signal?: NodeJS.Signals | null, status?: number | null }} ChildResult
+ */
+
 export const SUPPRESSIONS_FILE = "eslint-suppressions.json";
 
 /** Each group is linted in its own process; `rest` is everything else under the repo root. `peakGb` is the group's
@@ -62,7 +70,10 @@ export const REST_PEAK_GB = 1;
 /** The file extensions ESLint lints here (eslint.config.mjs covers each). */
 export const LINTED = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
-/** Every file git sees under root with a linted extension, that exists (a staged delete is gone). */
+/** Every file git sees under root with a linted extension, that exists (a staged delete is gone).
+ *  @param {string} root
+ *  @param {(path: string) => boolean} [exists]
+ *  @returns {string[]} */
 export function lintableFiles(root, exists = existsSync) {
   const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, maxBuffer: 64 * 1024 * 1024 });
   return [...new Set(out.toString("utf8").split("\0"))].filter((f) => LINTED.test(f) && exists(join(root, f))).sort();
@@ -79,6 +90,11 @@ export const MAX_DAEMON_TEST_SHARDS = 8;
 export const DAEMON_TEST_SHARD_MIN_FILES = 200;
 export const DAEMON_TEST_SHARD_PEAK_GB = 5;
 
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @param {number} [capGb]
+ * @returns {number}
+ */
 export function daemonTestShardsCount(env, capGb = DEFAULT_MEMORY_GB) {
   const raw = env[DAEMON_TEST_SHARDS_ENV];
   if (raw !== undefined && raw !== "") {
@@ -88,22 +104,40 @@ export function daemonTestShardsCount(env, capGb = DEFAULT_MEMORY_GB) {
   return capGb >= WIDE_CAP_THRESHOLD_GB ? WIDE_CAP_DAEMON_TEST_SHARDS : DEFAULT_DAEMON_TEST_SHARDS;
 }
 
+/**
+ * @param {string[]} files
+ * @param {number} shards
+ * @returns {string[][]}
+ */
 export function shardFiles(files, shards) {
+  /** @type {string[][]} */
   const buckets = Array.from({ length: shards }, () => []);
-  for (let i = 0; i < files.length; i += 1) buckets[i % shards].push(files[i]);
+  for (const [i, file] of files.entries()) {
+    const bucket = buckets[i % shards];
+    if (bucket === undefined) throw new TypeError("cannot shard files into " + String(shards) + " shards");
+    bucket.push(file);
+  }
   return buckets.filter((b) => b.length > 0);
 }
 
+/**
+ * @param {string[]} files
+ * @param {string[]} [extra]
+ * @param {{ daemonTestShards?: number }} [options]
+ * @returns {LintRun[]}
+ */
 export function groupRuns(files, extra = [], { daemonTestShards = 1 } = {}) {
+  /** @param {string} f */
   const groupOf = (f) => GROUPS.find((g) => g.paths.some((p) => f.startsWith(`${p}/`)))?.name ?? "rest";
+  /** @type {LintRun[]} */
   const runs = [];
   for (const name of [...GROUPS.map((g) => g.name), "rest"]) {
     const own = files.filter((f) => groupOf(f) === name);
     if (own.length === 0) continue;
     if (name === "daemon-test" && daemonTestShards > 1 && own.length >= DAEMON_TEST_SHARD_MIN_FILES) {
       const buckets = shardFiles(own, daemonTestShards);
-      for (let i = 0; i < buckets.length; i += 1) {
-        runs.push({ name: `daemon-test-${i + 1}`, peakGb: DAEMON_TEST_SHARD_PEAK_GB, args: [...extra, "--", ...buckets[i]] });
+      for (const [i, bucket] of buckets.entries()) {
+        runs.push({ name: `daemon-test-${i + 1}`, peakGb: DAEMON_TEST_SHARD_PEAK_GB, args: [...extra, "--", ...bucket] });
       }
       continue;
     }
@@ -113,18 +147,27 @@ export function groupRuns(files, extra = [], { daemonTestShards = 1 } = {}) {
 }
 
 /** The arguments every group run gets: warnings fail, a file the config ignores (vendored code) is skipped without a
- *  warning, and only --prune may change the record. */
+ *  warning, and only --prune may change the record.
+ *  @param {boolean} prune
+ *  @returns {string[]} */
 export function eslintExtraArgs(prune) {
   return ["--max-warnings", "0", "--no-warn-ignored", ...(prune ? ["--prune-suppressions"] : [])];
 }
 
-/** Entries of the suppressions record whose file does not exist (relative to root). */
+/** Entries of the suppressions record whose file does not exist (relative to root).
+ *  @param {SuppressionRecord} record
+ *  @param {string} root
+ *  @param {(path: string) => boolean} [exists]
+ *  @returns {string[]} */
 export function staleEntries(record, root, exists = existsSync) {
   return Object.keys(record).filter((file) => !exists(join(root, file)));
 }
 
-/** Per-rule totals of a suppressions record, largest first. */
+/** Per-rule totals of a suppressions record, largest first.
+ *  @param {SuppressionRecord} record
+ *  @returns {Record<string, number>} */
 export function ruleTotals(record) {
+  /** @type {Record<string, number>} */
   const totals = {};
   for (const rules of Object.values(record)) {
     for (const [rule, { count }] of Object.entries(rules)) totals[rule] = (totals[rule] ?? 0) + count;
@@ -135,16 +178,23 @@ export function ruleTotals(record) {
 /** The environment variable naming the base ref when no --base is given. */
 export const BASE_ENV = "LINT_ESLINT_BASE";
 
-/** The branch units merge into: the highest-numbered `release-<N>` among `branches`, else origin/main. */
+/** The branch units merge into: the highest-numbered `release-<N>` among `branches`, else origin/main.
+ *  @param {string[]} branches
+ *  @returns {string} */
 export function integrationBranch(branches) {
   const releases = branches
     .map((name) => /^release-(\d+)$/.exec(name))
-    .filter(Boolean)
+    .filter((match) => match !== null)
     .sort((a, b) => Number(b[1]) - Number(a[1]));
-  return releases.length > 0 ? releases[0][0] : "origin/main";
+  const newest = releases[0];
+  return newest !== undefined ? newest[0] : "origin/main";
 }
 
-/** The ref the record is compared with: `--base <ref>`, else $LINT_ESLINT_BASE, else the integration branch. */
+/** The ref the record is compared with: `--base <ref>`, else $LINT_ESLINT_BASE, else the integration branch.
+ *  @param {string[]} argv
+ *  @param {NodeJS.ProcessEnv} env
+ *  @param {string[]} branches
+ *  @returns {string} */
 export function baseRef(argv, env, branches) {
   const at = argv.indexOf("--base");
   if (at >= 0) {
@@ -152,18 +202,26 @@ export function baseRef(argv, env, branches) {
     if (!ref || ref.startsWith("--")) throw new Error("--base needs a ref");
     return ref;
   }
-  if (env[BASE_ENV]) return env[BASE_ENV];
+  const fromEnv = env[BASE_ENV];
+  if (fromEnv) return fromEnv;
   return integrationBranch(branches);
 }
 
 /** Every per-file, per-rule entry of `current` above `base`'s; a file or rule `base` does not hold is always one.
  *  `renames` maps a file's new path to the path it had at the base (a git rename, `renamedSince`): a renamed file is
  *  compared with its old path's entries, so a move is not new debt, and a count above its old entry is still a raise.
- *  A rename is honoured only while the old path is gone from `current`: a copy gets no second credit for one entry. */
+ *  A rename is honoured only while the old path is gone from `current`: a copy gets no second credit for one entry.
+ *  @param {SuppressionRecord} base
+ *  @param {SuppressionRecord} current
+ *  @param {Record<string, string>} [renames]
+ *  @returns {RecordRaise[]} */
 export function recordRaises(base, current, renames = {}) {
+  /** @type {RecordRaise[]} */
   const raises = [];
   for (const [file, rules] of Object.entries(current)) {
-    const was_ = renames[file] !== undefined && !(renames[file] in current) ? renames[file] : file;
+    /** @type {string | undefined} */
+    const renamed = renames[file];
+    const was_ = renamed !== undefined && !(renamed in current) ? renamed : file;
     for (const [rule, { count }] of Object.entries(rules)) {
       const was = base[was_]?.[rule];
       if (was === undefined || count > was.count) raises.push({ file, rule, base: was?.count ?? null, now: count });
@@ -172,10 +230,15 @@ export function recordRaises(base, current, renames = {}) {
   return raises;
 }
 
+/** @param {string} root @returns {GitRunner} */
 const gitIn = (root) => (args) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 
-/** Whether `path` exists in commit `sha`. */
+/** Whether `path` exists in commit `sha`.
+ *  @param {GitRunner} git
+ *  @param {string} sha
+ *  @param {string} path
+ *  @returns {boolean} */
 function inCommit(git, sha, path) {
   try {
     git(["cat-file", "-e", `${sha}:${path}`]);
@@ -186,7 +249,11 @@ function inCommit(git, sha, path) {
 }
 
 /** The record committed at the merge base of HEAD and `ref`: { mergeBase, record }, or record null when the merge base
- *  predates the linter. Throws when the ref or the merge base cannot be resolved, or the base has the linter and no record. */
+ *  predates the linter. Throws when the ref or the merge base cannot be resolved, or the base has the linter and no record.
+ *  @param {string} root
+ *  @param {string} ref
+ *  @param {GitRunner} [git]
+ *  @returns {{ mergeBase: string, record: SuppressionRecord | null }} */
 export function baseRecord(root, ref, git = gitIn(root)) {
   let refSha;
   let mergeBase;
@@ -201,7 +268,9 @@ export function baseRecord(root, ref, git = gitIn(root)) {
     throw new Error(`HEAD has no merge base with ${ref} (${refSha})`);
   }
   if (inCommit(git, mergeBase, SUPPRESSIONS_FILE)) {
-    return { mergeBase, record: JSON.parse(git(["show", `${mergeBase}:${SUPPRESSIONS_FILE}`])) };
+    /** @type {SuppressionRecord} */
+    const record = JSON.parse(git(["show", `${mergeBase}:${SUPPRESSIONS_FILE}`]));
+    return { mergeBase, record };
   }
   if (inCommit(git, mergeBase, "scripts/lint-eslint.mjs")) {
     throw new Error(`the merge base ${mergeBase} has scripts/lint-eslint.mjs but no ${SUPPRESSIONS_FILE}`);
@@ -210,7 +279,10 @@ export function baseRecord(root, ref, git = gitIn(root)) {
 }
 
 /** { newPath: oldPath } for every file git sees as renamed between `mergeBase` and the working tree (`git diff -M`).
- *  A git failure gives no renames: the check then compares by path alone, which is the stricter reading. */
+ *  A git failure gives no renames: the check then compares by path alone, which is the stricter reading.
+ *  @param {GitRunner} git
+ *  @param {string} mergeBase
+ *  @returns {Record<string, string>} */
 export function renamedSince(git, mergeBase) {
   let out;
   try {
@@ -218,12 +290,15 @@ export function renamedSince(git, mergeBase) {
   } catch {
     return {};
   }
+  /** @type {Record<string, string>} */
   const renames = {};
   const fields = out.split("\0");
   for (let i = 0; i < fields.length; i += 1) {
-    const status = fields[i];
+    const status = fields[i] ?? "";
     if (/^R\d*$/.test(status)) {
-      renames[fields[i + 2]] = fields[i + 1];
+      const newPath = fields[i + 2];
+      const oldPath = fields[i + 1];
+      if (newPath !== undefined && oldPath !== undefined) renames[newPath] = oldPath;
       i += 2;
     } else if (/^C\d*$/.test(status)) {
       i += 2;
@@ -234,25 +309,37 @@ export function renamedSince(git, mergeBase) {
   return renames;
 }
 
-/** The record check, before ESLint runs: { code, lines }. Code 0 passes, 1 a count rose, 2 refused (no base). */
+/** The record check, before ESLint runs: { code, lines }. Code 0 passes, 1 a count rose, 2 refused (no base).
+ *  @param {string} root
+ *  @param {SuppressionRecord} record
+ *  @param {string[]} argv
+ *  @param {NodeJS.ProcessEnv} env
+ *  @param {GitRunner} [git]
+ *  @returns {{ code: number, lines: string[] }} */
 export function checkRecord(root, record, argv, env, git = gitIn(root)) {
+  /** @type {string} */
   let ref;
+  /** @type {{ mergeBase: string, record: SuppressionRecord | null }} */
   let base;
   try {
     const branches = git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"]).split("\n").filter(Boolean);
     ref = baseRef(argv, env, branches);
     base = baseRecord(root, ref, git);
   } catch (error) {
-    return { code: 2, lines: [`lint:eslint: REFUSED: no base to compare ${SUPPRESSIONS_FILE} with: ${error.message}`,
+    return { code: 2, lines: [`lint:eslint: REFUSED: no base to compare ${SUPPRESSIONS_FILE} with: ${error instanceof Error ? error.message : String(error)}`,
       `  name one with --base <ref> or ${BASE_ENV}=<ref>`] };
   }
   if (base.record === null) {
     return { code: 0, lines: [`lint:eslint: base ${ref} (merge base ${base.mergeBase}) predates the linter: this range adds it, so its ${SUPPRESSIONS_FILE} is the starting record`] };
   }
   const renames = renamedSince(git, base.mergeBase);
-  const raises = recordRaises(base.record, record, renames);
+  const baseEntries = base.record;
+  const raises = recordRaises(baseEntries, record, renames);
   if (raises.length === 0) {
-    const moved = Object.keys(renames).filter((file) => record[file] !== undefined && base.record[renames[file]] !== undefined).length;
+    const moved = Object.keys(renames).filter((file) => {
+      const oldPath = renames[file];
+      return record[file] !== undefined && oldPath !== undefined && baseEntries[oldPath] !== undefined;
+    }).length;
     return { code: 0, lines: [`lint:eslint: ${SUPPRESSIONS_FILE} holds no count above the base ${ref} (merge base ${base.mergeBase})${moved > 0 ? `; ${moved} renamed file${moved === 1 ? "" : "s"} compared with ${moved === 1 ? "its" : "their"} old path${moved === 1 ? "" : "s"}` : ""}`] };
   }
   return { code: 1, lines: [
@@ -265,14 +352,21 @@ export function checkRecord(root, record, argv, env, git = gitIn(root)) {
 export const MEMORY_ENV = "LINT_ESLINT_MEMORY_GB";
 export const DEFAULT_MEMORY_GB = 12;
 
-/** The cap from the environment: a positive number of GB, else the default. */
+/** The cap from the environment: a positive number of GB, else the default.
+ *  @param {NodeJS.ProcessEnv} env
+ *  @returns {number} */
 export function memoryCapGb(env) {
   const value = Number(env[MEMORY_ENV]);
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_MEMORY_GB;
 }
 
 /** The next run to start, or undefined to wait: the largest pending run whose peak fits beside the running ones within
- *  the cap; when nothing runs, the largest pending run whatever its size (a group larger than the cap runs alone). */
+ *  the cap; when nothing runs, the largest pending run whatever its size (a group larger than the cap runs alone).
+ *  @template {{ name: string, peakGb: number }} R
+ *  @param {R[]} pending
+ *  @param {R[]} running
+ *  @param {number} capGb
+ *  @returns {R | undefined} */
 export function nextToStart(pending, running, capGb) {
   const inUse = running.reduce((sum, run) => sum + run.peakGb, 0);
   const bySize = [...pending].sort((a, b) => b.peakGb - a.peakGb);
@@ -281,12 +375,20 @@ export function nextToStart(pending, running, capGb) {
 }
 
 /** Runs every run through `start` (run => Promise<exit code>), as many at once as the cap allows; resolves to the
- *  runs' codes by name. `start` is injected so the schedule can be tested without ESLint. */
+ *  runs' codes by name. `start` is injected so the schedule can be tested without ESLint.
+ *  @template {{ name: string, peakGb: number }} R
+ *  @param {R[]} runs
+ *  @param {number} capGb
+ *  @param {(run: R) => Promise<number>} start
+ *  @returns {Promise<Record<string, number>>} */
 export async function runWithinCap(runs, capGb, start) {
   const pending = [...runs];
+  /** @type {R[]} */
   const running = [];
+  /** @type {Record<string, number>} */
   const codes = {};
-  await new Promise((resolve, reject) => {
+  /** @type {Promise<void>} */
+  const drained = new Promise((resolve, reject) => {
     const pump = () => {
       if (pending.length === 0 && running.length === 0) { resolve(); return; }
       for (let run = nextToStart(pending, running, capGb); run; run = nextToStart(pending, running, capGb)) {
@@ -301,6 +403,7 @@ export async function runWithinCap(runs, capGb, start) {
     };
     pump();
   });
+  await drained;
   return codes;
 }
 
@@ -308,11 +411,15 @@ export async function runWithinCap(runs, capGb, start) {
 export const KEYED_ENV = /^(ESLINT|TSESTREE|TYPESCRIPT_ESLINT|TS_NODE|DEBUG$)/;
 
 /** The input of a lint run beyond the linted files: every tsconfig git sees, the lockfile, the record, and the type
- *  declarations the typed programs read from build output (packages/<p>/dist/**\/*.d.ts, git-ignored). */
+ *  declarations the typed programs read from build output (packages/<p>/dist/**\/*.d.ts, git-ignored).
+ *  @param {string} root
+ *  @returns {string[]} */
 export function extraInputs(root) {
   const seen = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, maxBuffer: 64 * 1024 * 1024 })
     .toString("utf8").split("\0").filter((f) => /(^|\/)tsconfig[^/]*\.json$/.test(f));
+  /** @type {string[]} */
   const dts = [];
+  /** @param {string} dir */
   const walk = (dir) => {
     for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
       const path = `${dir}/${entry.name}`;
@@ -326,7 +433,13 @@ export function extraInputs(root) {
   return [...seen, "package-lock.json", SUPPRESSIONS_FILE, ...dts].filter((f) => existsSync(join(root, f))).sort();
 }
 
-/** The cache key: a hash of the Node version, the keyed environment, and the path and bytes of every input file. */
+/** The cache key: a hash of the Node version, the keyed environment, and the path and bytes of every input file.
+ *  @param {string} root
+ *  @param {string[]} files
+ *  @param {NodeJS.ProcessEnv} env
+ *  @param {string} nodeVersion
+ *  @param {(file: string) => Uint8Array} [read]
+ *  @returns {string} */
 export function cacheKey(root, files, env, nodeVersion, read = (f) => readFileSync(join(root, f))) {
   const hash = createHash("sha256");
   hash.update(`lint-eslint cache v1\0${nodeVersion}\0`);
@@ -339,7 +452,10 @@ export function cacheKey(root, files, env, nodeVersion, read = (f) => readFileSy
 }
 
 /** This worktree's cache directory for `key`, in its own git directory; other keys' directories are deleted, and a
- *  group cache file that does not parse is deleted rather than used. Returns the directory. */
+ *  group cache file that does not parse is deleted rather than used. Returns the directory.
+ *  @param {string} gitDir
+ *  @param {string} key
+ *  @returns {string} */
 export function prepareCache(gitDir, key) {
   const parent = join(gitDir, "openrig-lint-eslint-cache");
   mkdirSync(parent, { recursive: true });
@@ -353,13 +469,19 @@ export function prepareCache(gitDir, key) {
 }
 
 /** The arguments that point one group at its file in the cache directory (content strategy: a checkout that rewrites a
- *  file with the same bytes keeps its entry). */
+ *  file with the same bytes keeps its entry).
+ *  @param {string} dir
+ *  @param {string} group
+ *  @returns {string[]} */
 export function cacheArgs(dir, group) {
   return ["--cache", "--cache-strategy", "content", "--cache-location", join(dir, `${group}.json`)];
 }
 
 /** How a run uses the cache and the cap: --prune rewrites the record from every group, so it runs one group at a time
- *  (cap 0, 1 shard) with no cache; --no-cache lints afresh; otherwise the cache, shard count and cap from the environment. */
+ *  (cap 0, 1 shard) with no cache; --no-cache lints afresh; otherwise the cache, shard count and cap from the environment.
+ *  @param {string[]} argv
+ *  @param {NodeJS.ProcessEnv} env
+ *  @returns {{ prune: boolean, useCache: boolean, capGb: number, daemonTestShards: number }} */
 export function runPlan(argv, env) {
   const prune = argv.includes("--prune");
   const capGb = prune ? 0 : memoryCapGb(env);
@@ -371,16 +493,23 @@ export function runPlan(argv, env) {
   };
 }
 
-/** A child's exit: its status, or 1 when it was killed or could not start (never read as a pass). */
+/** A child's exit: its status, or 1 when it was killed or could not start (never read as a pass).
+ *  @param {ChildResult} result
+ *  @returns {number} */
 export function exitOf(result) {
   if (result.error || result.signal || typeof result.status !== "number") return 1;
   return result.status;
 }
 
+/**
+ * @param {string[]} argv
+ * @returns {Promise<number>}
+ */
 async function main(argv) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const { prune, useCache, capGb, daemonTestShards } = runPlan(argv, process.env);
   const recordPath = join(root, SUPPRESSIONS_FILE);
+  /** @type {SuppressionRecord} */
   let record = JSON.parse(readFileSync(recordPath, "utf8"));
   const checked = checkRecord(root, record, argv, process.env);
   for (const line of checked.lines) (checked.code === 0 ? console.log : console.error)(line);
@@ -396,14 +525,17 @@ async function main(argv) {
     writeFileSync(recordPath, `${JSON.stringify(record, null, 2)}\n`);
   }
   const eslintPackage = createRequire(import.meta.url).resolve("eslint/package.json");
-  const eslintBin = join(dirname(eslintPackage), JSON.parse(readFileSync(eslintPackage, "utf8")).bin.eslint);
+  /** @type {{ bin: { eslint: string } }} */
+  const eslintManifest = JSON.parse(readFileSync(eslintPackage, "utf8"));
+  const eslintBin = join(dirname(eslintPackage), eslintManifest.bin.eslint);
   // The daemon test group's typed program needs more than node's default heap (measured: 4 GB ran out).
-  const env = { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=10240`.trim() };
+  const env = { ...process.env, NODE_OPTIONS: `${process.env["NODE_OPTIONS"] ?? ""} --max-old-space-size=10240`.trim() };
   const extra = eslintExtraArgs(prune);
   const started = Date.now();
   const files = lintableFiles(root);
   console.log(`lint:eslint: ${files.length} files git sees`);
   let worst = files.length === 0 ? 1 : 0;   // nothing to lint is a broken instrument, never a pass
+  /** @type {string | undefined} */
   let cacheDir;
   if (useCache) {
     const key = cacheKey(root, [...files, ...extraInputs(root)], process.env, process.version);
@@ -416,13 +548,16 @@ async function main(argv) {
     const at = run.args.indexOf("--");
     return { ...run, args: [...run.args.slice(0, at), ...cacheArgs(cacheDir, run.name), ...run.args.slice(at)] };
   });
+  /** @type {(run: LintRun) => Promise<number>} */
   const start = (run) => new Promise((resolve) => {
     const t0 = Date.now();
+    /** @type {Buffer[]} */
     const out = [];
     const child = spawn(process.execPath, [eslintBin, ...run.args], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.on("data", (d) => out.push(d));
     child.stderr.on("data", (d) => out.push(d));
     let ended = false;
+    /** @param {ChildResult} result */
     const done = (result) => {
       if (ended) return;   // an 'error' can be followed by 'close': report the run once
       ended = true;

@@ -14,7 +14,7 @@ const scripts = tracked.stdout.split("\0").filter(Boolean).filter((file) => {
   const buffer = Buffer.alloc(1024);
   let length;
   try { length = readSync(fd, buffer, 0, buffer.length, 0); } finally { closeSync(fd); }
-  const firstLine = buffer.toString("utf8", 0, length).split("\n", 1)[0];
+  const firstLine = buffer.toString("utf8", 0, length).split("\n", 1)[0] ?? "";
   return /^#!.*(?:^|[\s/])(?:ba|da|k|z|a)?sh(?:\s|$)/.test(firstLine);
 });
 if (scripts.length === 0) {
@@ -28,10 +28,11 @@ for (const file of scripts) {
   }
 }
 const checkerEnv = { ...process.env };
-delete checkerEnv.SHELLCHECK_OPTS;
+delete checkerEnv["SHELLCHECK_OPTS"];
+/** @type {string} */
 let checker;
 try { checker = await ensureShellcheck(); }
-catch (error) { console.error(`lint:shell: cannot provision ShellCheck: ${error.message}`); process.exit(1); }
+catch (error) { console.error(`lint:shell: cannot provision ShellCheck: ${error instanceof Error ? error.message : String(error)}`); process.exit(1); }
 const version = spawnSync(checker, ["--version"], { encoding: "utf8", env: checkerEnv });
 if (version.error || version.status !== 0 || !/^version: 0\.11\.0$/m.test(version.stdout)) {
   console.error("lint:shell: ShellCheck 0.11.0 is required", version.error ?? version.stderr);

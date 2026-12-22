@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { preparePythonLint } from "./python-lint-env.mjs";
 
+/** @import { SpawnSyncReturns } from "node:child_process" */
+
 export const MYPY_ENABLED_ERROR_CODES = [
   "truthy-bool",
   "truthy-iterable",
@@ -15,6 +17,10 @@ export const MYPY_ENABLED_ERROR_CODES = [
   "deprecated",
 ];
 
+/**
+ * @param {string} script
+ * @returns {string[]}
+ */
 export function mypyArgs(script) {
   return [
     "--strict",
@@ -26,10 +32,16 @@ export function mypyArgs(script) {
   ];
 }
 
+/**
+ * @param {string} line
+ * @returns {boolean}
+ */
 function pythonShebang(line) {
   if (!line.startsWith("#!")) return false;
-  const words = (line.slice(2).trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [])
-    .map((word) => word.replace(/(["'])(.*?)\1/g, "$2"));
+  /** @type {string[]} */
+  const rawWords = line.slice(2).trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
+  const words = rawWords.map((word) => word.replace(/(["'])(.*?)\1/g, "$2"));
+  /** @param {string | undefined} word */
   const isPython = (word) => /^(?:.*\/)?python(?:\d+(?:\.\d+)*)?$/.test(word ?? "");
   const interpreter = words.shift();
   if (isPython(interpreter)) return true;
@@ -68,7 +80,7 @@ function main() {
     const buffer = Buffer.alloc(1024);
     let length;
     try { length = readSync(fd, buffer, 0, buffer.length, 0); } finally { closeSync(fd); }
-    const firstLine = buffer.toString("utf8", 0, length).split("\n", 1)[0];
+    const firstLine = buffer.toString("utf8", 0, length).split("\n", 1)[0] ?? "";
     return pythonShebang(firstLine);
   });
   if (!scripts.length) {
@@ -76,6 +88,10 @@ function main() {
     process.exit(1);
   }
   console.log(`lint:python: checking ${scripts.length} tracked Python files`);
+  /**
+   * @param {SpawnSyncReturns<string | Buffer>} result
+   * @param {string} command
+   */
   function check(result, command) {
     if (result.error) console.error(`lint:python: cannot run ${command}: ${result.error.message}`);
     if (result.status !== 0) process.exit(result.status ?? 1);

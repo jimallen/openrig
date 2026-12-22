@@ -33,6 +33,7 @@ for (const project of projects) {
 test("the flag rejects an undeclared dictionary property, but accepts a declared one", () => {
   const file = join(repo, "index-signature-probe.ts");
   const options = { strict: true, noEmit: true, noPropertyAccessFromIndexSignature: true, skipLibCheck: true };
+  /** @param {string} source */
   const codes = (source) => {
     const host = ts.createCompilerHost(options);
     const { fileExists, readFile, getSourceFile } = host;

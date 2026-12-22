@@ -8,32 +8,48 @@ const envPath = join(root, ".cache", "python-lint");
 const bin = join(envPath, process.platform === "win32" ? "Scripts" : "bin");
 // The pinned PyYAML wheel lock covers these CPython minors; 3.15 has no wheel.
 // Literal executable names also keep the subprocess inventory bounded and auditable.
+/**
+ * @import { SpawnSyncOptions, SpawnSyncReturns } from "node:child_process"
+ * @typedef {(args: string[], options: SpawnSyncOptions) => SpawnSyncReturns<string | Buffer>} PythonRunner
+ * @typedef {{ minor: number, run: PythonRunner }} VersionedPython
+ * @typedef {{ [key: string]: string, HOME: string, XDG_CONFIG_HOME: string, XDG_CACHE_HOME: string, PIP_CONFIG_FILE: string, PYTHONNOUSERSITE: string, PYTHONDONTWRITEBYTECODE: string, PYRIGHT_PYTHON_IGNORE_WARNINGS: string, VIRTUAL_ENV: string, PATH: string }} PythonLintEnv
+ */
+/** @type {VersionedPython[]} */
 const versionedPythons = [
   { minor: 11, run: (args, options) => spawnSync("python3.11", args, options) },
   { minor: 12, run: (args, options) => spawnSync("python3.12", args, options) },
   { minor: 13, run: (args, options) => spawnSync("python3.13", args, options) },
   { minor: 14, run: (args, options) => spawnSync("python3.14", args, options) },
 ];
+/** @type {PythonRunner} */
 const unversionedPython = (args, options) => spawnSync("python3", args, options);
 
 // Tool-specific settings and user configuration cannot choose a different checker or suppress diagnostics.
+/**
+ * @param {NodeJS.ProcessEnv} [source]
+ * @returns {PythonLintEnv}
+ */
 export function pythonLintEnvironment(source = process.env) {
-  const env = {};
+  /** @type {Record<string, string>} */
+  const inherited = {};
   for (const [key, value] of Object.entries(source)) {
     if (/^(?:PYTHON|PYRIGHT_|MYPY|RUFF_|PIP_|NODE_|NPM_CONFIG_|npm_config_|CONDA_|VIRTUAL_ENV|XDG_|GIT_)/i.test(key) || key === "HOME") continue;
-    env[key] = value;
+    if (value === undefined) continue;
+    inherited[key] = value;
   }
-  env.HOME = join(envPath, "home");
-  env.XDG_CONFIG_HOME = join(envPath, "config");
-  env.XDG_CACHE_HOME = join(envPath, "cache");
-  env.PIP_CONFIG_FILE = process.platform === "win32" ? "NUL" : "/dev/null";
-  env.PYTHONNOUSERSITE = "1";
-  env.PYTHONDONTWRITEBYTECODE = "1";
-  // The Python wrapper's version-notice check calls PyPI; checker diagnostics remain enabled.
-  env.PYRIGHT_PYTHON_IGNORE_WARNINGS = "1";
-  env.VIRTUAL_ENV = envPath;
-  env.PATH = [bin, dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter);
-  return env;
+  return {
+    ...inherited,
+    HOME: join(envPath, "home"),
+    XDG_CONFIG_HOME: join(envPath, "config"),
+    XDG_CACHE_HOME: join(envPath, "cache"),
+    PIP_CONFIG_FILE: process.platform === "win32" ? "NUL" : "/dev/null",
+    PYTHONNOUSERSITE: "1",
+    PYTHONDONTWRITEBYTECODE: "1",
+    // The Python wrapper's version-notice check calls PyPI; checker diagnostics remain enabled.
+    PYRIGHT_PYTHON_IGNORE_WARNINGS: "1",
+    VIRTUAL_ENV: envPath,
+    PATH: [bin, dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter),
+  };
 }
 
 const setup = String.raw`
@@ -164,15 +180,16 @@ export function preparePythonLint({ explicitSetup = false } = {}) {
   mkdirSync(env.XDG_CONFIG_HOME, { recursive: true });
   mkdirSync(env.XDG_CACHE_HOME, { recursive: true });
   // Use the caller's PATH for discovery, but none of its Python-specific configuration.
-  const discoveryEnv = { ...env, PATH: process.env.PATH ?? env.PATH };
+  const discoveryEnv = { ...env, PATH: process.env["PATH"] ?? env.PATH };
   const candidates = [unversionedPython, ...versionedPythons.map(({ run }) => run)];
   const python = candidates.find((run) => {
     const probe = run(["-I", "-B", "-c", 'import sys; print(f"{sys.implementation.name} {sys.version_info.major}.{sys.version_info.minor}")'], { encoding: "utf8", env: discoveryEnv });
-    const match = /^cpython 3\.(\d+)\s*$/.exec(probe.stdout ?? "");
+    const match = /^cpython 3\.(\d+)\s*$/.exec(typeof probe.stdout === "string" ? probe.stdout : "");
     const minor = match ? Number(match[1]) : NaN;
     return probe.status === 0 && versionedPythons.some((supported) => supported.minor === minor);
   });
-  const supportedRange = `CPython 3.${versionedPythons[0].minor} through 3.${versionedPythons.at(-1).minor}`;
+  const supportedMinors = versionedPythons.map(({ minor }) => minor);
+  const supportedRange = `CPython 3.${Math.min(...supportedMinors)} through 3.${Math.max(...supportedMinors)}`;
   if (!python) {
     console.error(`lint:python: install ${supportedRange} with venv and pip and put its python3.X command on PATH, then run node scripts/run-python-lint.mjs --setup`);
     process.exit(1);

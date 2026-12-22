@@ -15,6 +15,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 test("untracked tool caches do not enter lint but tracked files and new source do", () => {
   const repo = mkdtempSync(join(tmpdir(), "aqsw-lint-"));
   try {
+    /** @param {...string} args */
     const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { env: hermeticGitEnv(), cwd: repo });
     git("init", "-q");
     writeFileSync(join(repo, ".gitignore"), readFileSync(join(root, ".gitignore")));

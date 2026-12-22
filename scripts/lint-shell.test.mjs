@@ -8,10 +8,14 @@ import { test } from "node:test";
 
 scrubInheritedGitEnv();
 
+/** @import { TestContext } from "node:test" */
+
 const gate = resolve("scripts/lint-shell.mjs");
+/** @param {TestContext} t */
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "openrig-shell-gate-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  /** @param {...string} args */
   const git = (...args) => {
     const result = spawnSync("git", args, { env: hermeticGitEnv(), cwd: root, encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
@@ -112,7 +116,7 @@ test("the gate uses its managed checker rather than a PATH executable", (t) => {
   writeFileSync(fake, `#!/bin/sh\nprintf x > '${marker}'\nexit 0\n`);
   chmodSync(fake, 0o755);
   writeFileSync(file, "#!/bin/sh\nprintf '%s\\n' ${HOME}\n");
-  const result = check({ PATH: `${bin}:${process.env.PATH}` });
+  const result = check({ PATH: `${bin}:${process.env["PATH"]}` });
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /SC2086/);
   assert.equal(existsSync(marker), false);

@@ -26,8 +26,13 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Positional census helper: classify every tracked `*tsconfig*.json` against the covered run-typechecks set.
  *  A file is covered if it is (a) directly in `covered`, (b) `tsconfig.base.json` with no `include`/`files`, or
- *  (c) a pure forwarding shim whose non-comment keys are strictly `["extends"]` pointing to a file in `covered`. */
+ *  (c) a pure forwarding shim whose non-comment keys are strictly `["extends"]` pointing to a file in `covered`.
+ *  @typedef {{ extends?: unknown, [key: string]: unknown }} TsconfigShape
+ *  @param {string[]} trackedFiles
+ *  @param {Set<string>} covered
+ *  @param {(file: string) => TsconfigShape} readJson */
 function classifyTsconfigs(trackedFiles, covered, readJson) {
+  /** @type {string[]} */
   const uncovered = [];
   let direct = 0;
   let shims = 0;
@@ -61,7 +66,12 @@ function classifyTsconfigs(trackedFiles, covered, readJson) {
   return { total: trackedFiles.length, direct, shims, base, uncovered };
 }
 
+/**
+ * @param {number} ms
+ * @param {Promise<unknown>} promise
+ */
 const within = (ms, promise) => {
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   return Promise.race([
     promise,
@@ -85,8 +95,8 @@ test("buildTypecheckJobs includes daemon-tests first plus all 4 package tsconfig
   assert.deepEqual(projects, DEFAULT_PROJECTS);
   const jobs = buildTypecheckJobs(projects, "/tsc");
   assert.equal(jobs.length, 13);
-  assert.equal(jobs[0].name, "daemon-tests");
-  assert.deepEqual(jobs[0].args, ["scripts/check-daemon-test-types.mjs"]);
+  assert.equal(jobs[0]?.name, "daemon-tests");
+  assert.deepEqual(jobs[0]?.args, ["scripts/check-daemon-test-types.mjs"]);
   assert.deepEqual(
     jobs.map((j) => j.name),
     ["daemon-tests", "daemon", "ui", "cli", "tui", "ui-tests", "ui-twin", "tui-tests", "cli-tests", "scripts-mts", "cli-scripts-mts", "hook-transport-types", "checkjs-skill-scripts"],
@@ -97,10 +107,11 @@ test("buildTypecheckJobs includes daemon-tests first plus all 4 package tsconfig
 });
 
 test("runJobsWithinConcurrency runs every job once, never exceeds limit, and collects non-zero exits", async () => {
-  const jobs = Array.from({ length: 8 }, (_, i) => ({ name: `j${i}` }));
+  const jobs = Array.from({ length: 8 }, (_, i) => ({ name: `j${i}`, args: [] }));
   for (const limit of [1, 3, 8]) {
     let active = 0;
     let peak = 0;
+    /** @type {string[]} */
     const ran = [];
     const codes = await runJobsWithinConcurrency(jobs, limit, (job) => {
       active += 1;
@@ -116,8 +127,8 @@ test("runJobsWithinConcurrency runs every job once, never exceeds limit, and col
     assert.deepEqual([...ran].sort(), jobs.map((j) => j.name).sort());
     assert.ok(peak <= limit, `peak ${peak} exceeded limit ${limit}`);
     if (limit === 1) assert.equal(peak, 1);
-    assert.equal(codes.j4, 2);
-    assert.equal(codes.j0, 0);
+    assert.equal(codes["j4"], 2);
+    assert.equal(codes["j0"], 0);
   }
   await assert.rejects(
     within(5_000, runJobsWithinConcurrency(jobs, 3, () => Promise.reject(new Error("spawn failed")))),
@@ -131,6 +142,7 @@ test("worstExitCode and main return non-zero on any failing project and 0 only w
   assert.equal(worstExitCode({ a: 0, b: 2, c: 1 }), 2);
   assert.equal(worstExitCode({ a: -1 }), 1);
 
+  /** @type {string[]} */
   const logsPass = [];
   const rcPass = await main(["--concurrency", "4"], {
     env: {},
@@ -140,7 +152,9 @@ test("worstExitCode and main return non-zero on any failing project and 0 only w
   assert.equal(rcPass, 0);
   assert.ok(logsPass.some((l) => /typecheck: PASS/.test(l)));
 
+  /** @type {string[]} */
   const logsFail = [];
+  /** @type {string[]} */
   const seen = [];
   const rcFail = await main(["--concurrency", "4"], {
     env: {},
@@ -165,6 +179,7 @@ test("exitOf fails closed on signal, spawn error, or non-zero status", () => {
 // workspaces-dizfe: positional census over every tracked tsconfig*.json so no project silently escapes the typecheck gate.
 test("positional tsconfig census flags unlisted projects, non-pure shims, and shims targeting uncovered projects (controls)", () => {
   const covered = new Set(["packages/ui/tsconfig.json", "packages/ui/tsconfig.twin.json"]);
+  /** @type {Record<string, { extends?: unknown, [key: string]: unknown }>} */
   const fixtures = {
     "tsconfig.base.json": { compilerOptions: { strict: true } },
     "packages/ui/tsconfig.json": { extends: "../../tsconfig.base.json", include: ["src"] },
@@ -174,7 +189,7 @@ test("positional tsconfig census flags unlisted projects, non-pure shims, and sh
     "packages/ui/custom-shim/tsconfig.json": { extends: "../tsconfig.twin.json", compilerOptions: { noUnusedLocals: false } },
     "packages/extra/sub/tsconfig.json": { extends: "../tsconfig.json" },
   };
-  const result = classifyTsconfigs(Object.keys(fixtures), covered, (f) => fixtures[f]);
+  const result = classifyTsconfigs(Object.keys(fixtures), covered, (f) => fixtures[f] ?? {});
   assert.equal(result.direct, 2);
   assert.equal(result.shims, 1);
   assert.equal(result.base, 1);

@@ -10,6 +10,9 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 scrubInheritedGitEnv();
 
 
+/** @import { TestContext } from "node:test" */
+
+/** @param {TestContext} t */
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "openrig-checker-tool-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -20,6 +23,10 @@ function fixture(t) {
   return { root, tool };
 }
 
+/**
+ * @param {string} tool
+ * @param {string} [prefix]
+ */
 function run(tool, prefix = "") {
   const source = `${prefix}\nconst { ensureShellcheck } = await import(${JSON.stringify(pathToFileURL(tool).href)});\ntry { await ensureShellcheck(); } catch (error) { console.error(error.message); process.exitCode = 1; }`;
   return spawnSync(process.execPath, ["--input-type=module", "-e", source], { encoding: "utf8" });

@@ -90,6 +90,25 @@
     "scripts/check-internal-leak-guard.test.mjs",
     "scripts/mirror-skills.mjs",
     "scripts/mirror-skills.test.mjs",
-    "scripts/vitest-sync-mirrors.mjs"
+    "scripts/vitest-sync-mirrors.mjs",
+    "eslint.config.mjs",
+    "scripts/lint-eslint.mjs",
+    "scripts/lint-eslint.test.mjs",
+    "scripts/lint-python.mjs",
+    "scripts/lint-python.test.mjs",
+    "scripts/lint-shell.mjs",
+    "scripts/lint-shell.test.mjs",
+    "scripts/lint-tool-cache.test.mjs",
+    "scripts/shellcheck-tool.mjs",
+    "scripts/shellcheck-tool.test.mjs",
+    "scripts/run-typechecks.mjs",
+    "scripts/run-typechecks.test.mjs",
+    "scripts/tsconfig-isolated-declarations.test.mjs",
+    "scripts/tsconfig-no-property-access.test.mjs",
+    "scripts/tsconfig-strict-flags.test.mjs",
+    "scripts/python-lint-env.mjs",
+    "scripts/run-python-lint.mjs",
+    "scripts/eslint-typed-files.test.mjs",
+    "scripts/typecheck-order.test.mjs"
   ]
 }

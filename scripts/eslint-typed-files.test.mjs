@@ -29,6 +29,11 @@ function trackedModuleFiles() {
     .split("\n").filter(Boolean).sort();
 }
 
+/**
+ * @param {ESLint} eslint
+ * @param {string} file
+ * @returns {Promise<boolean>}
+ */
 async function typeAware(eslint, file) {
   const config = await eslint.calculateConfigForFile(join(ROOT, file));
   const rule = config?.rules?.[TYPE_AWARE_RULE];
@@ -36,7 +41,11 @@ async function typeAware(eslint, file) {
   return severity === 2 || severity === "error";
 }
 
-/** The nearest tsconfig.json above `file`, the project it extends (if any), and whether its parsed file list names `file`. */
+/**
+ * The nearest tsconfig.json above `file`, the project it extends (if any), and whether its parsed file list names `file`.
+ * @param {string} file
+ * @returns {{ config: string | null, extendsProject: string | null, includes: boolean }}
+ */
 function nearestProject(file) {
   const abs = join(ROOT, file);
   const config = ts.findConfigFile(dirname(abs), ts.sys.fileExists, "tsconfig.json");

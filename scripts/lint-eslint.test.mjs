@@ -24,11 +24,54 @@ import {
 
 scrubInheritedGitEnv();
 
+/**
+ * @import { Linter } from "eslint"
+ * @import { SuppressionRecord } from "./lint-eslint.mjs"
+ */
+
+/**
+ * The one result ESLint returns when it lints a single text.
+ * @param {ESLint} eslint
+ * @param {string} code
+ * @param {{ filePath: string }} options
+ * @returns {Promise<ESLint.LintResult>}
+ */
+async function lintOne(eslint, code, options) {
+  const [result] = await eslint.lintText(code, options);
+  assert.ok(result, "ESLint returned no result for the probe");
+  return result;
+}
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** @type {Set<unknown>} */
 const OFF = new Set(["off", 0]);
 // Assembled from parts, as in gate-tiers.mjs, so this file's own lines never read as a suppression.
 const DISABLE_NEXT_LINE = ["eslint", "disable", "next", "line"].join("-");
+/**
+ * @param {unknown} value
+ * @returns {unknown}
+ */
 const severity = (value) => (Array.isArray(value) ? value[0] : value);
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+const isRecord = (value) => typeof value === "object" && value !== null;
+
+/**
+ * What typescript-eslint's own metadata says one of its rules extends (true: the core rule of the same name).
+ * @param {string} ruleName
+ * @returns {unknown}
+ */
+function extendsBaseRuleOf(ruleName) {
+  const plugin = tseslint.plugin;
+  if (!("rules" in plugin) || !isRecord(plugin.rules)) return undefined;
+  const rule = plugin.rules[ruleName];
+  if (!isRecord(rule) || !isRecord(rule["meta"])) return undefined;
+  const docs = rule["meta"]["docs"];
+  return isRecord(docs) ? docs["extendsBaseRule"] : undefined;
+}
 
 test("no config block turns a rule off, except typescript-eslint's own swap of core rules it covers", () => {
   // A preset block keeps its shipped name; one pulled in through `extends` is named "<our block> > <preset block>".
@@ -49,7 +92,7 @@ test("no config block turns a rule off, except typescript-eslint's own swap of c
       assert.ok(!rule.includes("/"), `${rule}: only a core rule may be swapped out`);
       // typescript-eslint's own metadata names the core rule each of its rules replaces (true: the same name).
       const replacedBy = Object.entries(rules).filter(([name, value]) => {
-        const extendsBase = tseslint.plugin.rules[name.replace(/^@typescript-eslint\//, "")]?.meta?.docs?.extendsBaseRule;
+        const extendsBase = extendsBaseRuleOf(name.replace(/^@typescript-eslint\//, ""));
         const base = extendsBase === true ? name.replace(/^@typescript-eslint\//, "") : extendsBase;
         return name.startsWith("@typescript-eslint/") && base === rule && !OFF.has(severity(value));
       });
@@ -97,8 +140,9 @@ test("inline directives have no effect: noInlineConfig is on and a disable comme
   assert.ok(config.some((b) => b.linterOptions?.noInlineConfig === true));
   const eslint = new ESLint({ cwd: ROOT });
   const filePath = join(ROOT, "scripts", "__wwb-inline-directive.mjs");
-  const [silenced] = await eslint.lintText(`// ${DISABLE_NEXT_LINE} no-unused-vars\nconst unused = 1;\n`, { filePath });
-  const [plain] = await eslint.lintText("const unused = 1;\n", { filePath });
+  const silenced = await lintOne(eslint, `// ${DISABLE_NEXT_LINE} no-unused-vars\nconst unused = 1;\n`, { filePath });
+  const plain = await lintOne(eslint, "const unused = 1;\n", { filePath });
+  /** @param {ESLint.LintResult} r */
   const rules = (r) => r.messages.map((m) => m.ruleId).filter(Boolean);
   assert.deepEqual(rules(plain), ["@typescript-eslint/no-unused-vars"], "control: the finding exists without a directive");
   assert.deepEqual(rules(silenced), rules(plain));
@@ -109,8 +153,9 @@ test("type-aware rules run on package sources (a floating promise in packages/tu
   const eslint = new ESLint({ cwd: ROOT });
   const filePath = join(ROOT, "packages", "tui", "src", "index.ts");
   const original = readFileSync(filePath, "utf8");
+  /** @param {string} code */
   const floating = async (code) =>
-    (await eslint.lintText(code, { filePath }))[0].messages.filter((m) => m.ruleId === "@typescript-eslint/no-floating-promises").length;
+    (await lintOne(eslint, code, { filePath })).messages.filter((m) => m.ruleId === "@typescript-eslint/no-floating-promises").length;
   const before = await floating(original);
   assert.equal(await floating(`${original}\nexport async function wwbProbe(): Promise<void> {}\nwwbProbe();\n`), before + 1);
 });
@@ -135,7 +180,7 @@ test("oi4t.23.3: eight zero-finding strict typed rules are enabled at error on T
     const name = `@typescript-eslint/${rule}`;
     assert.equal(severity(typed.rules[name]), 2, `${name} must be enabled at error on typed TypeScript`);
     assert.ok(javascript.rules[name] === undefined || OFF.has(severity(javascript.rules[name])), `${name} must stay off JavaScript`);
-    const [result] = await eslint.lintText(`${original}\n${snippet}`, { filePath });
+    const result = await lintOne(eslint, `${original}\n${snippet}`, { filePath });
     assert.ok(
       result.messages.some((m) => m.ruleId === name),
       `${name} control must fire on its forbidden construct (got: ${result.messages.map((m) => m.ruleId).join(", ")})`,
@@ -170,7 +215,12 @@ const ALL_TYPED_SAMPLES = [
 const ALL_NON_TEST_TYPED_SAMPLES = ALL_TYPED_SAMPLES.filter((rel) => !rel.includes("/test/"));
 const ALL_TEST_TYPED_SAMPLES = ALL_TYPED_SAMPLES.filter((rel) => rel.includes("/test/"));
 
+/** @type {Promise<void> | undefined} */
 let trackedTsIgnoredCheck;
+/**
+ * @param {ESLint} eslint
+ * @returns {Promise<void>}
+ */
 function assertNoTrackedTsFilesIgnored(eslint) {
   trackedTsIgnoredCheck ??= (async () => {
     const tracked = execFileSync("git", ["-c", "core.hooksPath=/dev/null", "ls-files", "--", "*.ts", "*.tsx", "*.mts", "*.cts"], {
@@ -193,7 +243,7 @@ function assertNoGlobalSourceOrTestIgnores() {
   const globalIgnoreBlocks = config.filter((b) => Array.isArray(b.ignores) && !b.files && !b.rules);
   assert.ok(globalIgnoreBlocks.length >= 1, "openrig/ignores global ignores block must exist");
   for (const block of globalIgnoreBlocks) {
-    for (const pat of block.ignores) {
+    for (const pat of block.ignores ?? []) {
       if (pat === "packages/daemon/assets/plugins/openrig-core/hooks/scripts/vendor/**") continue;
       assert.ok(
         typeof pat === "string"
@@ -205,16 +255,27 @@ function assertNoGlobalSourceOrTestIgnores() {
   }
 }
 
+/**
+ * @param {string} blockName
+ * @param {string[]} expectedFiles
+ * @returns {Linter.Config}
+ */
 function assertUniqueFullCoverageBlock(blockName, expectedFiles) {
   const matches = config.filter((b) => b.name === blockName);
   assert.equal(matches.length, 1, `expected exactly one ${blockName} config block`);
   const [block] = matches;
+  assert.ok(block, `no ${blockName} config block`);
   assert.deepEqual(block.files, expectedFiles, `${blockName}.files must cover the full expected glob set without omissions`);
   assert.ok(block.ignores === undefined || block.ignores.length === 0, `${blockName} must not declare ignores`);
   return block;
 }
 
+/**
+ * @param {string} ruleName
+ * @param {string[]} allowedBlockNames
+ */
 function assertNoUnexpectedRuleBlocks(ruleName, allowedBlockNames) {
+  /** @type {Set<string | undefined>} */
   const allowed = new Set(allowedBlockNames);
   const unexpected = config
     .filter((b) => b.rules && Object.prototype.hasOwnProperty.call(b.rules, ruleName) && !allowed.has(b.name))
@@ -222,6 +283,10 @@ function assertNoUnexpectedRuleBlocks(ruleName, allowedBlockNames) {
   assert.deepEqual(unexpected, [], `${ruleName} must only be configured in [${[...allowed].join(", ")}], found in: ${unexpected.join(", ")}`);
 }
 
+/**
+ * @param {ESLint} eslint
+ * @param {string} ruleName
+ */
 async function assertFullTsPatternRulePinned(eslint, ruleName) {
   assertNoGlobalSourceOrTestIgnores();
   await assertNoTrackedTsFilesIgnored(eslint);
@@ -236,6 +301,11 @@ async function assertFullTsPatternRulePinned(eslint, ruleName) {
   }
 }
 
+/**
+ * @param {ESLint} eslint
+ * @param {string} ruleName
+ * @param {{ allowedOverrideBlocks?: string[], exactRuleValue?: unknown }} [options]
+ */
 async function assertFullTypedRulePinned(eslint, ruleName, { allowedOverrideBlocks = [], exactRuleValue = "error" } = {}) {
   assertNoGlobalSourceOrTestIgnores();
   await assertNoTrackedTsFilesIgnored(eslint);
@@ -259,7 +329,7 @@ test("oi4t.23.455: no-confusing-void-expression is enabled at error across all t
   await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nexport function oi4tVoidArrowProbe(fn: () => void): () => void { return () => fn(); }\n`,
     { filePath: probeFile },
   );
@@ -272,7 +342,7 @@ test("oi4t.23.457: no-unnecessary-condition is enabled at error across all typed
   await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nexport function oi4tUncondProbe(x: { a: number }): number { return x?.a ?? 0; }\n`,
     { filePath: probeFile },
   );
@@ -290,7 +360,7 @@ test("oi4t.23.456: no-empty-function is enabled at error across all TypeScript f
   await assertFullTsPatternRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nexport function oi4tEmptyFnProbe(): void {}\n`,
     { filePath: probeFile },
   );
@@ -303,7 +373,7 @@ test("oi4t.23.467: unified-signatures is enabled at error across all TypeScript 
   await assertFullTsPatternRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nexport function oi4tUnifiedProbe(x: string): boolean;\nexport function oi4tUnifiedProbe(x: number): boolean;\nexport function oi4tUnifiedProbe(x: string | number): boolean { return typeof x === "string"; }\n`,
     { filePath: probeFile },
   );
@@ -316,7 +386,7 @@ test("oi4t.23.459: no-meaningless-void-operator is enabled at error across all t
   await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/adapters/code-mode-executor.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nexport function oi4tVoidOpProbe(fn: () => void): void { void fn(); }\n`,
     { filePath: probeFile },
   );
@@ -329,7 +399,7 @@ test("oi4t.23.460: no-unnecessary-boolean-literal-compare is enabled at error ac
   await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nexport function oi4tBoolProbe(flag: boolean): boolean { return flag === true; }\n`,
     { filePath: probeFile },
   );
@@ -345,7 +415,7 @@ test("oi4t.23.458: dot-notation is strict on all non-test typed files, relaxed o
     allowPrivateClassPropertyAccess: true,
     allowProtectedClassPropertyAccess: true,
   }], "openrig/dot-notation-test must relax only private and protected property access");
-  for (const pat of testBlock.files) {
+  for (const pat of testBlock.files ?? []) {
     assert.ok(typeof pat === "string" && pat.includes("/test/") && !pat.includes("/src/"), `src glob must never land in openrig/dot-notation-test: ${String(pat)}`);
   }
   for (const rel of ALL_NON_TEST_TYPED_SAMPLES) {
@@ -363,24 +433,24 @@ test("oi4t.23.458: dot-notation is strict on all non-test typed files, relaxed o
   }
   const srcProbeFile = join(ROOT, "packages/cli/src/commands/bootstrap.ts");
   const srcOriginal = readFileSync(srcProbeFile, "utf8");
-  const [srcPublicRes] = await eslint.lintText(
+  const srcPublicRes = await lintOne(eslint,
     `${srcOriginal}\nexport function oi4tDotSrcPub(o: { foo: number }): number { return o["foo"]; }\n`,
     { filePath: srcProbeFile },
   );
   assert.ok(srcPublicRes.messages.some((m) => m.ruleId === ruleName), `${ruleName} must fire on public bracket access in src`);
-  const [srcPrivateRes] = await eslint.lintText(
+  const srcPrivateRes = await lintOne(eslint,
     `${srcOriginal}\nclass Oi4tDotPriv { private secret = 1; } export function oi4tDotSrcPriv(c: Oi4tDotPriv): number { return c["secret"]; }\n`,
     { filePath: srcProbeFile },
   );
   assert.ok(srcPrivateRes.messages.some((m) => m.ruleId === ruleName), `${ruleName} must fire on private bracket access in src`);
   const testProbeFile = join(ROOT, "packages/cli/test/mcp-server.test.ts");
   const testOriginal = readFileSync(testProbeFile, "utf8");
-  const [testPublicRes] = await eslint.lintText(
+  const testPublicRes = await lintOne(eslint,
     `${testOriginal}\nexport function oi4tDotTestPub(o: { foo: number }): number { return o["foo"]; }\n`,
     { filePath: testProbeFile },
   );
   assert.ok(testPublicRes.messages.some((m) => m.ruleId === ruleName), `${ruleName} must fire on public bracket access in test`);
-  const [testPrivateRes] = await eslint.lintText(
+  const testPrivateRes = await lintOne(eslint,
     `${testOriginal}\nclass Oi4tDotPrivT { private secret = 1; } export function oi4tDotTestPriv(c: Oi4tDotPrivT): number { return c["secret"]; }\n`,
     { filePath: testProbeFile },
   );
@@ -393,7 +463,7 @@ test("oi4t.23.465: prefer-nullish-coalescing is enabled at error across all type
   await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nexport function oi4tPncProbe(x: { a: number } | undefined, y: { a: number }): { a: number } { return x || y; }\n`,
     { filePath: probeFile },
   );
@@ -408,7 +478,7 @@ test("oi4t.23.466: prefer-optional-chain is enabled at error across all typed fi
   assert.ok(untypedRootTs.rules[ruleName] === undefined || OFF.has(severity(untypedRootTs.rules[ruleName])), `${ruleName} must stay off untyped config TS`);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nexport function oi4tPocProbe(x: { a?: number } | undefined): boolean { return Boolean(x && x.a); }\n`,
     { filePath: probeFile },
   );
@@ -472,14 +542,14 @@ test("oi4t.23.464: no-unnecessary-type-parameters covers all typed files in open
     assert.equal(severity(cfgFor508.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${relPath}`);
   }
 
-  const [resNewlyCovered] = await eslint.lintText(
+  const resNewlyCovered = await lintOne(eslint,
     "export function _probeTypeParam<T>(x: T): void { void x; }\n",
     { filePath: join(ROOT, "packages/daemon/src/startup.ts") },
   );
   assert.ok(resNewlyCovered.messages.some((m) => m.ruleId === ruleName), `expected ${ruleName} control to fire on newly covered file`);
   const probeFile = join(ROOT, "packages/daemon/src/domain/stored-json.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [resStoredJson] = await eslint.lintText(
+  const resStoredJson = await lintOne(eslint,
     `${original}\nexport function oi4tTparamProbe<T>(raw: string): T { return JSON.parse(raw) as T; }\n`,
     { filePath: probeFile },
   );
@@ -1589,9 +1659,11 @@ test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off 
     const cfg = await eslint.calculateConfigForFile(absPath);
     assert.equal(severity(cfg.rules[rule]), 2, `${rule} must be enabled at error on cohort file ${relPath}`);
   }
-  const samplePath = join(ROOT, NO_NON_NULL_ASSERTION_FILES[0]);
+  const sampleFile = NO_NON_NULL_ASSERTION_FILES[0];
+  assert.ok(sampleFile, "control: the cohort names at least one file");
+  const samplePath = join(ROOT, sampleFile);
   const original = readFileSync(samplePath, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nconst oi4tMaybe: string | undefined = undefined;\nexport const oi4tBang: string = oi4tMaybe!;\n`,
     { filePath: samplePath },
   );
@@ -1605,6 +1677,7 @@ test("every file goes to exactly one group, by folder, the rest to `rest`; a gro
   const files = ["packages/daemon/src/a.ts", "packages/daemon/test/b.test.ts", "packages/daemon/scripts/c.mjs",
     "packages/cli/src/d.ts", "packages/tui/src/e.ts", "packages/cli-extra/f.ts", "scripts/g.mjs"];
   const runs = groupRuns(files, ["--max-warnings", "0"]);
+  /** @param {{ args: string[] }} run */
   const filesOf = (run) => run.args.slice(run.args.indexOf("--") + 1);
   for (const run of runs) assert.deepEqual(run.args.slice(0, 3), ["--max-warnings", "0", "--"]);
   assert.deepEqual(Object.fromEntries(runs.map((r) => [r.name, filesOf(r)])), {
@@ -1621,10 +1694,13 @@ test("every file goes to exactly one group, by folder, the rest to `rest`; a gro
 test("the linted files are the ones git sees: an untracked new file is in, git-ignored build output is out", () => {
   const repo = mkdtempSync(join(tmpdir(), "wwb-lintable-"));
   try {
+    /** @param {...string} args */
     const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { env: hermeticGitEnv(), cwd: repo });
     git("init", "-q");
     writeFileSync(join(repo, ".gitignore"), "dist/\n");
-    for (const [path, text] of [["src/a.ts", "x"], ["src/new.mjs", "x"], ["dist/out.js", "x"], ["notes.md", "x"]]) {
+    /** @type {[string, string][]} */
+    const sources = [["src/a.ts", "x"], ["src/new.mjs", "x"], ["dist/out.js", "x"], ["notes.md", "x"]];
+    for (const [path, text] of sources) {
       mkdirSync(dirname(join(repo, path)), { recursive: true });
       writeFileSync(join(repo, path), text);
     }
@@ -1687,8 +1763,13 @@ test("a rename carries its old entries: equal or lower passes, any rise, new rul
 test("renamedSince reads git's renames between the merge base and the working tree; checkRecord uses them", () => {
   const repo = mkdtempSync(join(tmpdir(), "wwb-rename-"));
   try {
+    /** @param {...string} args */
     const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args],
       { env: hermeticGitEnv(), cwd: repo, encoding: "utf8" });
+    /**
+     * @param {string} path
+     * @param {string} text
+     */
     const write = (path, text) => {
       mkdirSync(dirname(join(repo, path)), { recursive: true });
       writeFileSync(join(repo, path), text);
@@ -1700,7 +1781,9 @@ test("renamedSince reads git's renames between the merge base and the working tr
     git("add", "."); git("commit", "-q", "-m", "the linter and a recorded file");
     git("branch", "release-1");
     git("checkout", "-q", "-b", "unit");
+    /** @param {string[]} args */
     const rawGit = (args) => execFileSync("git", args, { env: hermeticGitEnv(), cwd: repo, encoding: "utf8" });
+    /** @param {SuppressionRecord} record */
     const run = (record) => checkRecord(repo, record, [], {});
     assert.deepEqual(renamedSince(rawGit, git("merge-base", "release-1", "HEAD").trim()), {}, "control: no rename yet");
     // The move: a pure rename, staged and not committed, with its record key renamed and its count unchanged.
@@ -1711,7 +1794,7 @@ test("renamedSince reads git's renames between the merge base and the working tr
     const moved = { "src/sub/a.ts": { "no-floating-promises": { count: 2 } } };
     const passed = run(moved);
     assert.equal(passed.code, 0);
-    assert.match(passed.lines[0], /1 renamed file compared with its old path/);
+    assert.match(passed.lines[0] ?? "", /1 renamed file compared with its old path/);
     assert.equal(run({ "src/sub/a.ts": { "no-floating-promises": { count: 1 } } }).code, 0, "a lower count after the move passes");
     const raisedMove = run({ "src/sub/a.ts": { "no-floating-promises": { count: 3 } } });
     assert.equal(raisedMove.code, 1, "a rename that raises a count fails");
@@ -1737,8 +1820,13 @@ test("the base is --base, else the environment variable, else the highest releas
 test("a change that adds a finding and raises its record entry fails against the record committed at the merge base", () => {
   const repo = mkdtempSync(join(tmpdir(), "wwb-base-"));
   try {
+    /** @param {...string} args */
     const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args],
       { env: hermeticGitEnv(), cwd: repo, encoding: "utf8" });
+    /**
+     * @param {string} path
+     * @param {string} text
+     */
     const write = (path, text) => {
       mkdirSync(dirname(join(repo, path)), { recursive: true });
       writeFileSync(join(repo, path), text);
@@ -1769,7 +1857,7 @@ test("a change that adds a finding and raises its record entry fails against the
     // A base that predates the linter has no record: the range adds it.
     const introduced = checkRecord(repo, raised, ["--base", preLinter], {});
     assert.equal(introduced.code, 0);
-    assert.match(introduced.lines[0], /predates the linter/);
+    assert.match(introduced.lines[0] ?? "", /predates the linter/);
     // No base, or a base with the linter and no record, refuses the run (exit 2): never skipped.
     assert.equal(checkRecord(repo, raised, ["--base", "no-such-ref"], {}).code, 2);
     assert.equal(checkRecord(repo, raised, [], { [BASE_ENV]: "no-such-ref" }).code, 2);
@@ -1780,7 +1868,7 @@ test("a change that adds a finding and raises its record entry fails against the
     // HEAD on that commit, so the merge base is the commit itself.
     const refused = checkRecord(repo, raised, ["--base", "broken"], {});
     assert.equal(refused.code, 2);
-    assert.match(refused.lines[0], /has scripts\/lint-eslint\.mjs but no eslint-suppressions\.json/);
+    assert.match(refused.lines[0] ?? "", /has scripts\/lint-eslint\.mjs but no eslint-suppressions\.json/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
@@ -1789,11 +1877,13 @@ test("a change that adds a finding and raises its record entry fails against the
 test("the run stops on a raised record (exit 1) and on no base (exit 2) before ESLint starts", () => {
   const repo = mkdtempSync(join(tmpdir(), "wwb-run-"));
   try {
+    /** @param {...string} args */
     const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args],
       { env: hermeticGitEnv(), cwd: repo, encoding: "utf8" });
     mkdirSync(join(repo, "scripts"));
     writeFileSync(join(repo, "scripts", "lint-eslint.mjs"), readFileSync(join(ROOT, "scripts", "lint-eslint.mjs")));
     writeFileSync(join(repo, "src.ts"), "x\n");
+    /** @param {number} count */
     const record = (count) => writeFileSync(join(repo, SUPPRESSIONS_FILE), JSON.stringify({ "src.ts": { "no-empty": { count } } }));
     record(1);
     git("init", "-q", "-b", "release-1"); git("add", "."); git("commit", "-q", "-m", "base");
@@ -1802,6 +1892,7 @@ test("the run stops on a raised record (exit 1) and on no base (exit 2) before E
     // No eslint is installed here: a run that gets past the record check fails to resolve it (and an uncaught throw also
     // exits 1), so each stop is checked by its message as well as its exit.
     const pastTheCheck = /Cannot find module 'eslint\/package\.json'/;
+    /** @param {...string} args */
     const run = (...args) => spawnSync(process.execPath, ["scripts/lint-eslint.mjs", ...args], { cwd: repo, encoding: "utf8" });
     const raised = run();
     assert.equal(raised.status, 1, raised.stderr);
@@ -1822,6 +1913,10 @@ test("the run stops on a raised record (exit 1) and on no base (exit 2) before E
 });
 
 test("groups start largest first while their peaks fit the cap; a group over the cap runs alone; cap 0 is one at a time", () => {
+  /**
+   * @param {string} name
+   * @param {number} peakGb
+   */
   const run = (name, peakGb) => ({ name, peakGb });
   const [a, b, c, d] = [run("a", 6), run("b", 3), run("c", 2.5), run("d", 1)];
   assert.equal(nextToStart([b, a, c], [], 12), a, "largest first");
@@ -1839,7 +1934,12 @@ test("groups start largest first while their peaks fit the cap; a group over the
 
 /** `promise`, or a rejection after `ms`: a schedule that never starts a group, or loses one, would otherwise leave the row
  *  pending, and a test-level timeout cancels every later test in the file too. */
+/**
+ * @param {number} ms
+ * @param {Promise<unknown>} promise
+ */
 const within = (ms, promise) => {
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
   return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`still pending after ${ms} ms`)), ms); })])
     .finally(() => clearTimeout(timer));
@@ -1852,6 +1952,7 @@ test("runWithinCap runs every group once, never above the cap, and returns each 
     let most = 0;
     let concurrent = 0;
     let mostConcurrent = 0;
+    /** @type {string[]} */
     const started = [];
     const codes = await within(10_000, runWithinCap(runs, cap, (run) => {
       started.push(run.name);
@@ -1879,7 +1980,12 @@ test("the memory cap is a positive number of GB from the environment, else the d
 
 test("the cache key changes with any input byte, file, the Node version or a keyed variable, and with nothing else", () => {
   const files = { "a.ts": "x", "b.ts": "y" };
-  const key = (fs, env = {}, node = "v22.0.0") => cacheKey("/r", Object.keys(fs), env, node, (f) => Buffer.from(fs[f]));
+  /**
+   * @param {Record<string, string>} fs
+   * @param {NodeJS.ProcessEnv} [env]
+   * @param {string} [node]
+   */
+  const key = (fs, env = {}, node = "v22.0.0") => cacheKey("/r", Object.keys(fs), env, node, (f) => Buffer.from(fs[f] ?? ""));
   const base = key(files);
   assert.equal(key({ "b.ts": "y", "a.ts": "x" }), base, "control: file order does not matter");
   assert.equal(key(files, { HOME: "/elsewhere", PATH: "/x" }), base, "control: an unrelated variable does not matter");
@@ -1918,6 +2024,7 @@ test("the cache directory keeps only the current key, in the worktree's git dire
 test("the cache input also holds every tsconfig, the lockfile, the record and the dist type declarations", () => {
   const repo = mkdtempSync(join(tmpdir(), "k41-inputs-"));
   try {
+    /** @param {...string} args */
     const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { env: hermeticGitEnv(), cwd: repo });
     git("init", "-q");
     writeFileSync(join(repo, ".gitignore"), "dist/\nnode_modules/\n");
@@ -1955,6 +2062,7 @@ test("daemon-test sharding splits large file sets into exact disjoint shards and
   const large = Array.from({ length: DAEMON_TEST_SHARD_MIN_FILES + 5 }, (_, i) => `packages/daemon/test/f${String(i).padStart(4, "0")}.test.ts`);
   const sharded = groupRuns(large, ["--max-warnings", "0"], { daemonTestShards: 3 });
   assert.deepEqual(sharded.map((r) => r.name), ["daemon-test-1", "daemon-test-2", "daemon-test-3"]);
+  /** @param {{ args: string[] }} r */
   const filesOf = (r) => r.args.slice(r.args.indexOf("--") + 1);
   const union = sharded.flatMap(filesOf);
   assert.equal(new Set(union).size, union.length, "no file may appear in two shards");
@@ -1975,7 +2083,7 @@ test("oi4t.23.461: no-unnecessary-template-expression is enabled at error across
   await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nexport const oi4tNteProbe = \`\${"a"}\`;\n`,
     { filePath: probeFile },
   );
@@ -1991,7 +2099,7 @@ test("oi4t.23.462: no-unnecessary-type-arguments is enabled at error across all 
   await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nfunction oi4tNtaHelper<T = string>(x: T): T { return x; }\nexport const oi4tNtaProbe = oi4tNtaHelper<string>("a");\n`,
     { filePath: probeFile },
   );
@@ -2007,7 +2115,7 @@ test("oi4t.23.463: no-unnecessary-type-conversion is enabled at error across all
   await assertFullTypedRulePinned(eslint, ruleName);
   const probeFile = join(ROOT, "packages/daemon/src/server.ts");
   const original = readFileSync(probeFile, "utf8");
-  const [result] = await eslint.lintText(
+  const result = await lintOne(eslint,
     `${original}\nexport function oi4tNtcProbe(s: string): string { return String(s); }\n`,
     { filePath: probeFile },
   );

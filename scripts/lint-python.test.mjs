@@ -34,10 +34,14 @@ try {
   rmSync(toolsRoot, { recursive: true, force: true });
   throw error;
 }
+/** @import { TestContext } from "node:test" */
+
 const gate = join(toolsRoot, "scripts/lint-python.mjs");
+/** @param {TestContext} t */
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "python-gate-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  /** @param {...string} args */
   const git = (...args) => {
     const result = spawnSync("git", args, { env: hermeticGitEnv(), cwd: root, encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
@@ -45,7 +49,12 @@ function fixture(t) {
   git("init", "-q");
   writeFileSync(join(root, "pyproject.toml"), '[tool.mypy]\npython_version = "3.10"\n');
   writeFileSync(join(root, "pyrightconfig.json"), JSON.stringify({ typeCheckingMode: "strict", pythonVersion: "3.9", include: ["plain.py"] }));
+  /**
+   * @param {string} name
+   * @param {string} text
+   */
   const write = (name, text) => writeFileSync(join(root, name), text);
+  /** @param {...string} names */
   const track = (...names) => git("add", "--", ...names);
   const run = (env = process.env) => spawnSync(process.execPath, [gate], { cwd: root, env, encoding: "utf8", timeout: 120_000 });
   return { root, write, track, run };
@@ -53,7 +62,7 @@ function fixture(t) {
 
 test("the repository Python policy keeps only the approved Ruff exclusions", () => {
   const bin = join(toolsRoot, ".cache/python-lint", process.platform === "win32" ? "Scripts" : "bin");
-  const env = { ...process.env, PATH: [bin, process.env.PATH].join(delimiter) };
+  const env = { ...process.env, PATH: [bin, process.env["PATH"]].join(delimiter) };
   const args = ["-I", "-c", "import json, sys, tomllib; print(json.dumps(tomllib.load(open(sys.argv[1], 'rb'))))", resolve("ruff.toml")];
   const parsed = process.platform === "win32" ? spawnSync("python", args, { encoding: "utf8", env }) : spawnSync("python3", args, { encoding: "utf8", env });
   assert.equal(parsed.status, 0, parsed.stderr);
@@ -94,7 +103,7 @@ test("the repository Python policy keeps only the approved Ruff exclusions", () 
 
 test("oi4t.23.451: all eight optional mypy error codes reject their scratch defect and fail the gate", (t) => {
   const bin = join(toolsRoot, ".cache/python-lint", process.platform === "win32" ? "Scripts" : "bin");
-  const env = { ...process.env, PATH: [bin, process.env.PATH].join(delimiter) };
+  const env = { ...process.env, PATH: [bin, process.env["PATH"]].join(delimiter) };
   const root = mkdtempSync(join(tmpdir(), "python-mypy-optional-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, "pyproject.toml"), '[tool.mypy]\npython_version = "3.10"\n');
@@ -142,14 +151,21 @@ test("oi4t.23.451: all eight optional mypy error codes reject their scratch defe
     },
   ];
 
+  /**
+   * @param {string[]} args
+   * @param {string} codeToDrop
+   */
   const dropSingleCode = (args, codeToDrop) => {
+    /** @type {string[]} */
     const out = [];
     for (let i = 0; i < args.length; i += 1) {
-      if (args[i] === "--enable-error-code" && args[i + 1] === codeToDrop) {
+      const arg = args[i];
+      if (arg === undefined) continue;
+      if (arg === "--enable-error-code" && args[i + 1] === codeToDrop) {
         i += 1;
         continue;
       }
-      out.push(args[i]);
+      out.push(arg);
     }
     return out;
   };
@@ -188,9 +204,10 @@ test("the repository Ruff policy enables PT, Q, INP, and non-conflicting COM fin
   const file = join(root, "sample.py");
   writeFileSync(file, "import unittest\n\nclass TestExample(unittest.TestCase):\n    def test_equal(self):\n        self.assertEqual('ok', 'ok')\n\nvalues = (1, 2, 3,)\n");
   const bin = join(toolsRoot, ".cache/python-lint", process.platform === "win32" ? "Scripts" : "bin");
-  const env = { ...process.env, PATH: [bin, process.env.PATH].join(delimiter) };
+  const env = { ...process.env, PATH: [bin, process.env["PATH"]].join(delimiter) };
   const result = spawnSync("ruff", ["check", "--config", resolve("ruff.toml"), "--no-cache", "--output-format", "json", file], { encoding: "utf8", env });
   assert.equal(result.status, 1, result.stderr);
+  /** @type {{ code: string }[]} */
   const findings = JSON.parse(result.stdout);
   for (const code of ["PT009", "Q000", "INP001", "COM819"]) {
     assert.ok(findings.some((finding) => finding.code === code), `${code} must be enabled`);
@@ -306,6 +323,7 @@ test("Python lint selects a supported version when unsupported python3 is first"
   const versionMatch = /^version\s*=\s*(3\.\d+)\./m.exec(readFileSync(join(toolsRoot, ".cache/python-lint/pyvenv.cfg"), "utf8"));
   assert.ok(versionMatch, "expected the prepared environment to record its Python version");
   const version = versionMatch[1];
+  assert.ok(version, "expected the prepared environment to record its Python minor version");
   symlinkSync(python, join(root, `path-bin/python${version}`));
   const supported = spawnSync(process.execPath, [wrapper, "--setup"], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
   assert.equal(supported.status, 0, supported.stdout + supported.stderr);
@@ -512,7 +530,7 @@ test("a changed lock cannot make the test suite refresh its checkout wheel cache
   const index = join(root, "index");
   mkdirSync(index);
   for (const wheel of readdirSync(cache).filter((name) => name.endsWith(".whl"))) {
-    const directory = join(index, wheel.split("-")[0].replace(/[-_.]+/g, "-").toLowerCase());
+    const directory = join(index, (wheel.split("-")[0] ?? "").replace(/[-_.]+/g, "-").toLowerCase());
     mkdirSync(directory, { recursive: true });
     appendFileSync(join(directory, "index.html"), `<a href="${pathToFileURL(join(cache, wheel)).href}">${wheel}</a>\n`);
   }
@@ -522,7 +540,7 @@ test("a changed lock cannot make the test suite refresh its checkout wheel cache
   assert.notEqual(local, original);
   writeFileSync(provider, local);
   const childEnv = { ...process.env };
-  delete childEnv.NODE_TEST_CONTEXT;
+  delete childEnv["NODE_TEST_CONTEXT"];
   const result = spawnSync(process.execPath, ["--test", "--test-name-pattern=a primed checkout supplies", "scripts/lint-python.test.mjs"],
     { cwd: root, env: childEnv, encoding: "utf8", timeout: 240_000 });
   assert.notEqual(result.status, 0, `a stale lock must be refused: ${result.stdout}${result.stderr}`);
@@ -580,7 +598,7 @@ test("an ordinary run refuses an empty cache without fetching", (t) => {
   mkdirSync(index);
   const wheels = join(toolsRoot, ".cache/python-lint-wheels");
   for (const wheel of readdirSync(wheels).filter((name) => name.endsWith(".whl"))) {
-    const directory = join(index, wheel.split("-")[0].replace(/[-_.]+/g, "-").toLowerCase());
+    const directory = join(index, (wheel.split("-")[0] ?? "").replace(/[-_.]+/g, "-").toLowerCase());
     mkdirSync(directory, { recursive: true });
     appendFileSync(join(directory, "index.html"), `<a href="${pathToFileURL(join(wheels, wheel)).href}">${wheel}</a>\n`);
   }
@@ -634,6 +652,7 @@ test("a changed wheel lock requires explicit setup and failed refresh preserves 
   writeFileSync(configFile, config);
   cpSync(join(toolsRoot, ".cache/python-lint-wheels"), join(root, ".cache/python-lint-wheels"), { recursive: true });
   const env = { ...process.env, HTTPS_PROXY: "http://127.0.0.1:9", HTTP_PROXY: "http://127.0.0.1:9", ALL_PROXY: "http://127.0.0.1:9", NO_PROXY: "", no_proxy: "" };
+  /** @param {string[]} [args] */
   const run = (args = []) => spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs"), ...args], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
   let result = run(["--setup"]);
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -651,7 +670,7 @@ test("a changed wheel lock requires explicit setup and failed refresh preserves 
   const index = join(root, "index");
   mkdirSync(index);
   for (const wheel of readdirSync(cache).filter((name) => name.endsWith(".whl"))) {
-    const project = wheel.split("-")[0].replace(/[-_.]+/g, "-").toLowerCase();
+    const project = (wheel.split("-")[0] ?? "").replace(/[-_.]+/g, "-").toLowerCase();
     const directory = join(index, project);
     mkdirSync(directory, { recursive: true });
     const link = pathToFileURL(join(cache, wheel)).href;
@@ -694,6 +713,10 @@ test("a changed wheel lock requires explicit setup and failed refresh preserves 
   result = run(["--setup"]);
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
+/**
+ * @param {TestContext} t
+ * @param {{ createVenv?: boolean }} [options]
+ */
 function staleProbeFixture(t, { createVenv = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "python-stale-probe-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -706,6 +729,10 @@ function staleProbeFixture(t, { createVenv = true } = {}) {
   return {
     root,
     python: join(root, ".cache/python-lint/bin/python"),
+    /**
+     * @param {string[]} [args]
+     * @param {Record<string, string>} [extraEnv]
+     */
     run: (args = [], extraEnv = {}) => spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs"), ...args], {
       cwd: root, env: { ...process.env, ...extraEnv }, encoding: "utf8", timeout: 30_000,
     }),

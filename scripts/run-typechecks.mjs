@@ -13,6 +13,13 @@ export const CONCURRENCY_ENV = "TYPECHECK_CONCURRENCY";
 export const DEFAULT_CONCURRENCY = 4;
 export const MAX_CONCURRENCY = 8;
 
+/**
+ * @typedef {{ name: string, args: string[] }} TypecheckJob
+ * @typedef {{ error?: Error | null, signal?: NodeJS.Signals | null, status?: number | null }} ChildResult
+ * @typedef {(job: TypecheckJob) => number | Promise<number>} StartJob
+ * @typedef {{ env?: NodeJS.ProcessEnv, start?: StartJob, log?: (message: string) => void }} MainOptions
+ */
+
 export const DEFAULT_PROJECTS = [
   "packages/daemon/tsconfig.json",
   "packages/ui/tsconfig.json",
@@ -34,12 +41,19 @@ export const TEST_TYPECHECK_PROJECTS = [
   { name: "checkjs-skill-scripts", project: "tsconfig.checkjs-skill-scripts.json" },
 ];
 
-/** Parse a bounded concurrency in 1..MAX_CONCURRENCY from CLI or env. */
+/**
+ * Parse a bounded concurrency in 1..MAX_CONCURRENCY from CLI or env.
+ * @param {string[]} argv
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {number}
+ */
 export function resolveConcurrency(argv, env) {
+  /** @type {string | undefined} */
   let raw;
   let fromCli = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === undefined) continue;
     if (arg === "--concurrency") {
       fromCli = true;
       raw = argv[i + 1];
@@ -64,11 +78,17 @@ export function resolveConcurrency(argv, env) {
   return n;
 }
 
-/** Extract positional tsconfig paths from argv (skipping flags and their values). */
+/**
+ * Extract positional tsconfig paths from argv (skipping flags and their values).
+ * @param {string[]} argv
+ * @returns {string[]}
+ */
 export function parseProjectArgs(argv) {
+  /** @type {string[]} */
   const projects = [];
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === undefined) continue;
     if (arg === "--concurrency") {
       i += 1;
       continue;
@@ -79,14 +99,24 @@ export function parseProjectArgs(argv) {
   return projects.length > 0 ? projects : DEFAULT_PROJECTS;
 }
 
-/** A child's exit: its status, or 1 when killed or unable to start (never a pass). */
+/**
+ * A child's exit: its status, or 1 when killed or unable to start (never a pass).
+ * @param {ChildResult} result
+ * @returns {number}
+ */
 export function exitOf(result) {
   if (result.error || result.signal || typeof result.status !== "number") return 1;
   return result.status;
 }
 
-/** Build the ordered typecheck jobs (heaviest first so it overlaps with faster tsc runs). */
+/**
+ * Build the ordered typecheck jobs (heaviest first so it overlaps with faster tsc runs).
+ * @param {string[]} projects
+ * @param {string} tscBin
+ * @returns {TypecheckJob[]}
+ */
 export function buildTypecheckJobs(projects, tscBin) {
+  /** @type {TypecheckJob[]} */
   const jobs = [
     {
       name: "daemon-tests",
@@ -109,13 +139,21 @@ export function buildTypecheckJobs(projects, tscBin) {
   return jobs;
 }
 
-/** Run every job once with at most `concurrency` in flight; resolves to { [name]: code }. */
+/**
+ * Run every job once with at most `concurrency` in flight; resolves to { [name]: code }.
+ * @param {TypecheckJob[]} jobs
+ * @param {number} concurrency
+ * @param {StartJob} start
+ * @returns {Promise<Record<string, number>>}
+ */
 export async function runJobsWithinConcurrency(jobs, concurrency, start) {
   const limit = Math.max(1, concurrency);
   const queue = [...jobs];
+  /** @type {Record<string, number>} */
   const codes = {};
   let active = 0;
-  await new Promise((resolve, reject) => {
+  /** @type {Promise<void>} */
+  const drained = new Promise((resolve, reject) => {
     const pump = () => {
       if (queue.length === 0 && active === 0) {
         resolve();
@@ -123,6 +161,7 @@ export async function runJobsWithinConcurrency(jobs, concurrency, start) {
       }
       while (active < limit && queue.length > 0) {
         const job = queue.shift();
+        if (job === undefined) break;
         active += 1;
         Promise.resolve(start(job)).then((code) => {
           codes[job.name] = code;
@@ -133,10 +172,15 @@ export async function runJobsWithinConcurrency(jobs, concurrency, start) {
     };
     pump();
   });
+  await drained;
   return codes;
 }
 
-/** Aggregate per-job exit codes fail-closed: 0 only when every job exited 0. */
+/**
+ * Aggregate per-job exit codes fail-closed: 0 only when every job exited 0.
+ * @param {Record<string, unknown>} codes
+ * @returns {number}
+ */
 export function worstExitCode(codes) {
   let worst = 0;
   for (const code of Object.values(codes)) {
@@ -147,6 +191,11 @@ export function worstExitCode(codes) {
   return worst;
 }
 
+/**
+ * @param {string[]} argv
+ * @param {MainOptions} [options]
+ * @returns {Promise<number>}
+ */
 export async function main(argv, { env = process.env, start: startOverride, log = console.log } = {}) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const concurrency = resolveConcurrency(argv, env);
@@ -157,13 +206,16 @@ export async function main(argv, { env = process.env, start: startOverride, log 
   const started = Date.now();
   log(`typecheck: running ${jobs.length} projects (concurrency=${concurrency})`);
 
+  /** @type {StartJob} */
   const start = startOverride ?? ((job) => new Promise((resolve) => {
     const t0 = Date.now();
+    /** @type {Buffer[]} */
     const out = [];
     const child = spawn(process.execPath, job.args, { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.on("data", (d) => out.push(d));
     child.stderr.on("data", (d) => out.push(d));
     let ended = false;
+    /** @param {ChildResult} result */
     const done = (result) => {
       if (ended) return;
       ended = true;
