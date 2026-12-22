@@ -14,18 +14,34 @@ scrubInheritedGitEnv();
 
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+/** @typedef {{ scripts?: { test?: string } }} PackageManifest */
+/** @typedef {{ scripts: { test: string, "test:workspaces": string } }} RootManifest */
 
-/** The packages a `npm run test -w packages/a -w packages/b` script names, in order. */
+/**
+ * @param {string} path
+ * @returns {PackageManifest}
+ */
+const readManifest = (path) => JSON.parse(readFileSync(path, "utf8"));
+
+/**
+ * @param {string} path
+ * @returns {RootManifest}
+ */
+const readRootManifest = (path) => JSON.parse(readFileSync(path, "utf8"));
+
+/** The packages a `npm run test -w packages/a -w packages/b` script names, in order.
+ * @param {string} script
+ * @returns {string[]}
+ */
 export function namedWorkspaces(script) {
-  return [...script.matchAll(/-w\s+packages\/([\w.-]+)/g)].map((match) => match[1]);
+  return [...script.matchAll(/-w\s+packages\/([\w.-]+)/g)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
 }
 
 /** Every packages/<name> folder whose package.json has a test script. */
 function packagesWithTests() {
   return readdirSync(join(ROOT, "packages"), { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(ROOT, "packages", entry.name, "package.json")))
-    .filter((entry) => typeof readJson(join(ROOT, "packages", entry.name, "package.json")).scripts?.test === "string")
+    .filter((entry) => typeof readManifest(join(ROOT, "packages", entry.name, "package.json")).scripts?.test === "string")
     .map((entry) => entry.name)
     .sort();
 }
@@ -36,7 +52,7 @@ test("namedWorkspaces reads the -w packages/<name> arguments of a script", () =>
 });
 
 test("npm test runs every package that has a test suite (test:workspaces names each one)", () => {
-  const scripts = readJson(join(ROOT, "package.json")).scripts;
+  const scripts = readRootManifest(join(ROOT, "package.json")).scripts;
   assert.match(scripts.test, /\bnpm run test:workspaces\b/, "npm test runs test:workspaces");
   const withTests = packagesWithTests();
   assert.ok(withTests.length >= 4, `positive control: found ${withTests.join(", ")}`);
@@ -44,6 +60,6 @@ test("npm test runs every package that has a test suite (test:workspaces names e
 });
 
 test("gate-tiers selects and runs the same packages test:workspaces runs", () => {
-  const named = namedWorkspaces(readJson(join(ROOT, "package.json")).scripts["test:workspaces"]);
+  const named = namedWorkspaces(readRootManifest(join(ROOT, "package.json")).scripts["test:workspaces"]);
   assert.deepEqual([...SUITE_PACKAGES].sort(), [...named].sort());
 });

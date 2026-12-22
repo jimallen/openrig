@@ -24,6 +24,10 @@ test("reads only added lines with their new line numbers", () => {
   ]);
 });
 
+/**
+ * @param {string} text
+ * @returns {string[]}
+ */
 function categories(text) {
   return findPortabilityIssues([{ file: "f", line: 1, text }]).map((finding) => finding.category);
 }

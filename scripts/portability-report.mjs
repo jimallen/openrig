@@ -23,6 +23,11 @@ import { writeFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** @typedef {{ category: string, why: string, pattern: RegExp }} Check */
+/** @typedef {{ file: string | null, line: number, text: string }} AddedLine */
+/** @typedef {AddedLine & { category: string, why: string, match: string }} Finding */
+
+/** @type {Check[]} */
 export const CHECKS = [
   {
     category: "Credential",
@@ -52,9 +57,15 @@ export const CHECKS = [
   },
 ];
 
-// Parses `git diff -U0` output into the lines it adds, with their new line numbers.
+/**
+ * Parses `git diff -U0` output into the lines it adds, with their new line numbers.
+ * @param {string} diffText
+ * @returns {AddedLine[]}
+ */
 export function addedLines(diffText) {
+  /** @type {AddedLine[]} */
   const lines = [];
+  /** @type {string | null} */
   let file = null;
   let lineNumber = 0;
   let remainingNewLines = 0;
@@ -67,7 +78,7 @@ export function addedLines(diffText) {
       lineNumber += 1;
       remainingNewLines -= 1;
     } else if (raw.startsWith("+++ ")) {
-      file = raw === "+++ /dev/null" ? null : raw.slice(4).split("\t", 1)[0].replace(/^b\//, "");
+      file = raw === "+++ /dev/null" ? null : (raw.slice(4).split("\t", 1)[0] ?? "").replace(/^b\//, "");
     } else if (raw.startsWith("@@")) {
       const hunk = /\+(\d+)(?:,(\d+))?/.exec(raw);
       lineNumber = Number(hunk?.[1] ?? 0);
@@ -77,7 +88,13 @@ export function addedLines(diffText) {
   return lines;
 }
 
+/**
+ * @param {AddedLine[]} lines
+ * @param {Check[]} [checks]
+ * @returns {Finding[]}
+ */
 export function findPortabilityIssues(lines, checks = CHECKS) {
+  /** @type {Finding[]} */
   const findings = [];
   for (const entry of lines) {
     for (const check of checks) {
@@ -88,6 +105,12 @@ export function findPortabilityIssues(lines, checks = CHECKS) {
   return findings;
 }
 
+/**
+ * @param {Finding[]} findings
+ * @param {string} label
+ * @param {{ locationsOnly?: boolean }} [options]
+ * @returns {string}
+ */
 export function renderReport(findings, label, { locationsOnly = false } = {}) {
   const out = [`# Portability report: ${label}`, ""];
   if (findings.length === 0) {
@@ -101,12 +124,18 @@ export function renderReport(findings, label, { locationsOnly = false } = {}) {
   );
   // A report can be public (a CI summary), so a suspected credential is never repeated in it,
   // including through another category's excerpt of the same line.
+  /** @type {Map<string, string[]>} */
   const secretsByLine = new Map();
   for (const { file, line, match, category } of findings) {
     if (category !== "Credential") continue;
     const key = `${file}:${line}`;
     secretsByLine.set(key, [...(secretsByLine.get(key) ?? []), match]);
   }
+  /**
+   * @param {string} value
+   * @param {string} key
+   * @returns {string}
+   */
   const withhold = (value, key) =>
     (secretsByLine.get(key) ?? []).reduce((text, secret) => text.replaceAll(secret, "[withheld]"), value);
   for (const check of CHECKS) {
@@ -132,22 +161,41 @@ export function renderReport(findings, label, { locationsOnly = false } = {}) {
   return `${out.join("\n")}\n`;
 }
 
+/** @typedef {{ staged: boolean, locationsOnly: boolean, from?: string | undefined, to?: string | undefined, out?: string | undefined, repo?: string | undefined }} Options */
+
+/**
+ * @param {string[]} argv
+ * @returns {Options}
+ */
 function parseArguments(argv) {
+  /** @type {Options} */
   const options = { staged: false, locationsOnly: false };
   for (let index = 0; index < argv.length; index += 1) {
     const key = argv[index];
     if (key === "--staged") options.staged = true;
     else if (key === "--locations-only") options.locationsOnly = true;
-    else if (["--from", "--to", "--out", "--repo"].includes(key)) options[key.slice(2)] = argv[++index];
+    else if (key === "--from") options.from = argv[++index];
+    else if (key === "--to") options.to = argv[++index];
+    else if (key === "--out") options.out = argv[++index];
+    else if (key === "--repo") options.repo = argv[++index];
     else throw new Error(`Unknown argument: ${key}`);
   }
   return options;
 }
 
+/**
+ * @param {string} repo
+ * @param {string[]} args
+ * @returns {string}
+ */
 function git(repo, args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 }
 
+/**
+ * @param {string[]} [argv]
+ * @returns {number}
+ */
 export function main(argv = process.argv.slice(2)) {
   const options = parseArguments(argv);
   const repo = resolve(options.repo ?? ".");
@@ -173,7 +221,8 @@ export function main(argv = process.argv.slice(2)) {
 
 function invokedDirectly() {
   try {
-    return Boolean(process.argv[1]) && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
+    const entry = process.argv[1];
+    return entry !== undefined && entry !== "" && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(entry);
   } catch { return false; }
 }
 
@@ -181,7 +230,7 @@ if (invokedDirectly()) {
   try {
     process.exitCode = main();
   } catch (error) {
-    process.stderr.write(`${error.message}\n`);
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 2;
   }
 }

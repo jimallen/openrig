@@ -15,15 +15,25 @@ scrubInheritedGitEnv();
 
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CREDENTIAL = CHECKS.find((check) => check.category === "Credential").pattern;
+const credentialCheck = CHECKS.find((check) => check.category === "Credential");
+if (credentialCheck === undefined) throw new Error("portability-report.mjs defines no Credential check");
+const CREDENTIAL = credentialCheck.pattern;
 
-/** A test file: anything under a test, tests or __tests__ folder, a *.test / *.spec file, or an opt-in measurement. */
+/** A test file: anything under a test, tests or __tests__ folder, a *.test / *.spec file, or an opt-in measurement.
+ * @param {string} path
+ * @returns {boolean}
+ */
 export function isTestFile(path) {
   return /(^|\/)(test|tests|__tests__)\//.test(path) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(path) || /\.opt-in\.ts$/.test(path);
 }
 
-/** "file:line" for every line of the given files that tier 0's credential pattern matches. */
+/** "file:line" for every line of the given files that tier 0's credential pattern matches.
+ * @param {string} repo
+ * @param {string[]} files
+ * @returns {string[]}
+ */
 export function credentialLines(repo, files) {
+  /** @type {string[]} */
   const found = [];
   for (const file of files) {
     let text;

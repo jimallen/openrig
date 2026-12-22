@@ -31,6 +31,25 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addedLines, CHECKS } from "./portability-report.mjs";
 
+/**
+ * @typedef {{ code: number, output: string }} ExecResult
+ * @typedef {(command: string, args: string[], options: { cwd: string, env: NodeJS.ProcessEnv }) => Promise<ExecResult>} ExecPort
+ * @typedef {(packageDir: string, mergeBase: string) => Promise<string[]>} ListChangedPort
+ * @typedef {{ exec: ExecPort, listChanged: ListChangedPort, log?: (line: string) => void }} Ports
+ * @typedef {{ tier: number, base: string, list?: boolean, baselineDir?: string | null, receiptsRoot?: string | null, command?: string[] | null, cwd?: string }} Options
+ * @typedef {{ tier: number | null, base: string | null, list: boolean, baselineDir: string | null, receiptsRoot: string | null, command: string[] | null }} RawOptions
+ * @typedef {{ tier: number, reason: string }} MissingPrerequisite
+ * @typedef {{ file: string, line: number, category: string }} DiffFinding
+ * @typedef {{ file: string, line: number, kind: string }} WhitespaceProblem
+ * @typedef {{ category: string, applies: (file: string) => boolean, pattern: RegExp }} BannedRule
+ * @typedef {{ diffCheckExit?: number, diffCheck?: WhitespaceProblem[], findings?: DiffFinding[], command?: string | string[], exitCode?: number, summary?: string[], changed?: string[], selection?: Record<string, Reach>, runs?: TierRun[] }} TierDetail
+ * @typedef {{ ok: boolean, detail: TierDetail }} TierOutcome
+ * @typedef {{ repo: string, mergeBase: string, log: (line: string) => void, exec: ExecPort, listChanged: ListChangedPort, testEnv: NodeJS.ProcessEnv, command: string[] }} TierContext
+ * @typedef {{ schema: number, tool: string, tier: number, ok: boolean, head: string, base: string, mergeBase: string, startedAt: string, endedAt: string, durationMs: number, loadAtStart: number[], cores: number, problems: string[], detail: TierDetail }} Receipt
+ * @typedef {{ files: string[], viaImports: number, viaNames: number, viaNamesOnly: string[], changedTests: number, viaCalls: number, viaCallsOnly: string[], viaTrees: number, viaTreesOnly: string[] }} Reach
+ * @typedef {{ name: string, exitCode: number, summary: string[] }} TierRun
+ */
+
 export const EXIT = { pass: 0, failed: 1, refused: 2, usage: 64 };
 // The packages `npm run test:workspaces` runs (scripts/test-workspaces.test.mjs keeps the two lists the same). Upstream kept
 // the web UI suite out of `npm test` because pull-request CI runs it; this fork merges and releases without that CI, so
@@ -58,7 +77,12 @@ const SUPPRESSION_MARKERS = [
   ["swiftlint", "disable"].join(":"),
   ["swift", "format", "ignore"].join("-"),
 ];
+/**
+ * @param {string} text
+ * @returns {string}
+ */
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** @type {BannedRule[]} */
 export const BANNED_ADDITIONS = [
   {
     category: "unconditional skip, todo, only or fails",
@@ -89,10 +113,18 @@ export const BANNED_ADDITIONS = [
       /"(?:strict\w*|alwaysStrict|noImplicit\w*|noUnchecked\w*|noUnused\w*|noFallthrough\w*|exactOptional\w*|noPropertyAccessFromIndexSignature|useUnknownInCatchVariables)"\s*:\s*false/,
   },
 ];
-const CREDENTIAL = CHECKS.find((check) => check.category === "Credential");
+const credentialCheck = CHECKS.find((check) => check.category === "Credential");
+if (credentialCheck === undefined) throw new Error("portability-report.mjs defines no Credential check");
+const CREDENTIAL = credentialCheck;
 
 // ---------- git ----------
 
+/**
+ * @param {string} repo
+ * @param {string[]} args
+ * @param {Record<string, unknown>} [options]
+ * @returns {string}
+ */
 function git(repo, args, options = {}) {
   return execFileSync("git", args, {
     cwd: repo,
@@ -103,24 +135,46 @@ function git(repo, args, options = {}) {
   });
 }
 
+/**
+ * @param {string} repo
+ * @returns {string}
+ */
 export function readHead(repo) {
   return git(repo, ["rev-parse", "HEAD"]).trim();
 }
 
+/**
+ * @param {string} repo
+ * @returns {string}
+ */
 export function porcelain(repo) {
   return git(repo, ["status", "--porcelain=v1", "--untracked-files=all"]).trim();
 }
 
+/**
+ * @param {string} repo
+ * @param {string} base
+ * @returns {string}
+ */
 export function resolveMergeBase(repo, base) {
   const baseSha = git(repo, ["rev-parse", "--verify", `${base}^{commit}`]).trim();
   return git(repo, ["merge-base", baseSha, "HEAD"]).trim();
 }
 
+/**
+ * @param {string} repo
+ * @returns {string}
+ */
 export function defaultReceiptsRoot(repo) {
   const common = git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim();
   return join(common, "openrig-gate-tiers");
 }
 
+/**
+ * @param {string} repo
+ * @param {string} mergeBase
+ * @returns {string[]}
+ */
 export function changedFiles(repo, mergeBase) {
   // --no-renames lists a renamed file under both its old and its new path, so tests naming either are reached.
   return git(repo, ["diff", "--name-only", "--no-renames", mergeBase, "HEAD"])
@@ -130,10 +184,22 @@ export function changedFiles(repo, mergeBase) {
 
 // ---------- receipts ----------
 
+/**
+ * @param {string} root
+ * @param {string} head
+ * @param {number} tier
+ * @returns {string}
+ */
 function receiptPath(root, head, tier) {
   return join(root, head, `tier-${tier}.json`);
 }
 
+/**
+ * @param {string} root
+ * @param {string} head
+ * @param {number} tier
+ * @returns {Receipt | null}
+ */
 export function readReceipt(root, head, tier) {
   try {
     return JSON.parse(readFileSync(receiptPath(root, head, tier), "utf8"));
@@ -142,6 +208,11 @@ export function readReceipt(root, head, tier) {
   }
 }
 
+/**
+ * @param {string} path
+ * @param {unknown} value
+ * @returns {void}
+ */
 function writeJsonAtomic(path, value) {
   mkdirSync(resolve(path, ".."), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;
@@ -150,7 +221,15 @@ function writeJsonAtomic(path, value) {
 }
 
 // A receipt below the requested tier counts only when it passed, at this HEAD, against this merge base.
+/**
+ * @param {string} root
+ * @param {string} head
+ * @param {string} mergeBase
+ * @param {number} tier
+ * @returns {MissingPrerequisite[]}
+ */
 export function missingPrerequisites(root, head, mergeBase, tier) {
+  /** @type {MissingPrerequisite[]} */
   const missing = [];
   for (let below = 0; below < tier; below += 1) {
     const receipt = readReceipt(root, head, below);
@@ -165,13 +244,24 @@ export function missingPrerequisites(root, head, mergeBase, tier) {
 
 // Starting a tier withdraws its own receipt and every receipt above it at this HEAD: a failed re-run must not leave
 // an older pass behind for a later tier to rely on.
+/**
+ * @param {string} root
+ * @param {string} head
+ * @param {number} fromTier
+ * @returns {void}
+ */
 function withdrawReceipts(root, head, fromTier) {
   for (let tier = fromTier; tier <= 3; tier += 1) rmSync(receiptPath(root, head, tier), { force: true });
 }
 
 // ---------- tier 0: diff hygiene ----------
 
+/**
+ * @param {import("./portability-report.mjs").AddedLine[]} lines
+ * @returns {DiffFinding[]}
+ */
 export function scanAddedLines(lines) {
+  /** @type {DiffFinding[]} */
   const findings = [];
   for (const { file, line, text } of lines) {
     if (file === null) continue;
@@ -184,6 +274,10 @@ export function scanAddedLines(lines) {
   return findings;
 }
 
+/**
+ * @param {TierContext} context
+ * @returns {TierOutcome}
+ */
 function tierZero(context) {
   const { repo, mergeBase } = context;
   const diffCheck = spawnSyncStatus("git", ["diff", "--check", mergeBase, "HEAD"], repo);
@@ -203,28 +297,62 @@ function tierZero(context) {
   };
 }
 
-/** `git diff --check` lines of the form `<file>:<line>: <kind>.`; the quoted diff lines that follow them are dropped. */
+/** `git diff --check` lines of the form `<file>:<line>: <kind>.`; the quoted diff lines that follow them are dropped.
+ * @param {string} output
+ * @returns {WhitespaceProblem[]}
+ */
 export function parseDiffCheck(output) {
+  /** @type {WhitespaceProblem[]} */
   const problems = [];
   for (const raw of output.split("\n")) {
     if (raw.startsWith("+") || raw.startsWith("-") || raw.startsWith(" ")) continue;
     const match = /^(.+?):(\d+): (.+?)\.?$/.exec(raw);
-    if (match) problems.push({ file: match[1], line: Number(match[2]), kind: match[3] });
+    const file = match?.[1];
+    const line = match?.[2];
+    const kind = match?.[3];
+    if (file !== undefined && line !== undefined && kind !== undefined) problems.push({ file, line: Number(line), kind });
   }
   return problems;
 }
 
+/**
+ * @param {string} command
+ * @param {string[]} args
+ * @param {string} cwd
+ * @returns {{ code: number, output: string }}
+ */
 function spawnSyncStatus(command, args, cwd) {
   try {
     const output = execFileSync(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { code: 0, output };
   } catch (error) {
-    return { code: error.status ?? 1, output: `${error.stdout ?? ""}${error.stderr ?? ""}` };
+    const status = errorField(error, "status");
+    const stdout = errorField(error, "stdout");
+    const stderr = errorField(error, "stderr");
+    return {
+      code: typeof status === "number" ? status : 1,
+      output: `${typeof stdout === "string" ? stdout : ""}${typeof stderr === "string" ? stderr : ""}`,
+    };
   }
+}
+
+/**
+ * @param {unknown} error
+ * @param {string} key
+ * @returns {unknown}
+ */
+function errorField(error, key) {
+  if (!(error instanceof Error) || !(key in error)) return undefined;
+  const fields = Object.entries(error);
+  return fields.find(([name]) => name === key)?.[1];
 }
 
 // ---------- tier 1: build and static checks ----------
 
+/**
+ * @param {TierContext} context
+ * @returns {Promise<TierOutcome>}
+ */
 async function tierOne(context) {
   const run = await context.exec("npm", ["run", "lint"], { cwd: context.repo, env: process.env });
   return { ok: run.code === 0, detail: { command: "npm run lint", exitCode: run.code } };
@@ -232,7 +360,12 @@ async function tierOne(context) {
 
 // ---------- tier 2: what the diff reaches ----------
 
+/**
+ * @param {string} directory
+ * @returns {string[]}
+ */
 function listTestFiles(directory) {
+  /** @type {string[]} */
   const files = [];
   if (!existsSync(directory)) return files;
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -254,9 +387,14 @@ const UNDER_TEST_DIR = /(^|\/)test\//;
 
 /** The method names a diff newly calls: `.name(` in the added lines of non-test source files, more often than in that
  *  file's removed lines. Counted per file, as a census counts: a call moved within a file is not new, one moved to
- *  another file is. Lines are read as content only inside a hunk, so a removed line starting with "--" is not a header. */
+ *  another file is. Lines are read as content only inside a hunk, so a removed line starting with "--" is not a header.
+ * @param {string} diff
+ * @returns {string[]}
+ */
 export function newlyCalledNames(diff) {
+  /** @type {Map<string, Map<string, number>>} */
   const perFile = new Map();
+  /** @type {string | null} */
   let file = null;
   let inHunk = false;
   for (const line of diff.split("\n")) {
@@ -270,9 +408,15 @@ export function newlyCalledNames(diff) {
     if (!file || file === "/dev/null" || ANY_TEST_FILE.test(file) || UNDER_TEST_DIR.test(file) || !SOURCE_FILE.test(file)) continue;
     const sign = line.startsWith("+") ? 1 : line.startsWith("-") ? -1 : 0;
     if (sign === 0) continue;
-    if (!perFile.has(file)) perFile.set(file, new Map());
-    const counts = perFile.get(file);
-    for (const match of line.slice(1).matchAll(CALL)) counts.set(match[1], (counts.get(match[1]) ?? 0) + sign);
+    let counts = perFile.get(file);
+    if (counts === undefined) {
+      counts = new Map();
+      perFile.set(file, counts);
+    }
+    for (const match of line.slice(1).matchAll(CALL)) {
+      const name = match[1];
+      if (name !== undefined) counts.set(name, (counts.get(name) ?? 0) + sign);
+    }
   }
   const names = new Set();
   for (const counts of perFile.values()) for (const [name, count] of counts) if (count > 0) names.add(name);
@@ -291,26 +435,43 @@ const NAMES_SRC = /["'`/]src\b|\bSRC\b/;
 const QUOTED_ID = String.raw`["'\`]([A-Za-z_$][\w$]*)["'\`]`;
 const CAMEL_CASE = /^[a-z_$][\w$]*[A-Z]/;
 
+/**
+ * @param {Set<string>} names
+ * @param {string | undefined} name
+ * @returns {void}
+ */
+function addName(names, name) {
+  if (name !== undefined) names.add(name);
+}
+
+/**
+ * @param {string} text
+ * @returns {Set<string>}
+ */
 function comparedNames(text) {
+  /** @type {Set<string>} */
   const names = new Set();
   if (!(READS_SOURCE.test(text) && NAMES_SRC.test(text))) return names;
-  for (const m of text.matchAll(new RegExp(String.raw`[!=]==\s*${QUOTED_ID}|${QUOTED_ID}\s*[!=]==`, "g"))) names.add(m[1] ?? m[2]);
-  for (const m of text.matchAll(new RegExp(String.raw`\.includes\(\s*${QUOTED_ID}\s*\)`, "g"))) names.add(m[1]);
+  for (const m of text.matchAll(new RegExp(String.raw`[!=]==\s*${QUOTED_ID}|${QUOTED_ID}\s*[!=]==`, "g"))) addName(names, m[1] ?? m[2]);
+  for (const m of text.matchAll(new RegExp(String.raw`\.includes\(\s*${QUOTED_ID}\s*\)`, "g"))) addName(names, m[1]);
   const item = QUOTED_ID.replace("(", "(?:");
   for (const m of text.matchAll(new RegExp(String.raw`\[\s*(?:${item}\s*,\s*)*${item}\s*,?\s*\]`, "g"))) {
-    for (const n of m[0].matchAll(new RegExp(QUOTED_ID, "g"))) names.add(n[1]);
+    for (const n of m[0].matchAll(new RegExp(QUOTED_ID, "g"))) addName(names, n[1]);
   }
   return new Set([...names].filter((name) => CAMEL_CASE.test(name)));
 }
 
 /** The call names a test scans source text for, read from its own patterns: a regex `\.(a|b)\(` or `\.a\(`, or a quoted
- *  ".a(". A name the test merely calls or mocks is not one. */
+ *  ".a(". A name the test merely calls or mocks is not one.
+ * @param {string} text
+ * @returns {Set<string>}
+ */
 export function scannedCallNames(text) {
   const names = comparedNames(text);
   for (const match of text.matchAll(/\\\.\(?((?:[A-Za-z_$][\w$]*\|)*[A-Za-z_$][\w$]*)\)?\\\(/g)) {
-    for (const name of match[1].split("|")) names.add(name);
+    for (const name of (match[1] ?? "").split("|")) names.add(name);
   }
-  for (const match of text.matchAll(/["'`]\.([A-Za-z_$][\w$]*)\(["'`]/g)) names.add(match[1]);
+  for (const match of text.matchAll(/["'`]\.([A-Za-z_$][\w$]*)\(["'`]/g)) addName(names, match[1]);
   return names;
 }
 
@@ -320,11 +481,19 @@ export function scannedCallNames(text) {
 const RELATIVE_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g;
 const HELPER_SOURCE = /\.[cm]?[jt]sx?$/;
 
-/** The files a test imports from its own package's test/ folder, read one level deep. */
+/** The files a test imports from its own package's test/ folder, read one level deep.
+ * @param {string} file
+ * @param {string} text
+ * @param {string} testDir
+ * @returns {string[]}
+ */
 export function testHelperPaths(file, text, testDir) {
+  /** @type {Set<string>} */
   const paths = new Set();
   for (const match of text.matchAll(RELATIVE_IMPORT)) {
-    const target = resolve(dirname(file), match[1]);
+    const specifier = match[1];
+    if (specifier === undefined) continue;
+    const target = resolve(dirname(file), specifier);
     if (!target.startsWith(`${testDir}/`)) continue;
     const found = [target.replace(/\.js$/, ".ts"), target.replace(/\.js$/, ".tsx"), target, `${target}.ts`]
       .find((candidate) => candidate !== file && HELPER_SOURCE.test(candidate) && existsSync(candidate));
@@ -347,7 +516,10 @@ const RECURSES = /\.isDirectory\(\)|\b(?:readdirSync|readdir)\([^)]*recursive:\s
 const SOURCE_ROOT = /["'`](?:(?:[\w.@${}-]+\/)+src(?:\/[\w-]+)*\/?|src\/(?:[\w-]+\/?)*)["'`]|["'`]src["'`]\s*\)/;
 const SOURCE_UNDER_SRC = /^packages\/[^/]+\/src\//;
 
-/** Does this test (or helper) text walk a whole source tree? */
+/** Does this test (or helper) text walk a whole source tree?
+ * @param {string} text
+ * @returns {boolean}
+ */
 export function walksSourceTree(text) {
   return LISTS_DIRECTORY.test(text) && RECURSES.test(text) && SOURCE_ROOT.test(text);
 }
@@ -360,13 +532,21 @@ export function walksSourceTree(text) {
 // every dropped file sampled was a substring inside another word, an object key or prose. Tier 3 still runs everything.
 const SPECIFIC_STEM_LENGTH = 10;
 
-/** Does this test text name the file whose stem (name without extension) is `stem`? */
+/** Does this test text name the file whose stem (name without extension) is `stem`?
+ * @param {string} text
+ * @param {string} stem
+ * @returns {boolean}
+ */
 export function namesStem(text, stem) {
   if (stem.includes("-") || stem.length >= SPECIFIC_STEM_LENGTH) return text.includes(stem);
   const name = stem.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
   return new RegExp(`(?<![\\w-])${name}(?:\\.[A-Za-z0-9]+\\b|["'\`])|/${name}(?![\\w-])`).test(text);
 }
 
+/**
+ * @param {string} path
+ * @returns {string}
+ */
 function stemOf(path) {
   return basename(path).replace(/\.[^.]+$/, "");
 }
@@ -375,6 +555,10 @@ function stemOf(path) {
 // package's test files that name a changed file's stem (census, guard and process-spawning tests read source as text
 // or spawn it, so no import edge reaches them), (c) the package's changed test files themselves, and (d) its test files
 // that scan source for a call the diff newly makes (newCalls, from newlyCalledNames; workspaces-o9o.83).
+/**
+ * @param {{ repo: string, mergeBase: string, changed: string[], packageName: string, listChanged: ListChangedPort, newCalls?: string[] }} input
+ * @returns {Promise<Reach>}
+ */
 export async function selectReach({ repo, mergeBase, changed, packageName, listChanged, newCalls = [] }) {
   const packageDir = join(repo, "packages", packageName);
   const testFiles = listTestFiles(join(packageDir, "test"));
@@ -421,10 +605,15 @@ export async function selectReach({ repo, mergeBase, changed, packageName, listC
   };
 }
 
+/**
+ * @param {{ repo: string, mergeBase: string, listChanged: ListChangedPort }} context
+ * @returns {Promise<{ changed: string[], selection: Record<string, Reach> }>}
+ */
 async function selectAll(context) {
   const { repo, mergeBase, listChanged } = context;
   const changed = changedFiles(repo, mergeBase);
   const newCalls = newlyCalledNames(git(repo, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", mergeBase, "HEAD"]));
+  /** @type {Record<string, Reach>} */
   const selection = {};
   for (const packageName of SUITE_PACKAGES) {
     selection[packageName] = await selectReach({ repo, mergeBase, changed, packageName, listChanged, newCalls });
@@ -432,6 +621,12 @@ async function selectAll(context) {
   return { changed, selection };
 }
 
+/**
+ * @param {{ log: (line: string) => void }} context
+ * @param {string[]} changed
+ * @param {Record<string, Reach>} selection
+ * @returns {void}
+ */
 function printSelection(context, changed, selection) {
   context.log(`changed files: ${changed.length}`);
   for (const [packageName, picked] of Object.entries(selection)) {
@@ -444,6 +639,10 @@ function printSelection(context, changed, selection) {
 
 const ANSI_SGR_RE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*m`, "g");
 
+/**
+ * @param {string} output
+ * @returns {string[]}
+ */
 export function summaryLines(output) {
   return output
     .replace(ANSI_SGR_RE, "")
@@ -452,9 +651,14 @@ export function summaryLines(output) {
     .filter((line) => /^(?:Test Files|Tests)\s/.test(line));
 }
 
+/**
+ * @param {TierContext} context
+ * @returns {Promise<TierOutcome>}
+ */
 async function tierTwo(context) {
   const { changed, selection } = await selectAll(context);
   printSelection(context, changed, selection);
+  /** @type {TierRun[]} */
   const runs = [];
   const repoChecks = await context.exec("npm", ["run", "test:repo"], { cwd: context.repo, env: context.testEnv });
   runs.push({ name: "test:repo", exitCode: repoChecks.code, summary: [] });
@@ -480,8 +684,13 @@ async function tierTwo(context) {
 
 // ---------- tier 3: the full suite ----------
 
+/**
+ * @param {TierContext} context
+ * @returns {Promise<TierOutcome>}
+ */
 async function tierThree(context) {
   const [command, ...args] = context.command;
+  if (command === undefined) throw new Error("the tier 3 command is empty");
   const run = await context.exec(command, args, { cwd: context.repo, env: context.testEnv });
   return {
     ok: run.code === 0,
@@ -489,6 +698,7 @@ async function tierThree(context) {
   };
 }
 
+/** @type {Array<(context: TierContext) => TierOutcome | Promise<TierOutcome>>} */
 const TIER_RUNNERS = [tierZero, tierOne, tierTwo, tierThree];
 
 // ---------- the run ----------
@@ -504,6 +714,11 @@ function scratchHomes() {
   };
 }
 
+/**
+ * @param {Options} options
+ * @param {Ports} ports
+ * @returns {Promise<{ exitCode: number, receipt: Receipt | null }>}
+ */
 export async function runTier(options, ports) {
   const log = ports.log ?? ((line) => console.log(line));
   const repo = git(options.cwd ?? process.cwd(), ["rev-parse", "--show-toplevel"]).trim();
@@ -526,7 +741,7 @@ export async function runTier(options, ports) {
   const missing = missingPrerequisites(root, head, mergeBase, options.tier);
   if (missing.length > 0) {
     for (const gap of missing) log(`REFUSED: tier ${gap.tier} has not passed here (${gap.reason}).`);
-    log(`Run: node scripts/gate-tiers.mjs --tier ${missing[0].tier} --base ${options.base}`);
+    log(`Run: node scripts/gate-tiers.mjs --tier ${missing[0]?.tier} --base ${options.base}`);
     return { exitCode: EXIT.refused, receipt: null };
   }
   withdrawReceipts(root, head, options.tier);
@@ -534,9 +749,12 @@ export async function runTier(options, ports) {
   const startedAt = new Date();
   const loadAtStart = loadavg();
   const homes = options.tier >= 2 ? scratchHomes() : null;
+  const runner = TIER_RUNNERS[options.tier];
+  if (runner === undefined) throw new TypeError(`no runner for tier ${options.tier}`);
+  /** @type {TierOutcome} */
   let outcome;
   try {
-    outcome = await TIER_RUNNERS[options.tier]({
+    outcome = await runner({
       repo,
       mergeBase,
       log,
@@ -552,12 +770,14 @@ export async function runTier(options, ports) {
   // The receipt names a commit, so the run must end where it started: same HEAD, still clean.
   const headAfter = readHead(repo);
   const dirtyAfter = porcelain(repo);
+  /** @type {string[]} */
   const problems = [];
   if (headAfter !== head) problems.push(`HEAD moved during the run (${head} -> ${headAfter})`);
   if (dirtyAfter !== "") problems.push(`the run left the worktree dirty: [${dirtyAfter}]`);
   for (const problem of problems) log(`FAILED: ${problem}`);
 
   const endedAt = new Date();
+  /** @type {Receipt} */
   const receipt = {
     schema: RECEIPT_SCHEMA,
     tool: "gate-tiers",
@@ -584,10 +804,15 @@ export async function runTier(options, ports) {
 // ---------- the real ports ----------
 
 // Streams the child's output through while keeping its tail, so a summary can be read from it afterwards.
+/** @type {ExecPort} */
 export function realExec(command, args, { cwd, env }) {
   return new Promise((resolvePromise) => {
     const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     let tail = "";
+    /**
+     * @param {Buffer} chunk
+     * @param {NodeJS.WritableStream} stream
+     */
     const keep = (chunk, stream) => {
       stream.write(chunk);
       tail = (tail + chunk.toString("utf8")).slice(-262144);
@@ -599,6 +824,7 @@ export function realExec(command, args, { cwd, env }) {
   });
 }
 
+/** @type {ListChangedPort} */
 export async function realListChanged(packageDir, mergeBase) {
   const out = mkdtempSync(join(tmpdir(), "gate-tiers-list-"));
   try {
@@ -609,7 +835,10 @@ export async function realListChanged(packageDir, mergeBase) {
       { cwd: packageDir, env: process.env },
     );
     if (run.code !== 0) throw new Error(`vitest list --changed failed in ${packageDir} (exit ${run.code})`);
-    return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).map((entry) => entry.file) : [];
+    if (!existsSync(file)) return [];
+    /** @type {Array<{ file: string }>} */
+    const entries = JSON.parse(readFileSync(file, "utf8"));
+    return entries.map((entry) => entry.file);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
@@ -617,7 +846,12 @@ export async function realListChanged(packageDir, mergeBase) {
 
 // ---------- the command line ----------
 
+/**
+ * @param {string[]} argv
+ * @returns {Options}
+ */
 export function parseArguments(argv) {
+  /** @type {RawOptions} */
   const options = { tier: null, base: null, list: false, baselineDir: null, receiptsRoot: null, command: null };
   const separator = argv.indexOf("--");
   const own = separator === -1 ? argv : argv.slice(0, separator);
@@ -636,25 +870,31 @@ export function parseArguments(argv) {
     else if (key === "--receipts") options.receiptsRoot = resolve(value());
     else throw new Error(`unknown argument: ${key}`);
   }
-  if (![0, 1, 2, 3].includes(options.tier)) throw new Error("--tier must be 0, 1, 2 or 3");
-  if (!options.base) throw new Error("--base <ref> is required: the commit this work was cut from, usually main");
-  if (options.list && options.tier !== 2) throw new Error("--list applies to tier 2 only");
-  if (options.command && options.tier !== 3) throw new Error("a command after -- applies to tier 3 only");
+  const { tier, base } = options;
+  if (tier === null || ![0, 1, 2, 3].includes(tier)) throw new Error("--tier must be 0, 1, 2 or 3");
+  if (!base) throw new Error("--base <ref> is required: the commit this work was cut from, usually main");
+  if (options.list && tier !== 2) throw new Error("--list applies to tier 2 only");
+  if (options.command && tier !== 3) throw new Error("a command after -- applies to tier 3 only");
   if (options.command && options.command.length === 0) throw new Error("the command after -- is empty");
-  if (options.baselineDir && options.tier !== 3) throw new Error("--baseline-dir applies to tier 3 only");
-  return options;
+  if (options.baselineDir && tier !== 3) throw new Error("--baseline-dir applies to tier 3 only");
+  return { ...options, tier, base };
 }
 
+/**
+ * @param {string[]} argv
+ * @returns {Promise<number>}
+ */
 async function main(argv) {
+  /** @type {Options} */
   let options;
   try {
     options = parseArguments(argv);
   } catch (error) {
-    console.error(`gate-tiers: ${error.message}`);
+    console.error(`gate-tiers: ${error instanceof Error ? error.message : String(error)}`);
     return EXIT.usage;
   }
-  if (!options.receiptsRoot && process.env.OPENRIG_GATE_TIERS_DIR) {
-    options.receiptsRoot = resolve(process.env.OPENRIG_GATE_TIERS_DIR);
+  if (!options.receiptsRoot && process.env["OPENRIG_GATE_TIERS_DIR"]) {
+    options.receiptsRoot = resolve(process.env["OPENRIG_GATE_TIERS_DIR"]);
   }
   const { exitCode } = await runTier(options, { exec: realExec, listChanged: realListChanged });
   return exitCode;
@@ -664,7 +904,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error) => {
-      console.error(`gate-tiers: ${error.stack ?? error.message}`);
+      console.error(`gate-tiers: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
       process.exit(3);
     },
   );

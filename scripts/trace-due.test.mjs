@@ -10,6 +10,10 @@ scrubInheritedGitEnv();
 
 
 const script = resolve("packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/trace-due.sh");
+/**
+ * @param {import("node:test").TestContext} t
+ * @returns {{ seat: string, active: string, missing: string, run: (...dirs: string[]) => import("node:child_process").SpawnSyncReturns<string> }}
+ */
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "openrig-trace-due-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -18,7 +22,8 @@ function fixture(t) {
   writeFileSync(join(active, "work"), "work\n");
   writeFileSync(join(bin, "stat"), '#!/bin/sh\nprintf "%s\\n" "$TRACE_TEST_STAMP"\n');
   chmodSync(join(bin, "stat"), 0o755);
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, TRACE_TEST_STAMP: String(Math.floor(Date.now() / 1000) - 10 * 3600) };
+  const env = { ...process.env, PATH: `${bin}:${process.env["PATH"]}`, TRACE_TEST_STAMP: String(Math.floor(Date.now() / 1000) - 10 * 3600) };
+  /** @param {...string} dirs */
   const run = (...dirs) => spawnSync("bash", [script, seat, ...dirs], { env, encoding: "utf8" });
   return { seat, active, missing: join(root, "missing"), run };
 }

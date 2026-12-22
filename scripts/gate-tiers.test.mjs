@@ -21,6 +21,15 @@ import {
 
 scrubInheritedGitEnv();
 
+/**
+ * @typedef {import("./gate-tiers.mjs").Ports} Ports
+ * @typedef {import("./gate-tiers.mjs").Options} Options
+ * @typedef {import("./gate-tiers.mjs").Receipt} Receipt
+ * @typedef {{ command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv }} ExecCall
+ * @typedef {{ root: string, repo: string, receipts: string }} Fixture
+ * @typedef {Ports & { calls: ExecCall[], lines: string[] }} FakePorts
+ */
+
 const GATE = resolve("scripts/gate-tiers.mjs");
 
 // Fixture text that the T0 scan must catch is assembled at runtime, so this file never carries it literally.
@@ -34,16 +43,33 @@ const FAKE_SLACK = ["xox", "b-"].join("") + "1234567890-abcdefghijkl";
 
 // Hooks are off for every fixture git call, and init takes no template (o9o.105): a template configured in the real HOME
 // (init.templateDir) would otherwise be copied into each fixture, and its hooks run by the checkout below.
+/** @type {Record<string, string>} */
 let fixtureGitOverrides = {};
+/**
+ * @param {string} repo
+ * @param {...string} args
+ * @returns {string}
+ */
 function git(repo, ...args) {
   return execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, encoding: "utf8", env: { ...hermeticGitEnv(), ...fixtureGitOverrides } }).trim();
 }
 
+/**
+ * @param {string} repo
+ * @param {string} path
+ * @param {string} text
+ * @returns {void}
+ */
 function write(repo, path, text) {
   mkdirSync(dirname(join(repo, path)), { recursive: true });
   writeFileSync(join(repo, path), text);
 }
 
+/**
+ * @param {string} repo
+ * @param {string} message
+ * @returns {string}
+ */
 function commit(repo, message) {
   git(repo, "add", "-A");
   git(repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", message);
@@ -51,6 +77,11 @@ function commit(repo, message) {
 }
 
 // A repo with the three suite packages and a base commit on `main`, then a unit branch.
+/**
+ * @template T
+ * @param {(fixture: Fixture) => T | Promise<T>} body
+ * @returns {Promise<T>}
+ */
 async function withRepo(body) {
   const root = mkdtempSync(join(tmpdir(), "gate-tiers-test-"));
   const repo = join(root, "repo");
@@ -74,8 +105,14 @@ async function withRepo(body) {
   }
 }
 
+/**
+ * @param {{ exitCodes?: Record<string, number>, imported?: Record<string, string[]>, onExec?: (call: { command: string, args: string[], cwd: string }) => void }} [options]
+ * @returns {FakePorts}
+ */
 function fakePorts({ exitCodes = {}, imported = {}, onExec } = {}) {
+  /** @type {ExecCall[]} */
   const calls = [];
+  /** @type {string[]} */
   const lines = [];
   return {
     calls,
@@ -88,18 +125,48 @@ function fakePorts({ exitCodes = {}, imported = {}, onExec } = {}) {
       const code = Object.entries(exitCodes).find(([needle]) => key.includes(needle))?.[1] ?? 0;
       return { code, output: " Test Files  3 passed (3)\n      Tests  9 passed (9)\n" };
     },
-    listChanged: async (packageDir) => imported[packageDir.split("/").pop()] ?? [],
+    listChanged: async (packageDir) => {
+      const name = packageDir.split("/").pop();
+      return (name === undefined ? undefined : imported[name]) ?? [];
+    },
   };
 }
 
+/**
+ * @param {string} repo
+ * @param {string} receipts
+ * @param {number} tier
+ * @param {Ports} ports
+ * @param {Partial<Options>} [extra]
+ */
 const run = (repo, receipts, tier, ports, extra = {}) =>
   runTier({ tier, base: "main", cwd: repo, receiptsRoot: receipts, ...extra }, ports);
 
+/**
+ * @param {string} repo
+ * @param {string} receipts
+ * @param {number} upTo
+ * @param {FakePorts} ports
+ * @returns {Promise<void>}
+ */
 async function passTiers(repo, receipts, upTo, ports) {
   for (let tier = 0; tier <= upTo; tier += 1) {
     const result = await run(repo, receipts, tier, ports);
     assert.equal(result.exitCode, EXIT.pass, ports.lines.join("\n"));
   }
+}
+
+/**
+ * A receipt the run under test is expected to have written.
+ * @param {string} root
+ * @param {string} head
+ * @param {number} tier
+ * @returns {Receipt}
+ */
+function existingReceipt(root, head, tier) {
+  const receipt = readReceipt(root, head, tier);
+  assert.ok(receipt, `no tier ${tier} receipt for ${head}`);
+  return receipt;
 }
 
 // workspaces-o9o.105: these fixtures run under plain node --test with the real HOME, so a git template configured there
@@ -145,7 +212,7 @@ test("tier 0 passes a clean diff and writes a receipt naming HEAD and the merge 
     const ports = fakePorts();
     const result = await run(repo, receipts, 0, ports);
     assert.equal(result.exitCode, EXIT.pass);
-    const receipt = readReceipt(receipts, head, 0);
+    const receipt = existingReceipt(receipts, head, 0);
     assert.equal(receipt.ok, true);
     assert.equal(receipt.head, head);
     assert.equal(receipt.mergeBase, git(repo, "rev-parse", "main"));
@@ -154,6 +221,7 @@ test("tier 0 passes a clean diff and writes a receipt naming HEAD and the merge 
 });
 
 test("tier 0 fails on each banned addition and names where it is", async () => {
+  /** @type {Array<[string, string]>} */
   const cases = [
     [`${SKIP}("x", () => {});`, "unconditional skip, todo, only or fails"],
     [`${ONLY}("x", () => {});`, "unconditional skip, todo, only or fails"],
@@ -171,7 +239,7 @@ test("tier 0 fails on each banned addition and names where it is", async () => {
       const head = commit(repo, "banned");
       const result = await run(repo, receipts, 0, fakePorts());
       assert.equal(result.exitCode, EXIT.failed, line);
-      assert.deepEqual(readReceipt(receipts, head, 0).detail.findings, [
+      assert.deepEqual(existingReceipt(receipts, head, 0).detail.findings, [
         { file: "packages/daemon/test/queue-store.test.ts", line: 2, category },
       ]);
     });
@@ -184,7 +252,7 @@ test("tier 0 fails on loosened strictness in a tsconfig", async () => {
     const head = commit(repo, "loosen");
     assert.equal((await run(repo, receipts, 0, fakePorts())).exitCode, EXIT.failed);
     assert.deepEqual(
-      readReceipt(receipts, head, 0).detail.findings.map((finding) => finding.category),
+      (existingReceipt(receipts, head, 0).detail.findings ?? []).map((finding) => finding.category),
       ["loosened type-checker strictness"],
     );
   });
@@ -207,7 +275,7 @@ test("tier 0 fails on a credential-shaped literal and never prints the value", a
     const head = commit(repo, "leak");
     const ports = fakePorts();
     assert.equal((await run(repo, receipts, 0, ports)).exitCode, EXIT.failed);
-    const receipt = readReceipt(receipts, head, 0);
+    const receipt = existingReceipt(receipts, head, 0);
     assert.deepEqual(receipt.detail.findings, [{ file: "docs/note.md", line: 1, category: "credential-shaped literal" }]);
     assert.ok(!ports.lines.join("\n").includes(FAKE_SLACK.slice(5)));
     assert.ok(!JSON.stringify(receipt).includes(FAKE_SLACK.slice(5)));
@@ -220,7 +288,7 @@ test("a credential-shaped line with trailing whitespace appears in no output and
     const head = commit(repo, "leak with trailing space");
     const ports = fakePorts();
     assert.equal((await run(repo, receipts, 0, ports)).exitCode, EXIT.failed);
-    const receipt = readReceipt(receipts, head, 0);
+    const receipt = existingReceipt(receipts, head, 0);
     const secret = FAKE_SLACK.slice(5);
     assert.ok(!ports.lines.join("\n").includes(secret), ports.lines.join("\n"));
     assert.ok(!JSON.stringify(receipt).includes(secret));
@@ -235,7 +303,7 @@ test("tier 0 fails on whitespace errors that git diff --check reports", async ()
     write(repo, "packages/daemon/src/queue-store.ts", "export const store = 2;   \n");
     const head = commit(repo, "trailing space");
     assert.equal((await run(repo, receipts, 0, fakePorts())).exitCode, EXIT.failed);
-    assert.notEqual(readReceipt(receipts, head, 0).detail.diffCheckExit, 0);
+    assert.notEqual(existingReceipt(receipts, head, 0).detail.diffCheckExit, 0);
   });
 });
 
@@ -299,7 +367,7 @@ test("a failed re-run withdraws its own pass and every pass above it", async () 
     await passTiers(repo, receipts, 2, fakePorts());
     const failing = fakePorts({ exitCodes: { "run lint": 1 } });
     assert.equal((await run(repo, receipts, 1, failing)).exitCode, EXIT.failed);
-    assert.equal(readReceipt(receipts, head, 1).ok, false);
+    assert.equal(existingReceipt(receipts, head, 1).ok, false);
     assert.equal(readReceipt(receipts, head, 2), null);
     const ports = fakePorts();
     assert.equal((await run(repo, receipts, 3, ports)).exitCode, EXIT.refused);
@@ -618,15 +686,18 @@ test("tier 2 runs test:repo and vitest on each reached package, with 4 workers, 
       "npm run test:repo",
       "nice -n 10 npx vitest run --maxWorkers=4 test/census-by-name.test.ts test/queue-store.test.ts",
     ]);
-    assert.equal(ports.calls[1].cwd, join(git(repo, "rev-parse", "--show-toplevel"), "packages/daemon"));
+    assert.equal(ports.calls[1]?.cwd, join(git(repo, "rev-parse", "--show-toplevel"), "packages/daemon"));
     assert.ok(!commands.some((command) => command.includes("--reporter")));
     for (const call of ports.calls) {
-      assert.notEqual(call.env.HOME, process.env.HOME);
-      assert.match(call.env.OPENRIG_HOME, /gate-tiers-home-/);
-      assert.ok(!existsSync(call.env.HOME), "the scratch home is removed after the run");
+      const scratchHome = call.env["HOME"];
+      const scratchOpenrigHome = call.env["OPENRIG_HOME"];
+      assert.ok(scratchHome !== undefined && scratchOpenrigHome !== undefined, "the run gets a scratch HOME and OPENRIG_HOME");
+      assert.notEqual(scratchHome, process.env["HOME"]);
+      assert.match(scratchOpenrigHome, /gate-tiers-home-/);
+      assert.ok(!existsSync(scratchHome), "the scratch home is removed after the run");
     }
-    const receipt = readReceipt(receipts, head, 2);
-    assert.deepEqual(receipt.detail.runs[1].summary, ["Test Files  3 passed (3)", "Tests  9 passed (9)"]);
+    const receipt = existingReceipt(receipts, head, 2);
+    assert.deepEqual(receipt.detail.runs?.[1]?.summary, ["Test Files  3 passed (3)", "Tests  9 passed (9)"]);
   });
 });
 
@@ -641,7 +712,7 @@ test("tier 2 builds the TUI before running its tests, and fails when a package r
       ports.calls.map((call) => [call.command, ...call.args].join(" ")),
       ["npm run test:repo", "npm run build", "nice -n 10 npx vitest run --maxWorkers=4 test/tui.test.ts"],
     );
-    assert.equal(readReceipt(receipts, head, 2).ok, false);
+    assert.equal(existingReceipt(receipts, head, 2).ok, false);
   });
 });
 
@@ -651,7 +722,7 @@ test("tier 2 fails when test:repo fails", async () => {
     const head = commit(repo, "doc");
     await passTiers(repo, receipts, 1, fakePorts());
     assert.equal((await run(repo, receipts, 2, fakePorts({ exitCodes: { "test:repo": 1 } }))).exitCode, EXIT.failed);
-    assert.equal(readReceipt(receipts, head, 2).ok, false);
+    assert.equal(existingReceipt(receipts, head, 2).ok, false);
   });
 });
 
@@ -680,22 +751,24 @@ test("tier 3 defaults to npm test and fails with it", async () => {
     const ports = fakePorts({ exitCodes: { "npm test": 1 } });
     assert.equal((await run(repo, receipts, 3, ports)).exitCode, EXIT.failed);
     assert.deepEqual(ports.calls.map((call) => [call.command, ...call.args].join(" ")), ["npm test"]);
-    assert.equal(readReceipt(receipts, head, 3).ok, false);
+    assert.equal(existingReceipt(receipts, head, 3).ok, false);
   });
 });
 
 test("a run that moves HEAD or dirties the tree does not pass", async () => {
-  for (const [label, act] of [
+  /** @type {Array<[string, (repo: string) => void]>} */
+  const acts = [
     ["moves HEAD", (repo) => { write(repo, "x.txt", "x\n"); commit(repo, "during"); }],
     ["dirties the tree", (repo) => write(repo, "left-behind.log", "x\n")],
-  ]) {
+  ];
+  for (const [label, act] of acts) {
     await withRepo(async ({ repo, receipts }) => {
       write(repo, "packages/daemon/src/queue-store.ts", "export const store = 2;\n");
       const head = commit(repo, "change");
       await passTiers(repo, receipts, 0, fakePorts());
       const ports = fakePorts({ onExec: () => act(repo) });
       assert.equal((await run(repo, receipts, 1, ports)).exitCode, EXIT.failed, label);
-      const receipt = readReceipt(receipts, head, 1);
+      const receipt = existingReceipt(receipts, head, 1);
       assert.equal(receipt.ok, false, label);
       assert.equal(receipt.problems.length, 1, label);
     });
@@ -721,7 +794,8 @@ test("summary lines are read from the default reporter's output, colour codes re
 });
 
 test("the command line rejects what it cannot honour", () => {
-  for (const argv of [
+  /** @type {string[][]} */
+  const argvs = [
     [],
     ["--tier", "4", "--base", "main"],
     ["--tier", "1"],
@@ -730,8 +804,9 @@ test("the command line rejects what it cannot honour", () => {
     ["--tier", "3", "--base", "main", "--"],
     ["--tier", "2", "--base", "main", "--baseline-dir", "x"],
     ["--tier", "0", "--base", "main", "--bogus"],
-  ]) {
-    assert.throws(() => parseArguments(argv), undefined, argv.join(" "));
+  ];
+  for (const argv of argvs) {
+    assert.throws(() => parseArguments(argv), Error, argv.join(" "));
   }
   assert.deepEqual(parseArguments(["--tier", "3", "--base", "main", "--", "heavy-run", "npm", "test"]).command, [
     "heavy-run",

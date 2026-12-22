@@ -11,6 +11,9 @@ scrubInheritedGitEnv();
 
 const script = resolve("packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/trace-due.sh");
 
+/**
+ * @param {import("node:test").TestContext} t
+ */
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "trace-due-portability-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -44,7 +47,7 @@ test("falls back to BSD stat when GNU format is unavailable", (t) => {
   const stat = join(bin, "stat");
   writeFileSync(stat, '#!/bin/sh\n[ "$1" = "-f" ] || exit 1\nprintf "0\\n"\n');
   chmodSync(stat, 0o755);
-  const result = spawnSync("bash", [script, root], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TRACE_MIN_HOURS: "0", TRACE_FORCE_HOURS: "1" } });
+  const result = spawnSync("bash", [script, root], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env["PATH"]}`, TRACE_MIN_HOURS: "0", TRACE_FORCE_HOURS: "1" } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^DUE: .*force threshold/);
 });

@@ -43,6 +43,14 @@
     "scripts/seat-path-preload-git.test.mjs",
     "scripts/seat-path-preload.mjs",
     "scripts/seat-path.mjs",
-    "scripts/seat-path.test.mjs"
+    "scripts/seat-path.test.mjs",
+    "scripts/portability-report.mjs",
+    "scripts/portability-report.test.mjs",
+    "scripts/gate-tiers.mjs",
+    "scripts/gate-tiers.test.mjs",
+    "scripts/test-credential-literals.test.mjs",
+    "scripts/test-workspaces.test.mjs",
+    "scripts/trace-due.test.mjs",
+    "scripts/trace-due-portability.test.mjs"
   ]
 }
