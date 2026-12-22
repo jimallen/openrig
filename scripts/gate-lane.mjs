@@ -15,12 +15,13 @@ import { checkDependencyRoot } from "./gate-lane-hermeticity.mjs";
 
 const RUNTIME_DIR = (() => { const d = join(tmpdir(), "openrig-gate"); mkdirSync(d, { recursive: true }); return d; })();
 const HOLDER_INFO = join(RUNTIME_DIR, "gate-lane.holder.json");
-const VERDICT_PATH = process.env.OPENRIG_GATE_VERDICT ?? join(process.cwd(), "gate-lane-verdict.json");
-const SMOKE = process.env.OPENRIG_GATE_LANE_SMOKE === "1"; // skip the real legs (mutex/verdict wiring smoke)
+const VERDICT_PATH = process.env["OPENRIG_GATE_VERDICT"] ?? join(process.cwd(), "gate-lane-verdict.json");
+const SMOKE = process.env["OPENRIG_GATE_LANE_SMOKE"] === "1"; // skip the real legs (mutex/verdict wiring smoke)
 
 // F1 exclusion-ledger seed (empty by design). Absent/corrupt → treat as EMPTY (strict gate), never a
 // silent skip. cutCeiling comes from the seed so the desk owns it in one place.
 const LEDGER_PATH = join(dirname(fileURLToPath(import.meta.url)), "gate-lane-exclusions.json");
+/** @returns {{ entries: import("./gate-lane-ledger.mjs").LedgerEntry[], cutCeiling: string | undefined }} */
 function loadLedger() {
   try {
     const doc = JSON.parse(readFileSync(LEDGER_PATH, "utf8"));
@@ -30,39 +31,54 @@ function loadLedger() {
   }
 }
 
+/** @returns {{ pid: number, command: string }[]} */
 function snapshotProcesses() {
   try {
     return execSync("ps -eo pid,comm", { encoding: "utf8" }).trim().split("\n").slice(1)
-      .map((l) => { const m = l.trim().match(/^(\d+)\s+(.*)$/); return m ? { pid: Number(m[1]), command: m[2] } : null; })
-      .filter(Boolean);
+      .flatMap((l) => {
+        const [, pid, command] = l.trim().match(/^(\d+)\s+(.*)$/) ?? [];
+        return pid === undefined || command === undefined ? [] : [{ pid: Number(pid), command }];
+      });
   } catch { return []; }
 }
 
+/**
+ * @param {string[]} args
+ * @param {string} cwd
+ */
 function runGit(args, cwd) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
   if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
   return result.stdout;
 }
 
+/** @param {string} repoRoot */
 function readCandidateSha(repoRoot) {
   const sha = runGit(["rev-parse", "HEAD"], repoRoot).trim();
   if (!sha) throw new Error("candidate HEAD is empty");
   return sha;
 }
 
+/** @param {unknown} error */
+function isMissingFile(error) {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
 // Canonicalize the destination so containment compares like with like. This is NOT an adversary
 // guard: repoRoot is realpath'd, and on macOS an ordinary tmpdir is `/var/...` symlinked to
 // `/private/var/...`, so without this an entirely honest path reads as "outside the worktree".
 // Resolves the existing prefix and re-appends the not-yet-created segments.
+/** @param {string} destination */
 function canonicalizeDestination(destination) {
   let cursor = resolve(destination);
+  /** @type {string[]} */
   const missingSegments = [];
   while (true) {
     let exists = true;
     try {
       lstatSync(cursor);
     } catch (error) {
-      if (error?.code !== "ENOENT") throw error;
+      if (!isMissingFile(error)) throw error;
       exists = false;
     }
     if (exists) {
@@ -75,6 +91,10 @@ function canonicalizeDestination(destination) {
   }
 }
 
+/**
+ * @param {string} root
+ * @param {string} candidate
+ */
 function containedRelativePath(root, candidate) {
   const rel = relative(root, candidate);
   if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
@@ -85,6 +105,7 @@ function containedRelativePath(root, candidate) {
 // run mutates anything. The former tracked-path / tracked-symlink-leaf / .git-administrative legs were
 // unbuilt (founder ruling, over-engineering audit): each needed an adversary inside this trust domain,
 // and the only caller is the desk running its own gate.
+/** @param {string} repoRoot */
 function resolveVerdictDestination(repoRoot) {
   const root = realpathSync(repoRoot);
   const absolutePath = canonicalizeDestination(VERDICT_PATH);
@@ -95,6 +116,10 @@ function resolveVerdictDestination(repoRoot) {
   return { absolutePath, relativePath };
 }
 
+/**
+ * @param {string} repoRoot
+ * @param {string} verdictRelativePath
+ */
 function assertCandidateClean(repoRoot, verdictRelativePath) {
   const records = runGit(["status", "--porcelain=v1", "-z", "--untracked-files=all"], repoRoot)
     .split("\0")
@@ -108,11 +133,12 @@ function assertCandidateClean(repoRoot, verdictRelativePath) {
   }
 }
 
+/** @param {string} verdictPath */
 function invalidatePriorVerdict(verdictPath) {
   try {
     unlinkSync(verdictPath);
   } catch (error) {
-    if (error?.code !== "ENOENT") throw error;
+    if (!isMissingFile(error)) throw error;
   }
 }
 
@@ -142,6 +168,7 @@ async function main() {
     console.log(`[gate] source-truth: cleaned any stale vendored bundle at ${removedBundle}`);
     // The REAL executor is injected into runGate (the skip branch lives INSIDE runGate). A smoke run
     // never reaches spawnSync — runGate picks the skip branch on smoke=true.
+    /** @type {import("./gate-lane-run.mjs").LegExecutor} */
     const realExec = async (cmd) => { const r = spawnSync(cmd, { shell: true, stdio: "inherit" }); return { ok: r.status === 0, code: r.status }; };
     const { entries: ledger, cutCeiling } = loadLedger();
     // SELF-DESCRIBING verdict via the ONE wiring origin (gate-lane-run.mjs:runGate): the SAME SMOKE
@@ -154,14 +181,13 @@ async function main() {
     }
     assertCandidateClean(repoRoot, verdictDestination.relativePath);
     checkDependencyRoot(repoRoot);
-    verdict.candidateSha = candidateSha;
     mkdirSync(dirname(verdictDestination.absolutePath), { recursive: true }); // ensure the verdict's home exists
-    writeFileSync(verdictDestination.absolutePath, JSON.stringify(verdict, null, 2));
+    writeFileSync(verdictDestination.absolutePath, JSON.stringify({ ...verdict, candidateSha }, null, 2));
     console.log(verdict.ledgerState); // in-band LOUD: name every exclusion (or "0 exclusions")
     console.log(`gate: ${verdict.gate.toUpperCase()} — verdict → ${verdictDestination.absolutePath} (legs: ${verdict.legs.map((l) => `${l.name}=${l.ok ? "ok" : "FAIL"}`).join(", ")})`);
     exitCode = verdict.gate === "pass" ? 0 : 1;
   } catch (e) {
-    console.error("gate-lane legs threw:", e?.stack ?? e);
+    console.error("gate-lane legs threw:", e instanceof Error ? (e.stack ?? e) : e);
     exitCode = 3;
   } finally {
     await lane.release(); // release BEFORE exit (kernel also frees the port on death)

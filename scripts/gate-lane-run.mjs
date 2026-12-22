@@ -7,12 +7,22 @@ import { join } from "node:path";
 import { resolveGateWithLedger, renderLedgerState } from "./gate-lane-ledger.mjs";
 
 /**
+ * @typedef {import("./gate-lane-ledger.mjs").LedgerEntry} LedgerEntry
+ * @typedef {{ reason: string, holder?: { pid: number, startedAt: string } }} LaneRefusal
+ * @typedef {{ name: string, ok: boolean, cmd?: string, code?: number | null, durationMs?: number }} GateLeg
+ * @typedef {{ advisory: string[], foreignProcessCount?: number, loadavg?: number[] }} ForeignLoad
+ * @typedef {(cmd: string) => Promise<{ ok: boolean, code: number | null }>} LegExecutor
+ */
+
+/**
  * SOURCE-TRUTH hygiene: remove the vendored daemon bundle at packages/cli/daemon before the legs run.
  * That path is a GITIGNORED build artifact assembled by `npm run build:package`; a stale desk leftover
  * there poisons test:repo's freshness guard (the guard correctly flags any assembled-but-stale bundle,
  * but the gate is not a package-time context — it tests SOURCE truth). Removing it at gate start means a
  * leftover can never poison a run; real package-time assembly is still guarded, and a fresh clone with no
  * bundle is a `force:true` no-op. `rm` is injected for testability. Returns the removed path.
+ * @param {string} repoRoot
+ * @param {(path: string, options: { recursive: boolean, force: boolean }) => void} [rm]
  */
 export function cleanStaleVendoredBundle(repoRoot, rm = rmSync) {
   const vendored = join(repoRoot, "packages", "cli", "daemon");
@@ -23,6 +33,8 @@ export function cleanStaleVendoredBundle(repoRoot, rm = rmSync) {
 /**
  * P5 — the refusal teaching text. ALWAYS hard-refuses; ALWAYS teaches the port constant. A gate holder is
  * NAMED (pid/started-at); a foreign squatter is HONEST-UNKNOWN (never a fabricated holder).
+ * @param {LaneRefusal} result
+ * @param {number} port
  */
 export function renderRefusal(result, port) {
   const head = `⛔ gate lane BUSY — lock = localhost port ${port} (OPENRIG_GATE_LANE_PORT). REFUSING (non-blocking, exit nonzero).`;
@@ -48,12 +60,15 @@ export function renderRefusal(result, port) {
  * The web UI (packages/ui) is deliberately NOT a gate leg. Founder ruling 2026-08-21: the web UI
  * went best-effort experimental at the 0.5.0 TUI pivot and releases must not spend gate time or
  * block on it. `npm run test:ui` still exists for manual runs; it gates nothing.
+ * @param {LegExecutor} exec
+ * @returns {Promise<Required<GateLeg>[]>}
  */
 export async function runLegs(exec) {
   const specs = [
     { name: "typecheck", cmd: "npm run lint" },      // tsc ×4 (incl. P9 typecheck:prep)
     { name: "vitest", cmd: "npm run test" },          // test:repo + supported workspaces (no packages/ui)
   ];
+  /** @type {Required<GateLeg>[]} */
   const legs = [];
   for (const s of specs) {
     // Per-leg wall-clock (ms) — the discriminator a whole-run total hides: a MIXED-mode run (some legs
@@ -70,6 +85,8 @@ export async function runLegs(exec) {
  * Advisory foreign-load context (arch: foreign NON-gate load cannot be locked, only OBSERVED → advisory
  * warn, exit code UNCHANGED, RECORDED in the verdict). Counts foreign toolchain processes (node/vitest/
  * tsc) — never the gate's own pid — plus loadavg. Injected reader (loadavg, processes) for testability.
+ * @param {{ loadavg: number[], processes: { pid: number, command: string }[] }} observed
+ * @returns {Required<ForeignLoad>}
  */
 export function observeForeignLoad({ loadavg, processes }) {
   const foreign = processes.filter((p) => p.pid !== process.pid && /\b(node|vitest|tsc)\b/.test(p.command));
@@ -85,6 +102,16 @@ export function observeForeignLoad({ loadavg, processes }) {
  * 4 rails): pass iff every failed leg is COVERED by an active, valid, unexpired resident AND no resident
  * is expired/invalid. With the shipped EMPTY seed the ledger holds no one, so this collapses to strict
  * "pass iff every leg ok" — the ledger state (0 exclusions) is still recorded in-band, loud.
+ * @param {{
+ *   legs: GateLeg[],
+ *   foreignLoad: ForeignLoad,
+ *   startedAt: string,
+ *   endedAt: string,
+ *   ledger?: LedgerEntry[],
+ *   now?: string,
+ *   cutCeiling?: string | undefined,
+ *   smoke?: boolean,
+ * }} run
  */
 export function buildVerdict({ legs, foreignLoad, startedAt, endedAt, ledger = [], now, cutCeiling, smoke = false }) {
   const failures = legs.filter((l) => !l.ok).map((l) => l.name);
@@ -123,8 +150,17 @@ export function buildVerdict({ legs, foreignLoad, startedAt, endedAt, ledger = [
  * runLegs already uses — but the smoke→executor→verdict wiring lives HERE, once. gate-lane.mjs calls
  * this to produce the sealed verdict; the test calls the SAME function, so its negative control guards
  * the shipped path rather than a lookalike.
+ * @param {{
+ *   smoke: boolean,
+ *   realExec: LegExecutor,
+ *   foreignLoad: ForeignLoad,
+ *   startedAt: string,
+ *   ledger?: LedgerEntry[],
+ *   cutCeiling?: string | undefined,
+ * }} run
  */
 export async function runGate({ smoke, realExec, foreignLoad, startedAt, ledger = [], cutCeiling }) {
+  /** @type {LegExecutor} */
   const exec = smoke
     ? async (cmd) => { console.log(`[smoke] skip: ${cmd}`); return { ok: true, code: 0 }; }
     : realExec;

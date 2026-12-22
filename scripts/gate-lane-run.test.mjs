@@ -34,7 +34,9 @@ test("P5 refusal — foreign squatter is HONEST-UNKNOWN + still teaches the port
 });
 
 test("runLegs runs the two supported legs — and the web-UI leg is ruled OUT, never present", async () => {
+  /** @type {string[]} */
   const ran = [];
+  /** @param {string} cmd */
   const exec = async (cmd) => { ran.push(cmd); return { ok: true, code: 0 }; };
   const legs = await runLegs(exec);
   const names = legs.map((l) => l.name);
@@ -48,11 +50,12 @@ test("runLegs runs the two supported legs — and the web-UI leg is ruled OUT, n
 });
 
 test("green = typecheck AND vitest BOTH — one failed leg fails the gate", async () => {
+  /** @param {string} cmd */
   const exec = async (cmd) => ({ ok: !/lint/.test(cmd), code: /lint/.test(cmd) ? 1 : 0 }); // typecheck fails
   const legs = await runLegs(exec);
   const v = buildVerdict({ legs, foreignLoad: { advisory: [] }, startedAt: "t0", endedAt: "t1" });
   assert.equal(v.gate, "fail");
-  assert.equal(v.legs.find((l) => l.name === "typecheck").ok, false);
+  assert.equal(v.legs.find((l) => l.name === "typecheck")?.ok, false);
 });
 
 test("advisory foreign-load — counts foreign node/vitest/tsc processes + loadavg (never the gate's own pid)", () => {
@@ -126,8 +129,11 @@ test("SELF-DESCRIBING (pm GATE CONDITION): verdict.smoke tracks WHAT RAN via run
   // smoking run runGate picks its skip branch and realExec is NEVER touched; on a real run runGate routes
   // every leg through realExec. The field must coincide with what the spy saw — an env/hardcoded field
   // cannot satisfy BOTH directions AND both effect assertions.
+  /** @param {boolean} smoke */
   const gateWith = async (smoke) => {
+    /** @type {string[]} */
     const ran = [];
+    /** @param {string} cmd */
     const realExec = async (cmd) => { ran.push(cmd); return { ok: true, code: 0 }; };
     const verdict = await runGate({ smoke, realExec, foreignLoad: { advisory: [] }, startedAt: "t0", ledger: [] });
     return { verdict, ran };

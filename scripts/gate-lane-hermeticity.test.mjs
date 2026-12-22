@@ -25,11 +25,19 @@ const CONSUMER_SCRIPT = fileURLToPath(new URL("./gate-lane-consume.mjs", import.
 const ROOT = mkdtempSync(join(tmpdir(), "gate-lane-hermeticity-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
 
+/**
+ * @param {string} path
+ * @param {string} text
+ */
 function write(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 }
 
+/**
+ * @param {string} root
+ * @param {string[]} args
+ */
 function git(root, ...args) {
   return execFileSync("git", args, { env: hermeticGitEnv(), cwd: root, encoding: "utf8" }).trim();
 }
@@ -77,6 +85,7 @@ async function freePort() {
   return claimTestPort();
 }
 
+/** @param {string} root */
 async function runGate(root) {
   const port = await freePort();
   return spawnSync(process.execPath, [GATE_SCRIPT], {
@@ -91,6 +100,10 @@ async function runGate(root) {
   });
 }
 
+/**
+ * @param {Pick<import("node:child_process").SpawnSyncReturns<string>, "status" | "stdout" | "stderr">} result
+ * @param {RegExp} pattern
+ */
 function assertHermeticRefusal(result, pattern) {
   assert.notEqual(result.status, 0, `gate must refuse\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
   assert.match(`${result.stdout}\n${result.stderr}`, pattern);
@@ -165,7 +178,7 @@ test("dependency root: drift during the gate refuses before writing a verdict", 
     cwd: root,
     env: {
       ...process.env,
-      PATH: `${fakeBin}:${process.env.PATH}`,
+      PATH: `${fakeBin}:${process.env["PATH"]}`,
       OPENRIG_TEST_MARKER: marker,
       OPENRIG_TEST_RELEASE: release,
       OPENRIG_GATE_LANE_PORT: String(port),

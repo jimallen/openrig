@@ -10,7 +10,7 @@ scrubInheritedGitEnv();
 
 test("fixture Git cannot inherit repository routing", () => {
   const env = hermeticGitEnv({ PATH: "/bin", GIT_DIR: "/outside/.git", GIT_WORK_TREE: "/outside", GIT_INDEX_FILE: "/outside/index", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.worktree", GIT_CONFIG_VALUE_0: "/outside" });
-  assert.equal(env.PATH, "/bin");
+  assert.equal(env["PATH"], "/bin");
   for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"]) assert.equal(env[key], undefined, key);
 });
 

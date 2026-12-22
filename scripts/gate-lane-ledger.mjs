@@ -11,6 +11,21 @@
 //   Rail 3  receipt+owner+expiry  — every resident carries an A/B receipt, an owner, and an expiry
 //   Rail 4  cut ceiling           — no resident's expiry may outlive the 0.5.2 cut
 
+/**
+ * One resident as it is read from the ledger file. No field is trusted before validateLedger has checked it.
+ * @typedef {{ suite?: unknown, reason?: unknown, receipt?: unknown, owner?: unknown, expiry?: unknown }} LedgerEntry
+ * @typedef {{ valid: boolean, errors: string[] }} LedgerValidity
+ * @typedef {{
+ *   gate: "pass" | "fail",
+ *   covered: string[],
+ *   uncovered: string[],
+ *   expired: unknown[],
+ *   activeExclusions: LedgerEntry[],
+ *   validity: LedgerValidity,
+ * }} LedgerResolution
+ */
+
+/** @type {(keyof LedgerEntry)[]} */
 export const LEDGER_ENTRY_FIELDS = ["suite", "reason", "receipt", "owner", "expiry"];
 
 // Rail 4 — the 0.5.2 cut ceiling: no exclusion may expire after this instant. DESK-PINNED at the real
@@ -19,8 +34,13 @@ export const LEDGER_ENTRY_FIELDS = ["suite", "reason", "receipt", "owner", "expi
 export const CUT_CEILING_ISO = "2026-09-30";
 
 // Date-only lexicographic compare: for YYYY-MM-DD, string order IS chronological order.
+/** @param {unknown} d */
 const day = (d) => String(d).slice(0, 10);
 
+/**
+ * @param {unknown} value
+ * @returns {value is string}
+ */
 function isCalendarDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -31,8 +51,12 @@ function isCalendarDate(value) {
  * Rail 3 + Rail 4 static validation: every resident MUST carry the full schema, and its expiry MUST
  * NOT outlive the cut ceiling. Returns { valid, errors } — an invalid ledger is a loud gate failure,
  * never a silent pass.
+ * @param {LedgerEntry[]} [ledger]
+ * @param {{ cutCeiling?: string }} [options]
+ * @returns {LedgerValidity}
  */
 export function validateLedger(ledger = [], { cutCeiling = CUT_CEILING_ISO } = {}) {
+  /** @type {string[]} */
   const errors = [];
   ledger.forEach((entry, i) => {
     const tag = entry && entry.suite ? `"${entry.suite}"` : `entry[${i}]`;
@@ -56,6 +80,8 @@ export function validateLedger(ledger = [], { cutCeiling = CUT_CEILING_ISO } = {
  * VALID, every failure is COVERED by an ACTIVE (non-expired) resident, and NO resident is expired
  * (a resident past its expiry forces RED regardless of its suite's current state — it must be removed
  * or re-justified). Otherwise FAIL. Injected `now`/`cutCeiling` keep it deterministic.
+ * @param {{ failures?: string[], ledger?: LedgerEntry[], now: string, cutCeiling?: string }} input
+ * @returns {LedgerResolution}
  */
 export function resolveGateWithLedger({ failures = [], ledger = [], now, cutCeiling = CUT_CEILING_ISO }) {
   const today = day(now);
@@ -86,6 +112,8 @@ export function resolveGateWithLedger({ failures = [], ledger = [], now, cutCeil
 /**
  * The in-band LOUD render (Rail 1): a green that carries exclusions must NAME every one of them, and a
  * failure must name what's uncovered or expired. An empty ledger says so plainly.
+ * @param {LedgerResolution} result
+ * @returns {string}
  */
 export function renderLedgerState(result) {
   const n = result.activeExclusions.length;

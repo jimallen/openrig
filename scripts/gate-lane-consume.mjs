@@ -4,18 +4,25 @@ import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/**
+ * @param {string} message
+ * @returns {never}
+ */
 function refuse(message) {
   throw new Error(`[gate-consume] REFUSED: ${message}`);
 }
 
-/** Honor one exact real-gate verdict, then remove it so it cannot be reused. */
+/**
+ * Honor one exact real-gate verdict, then remove it so it cannot be reused.
+ * @param {{ verdictPath: string, headSha: string, log?: (line: string) => void }} options
+ */
 export function consumeGateVerdict({ verdictPath, headSha, log = console.log }) {
   if (!existsSync(verdictPath)) refuse(`verdict is missing: ${verdictPath}`);
   let verdict;
   try {
     verdict = JSON.parse(readFileSync(verdictPath, "utf8"));
   } catch (error) {
-    refuse(`verdict is not valid JSON: ${error?.message ?? error}`);
+    refuse(`verdict is not valid JSON: ${error instanceof Error ? error.message : error}`);
   }
   if (typeof verdict?.candidateSha !== "string" || verdict.candidateSha.length === 0) {
     refuse("candidateSha is required");
@@ -32,6 +39,7 @@ export function consumeGateVerdict({ verdictPath, headSha, log = console.log }) 
   return verdict;
 }
 
+/** @param {string} root */
 function readHead(root) {
   const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
   if (result.status !== 0) refuse(`cannot derive current HEAD: ${result.stderr.trim()}`);
@@ -40,7 +48,7 @@ function readHead(root) {
 
 function main() {
   const root = process.cwd();
-  const verdictPath = resolve(process.argv[2] ?? process.env.OPENRIG_GATE_VERDICT ?? join(root, "gate-lane-verdict.json"));
+  const verdictPath = resolve(process.argv[2] ?? process.env["OPENRIG_GATE_VERDICT"] ?? join(root, "gate-lane-verdict.json"));
   consumeGateVerdict({ verdictPath, headSha: readHead(root) });
 }
 
@@ -48,7 +56,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     main();
   } catch (error) {
-    console.error(error?.message ?? error);
+    console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   }
 }

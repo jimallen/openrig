@@ -44,6 +44,7 @@ test("gate-vs-gate contention → HARD-REFUSE naming the holder (pid/started-at)
   const b = await acquireGateLane({ port: PORT_2, holderInfoPath: p });
   assert.equal(b.ok, false);
   assert.equal(b.reason, "gate-holder");
+  assert.ok(b.holder);
   assert.equal(b.holder.pid, process.pid);
   assert.match(b.holder.startedAt, /^\d{4}-\d\d-\d\dT/);
   await a.release();
@@ -52,7 +53,7 @@ test("gate-vs-gate contention → HARD-REFUSE naming the holder (pid/started-at)
 test("FOREIGN process on the port + NO holder-info → FAIL-CLOSED 'foreign-holder' (load-115)", async () => {
   const p = info(); // holder-info absent
   const foreign = net.createServer();
-  await new Promise((r) => foreign.listen(PORT_3, "127.0.0.1", r));
+  await new Promise((r) => foreign.listen(PORT_3, "127.0.0.1", () => r(undefined)));
   try {
     const b = await acquireGateLane({ port: PORT_3, holderInfoPath: p });
     assert.equal(b.ok, false);
@@ -65,7 +66,7 @@ test("FOREIGN process on the port + NO holder-info → FAIL-CLOSED 'foreign-hold
 test("P2 exclusivity (no SO_REUSEPORT): a second CONCURRENT bind on the same port MUST fail", async () => {
   // Load-bearing: with SO_REUSEPORT both binds would succeed and the mutex would silently vanish.
   const s1 = net.createServer();
-  await new Promise((r) => s1.listen(PORT_5, "127.0.0.1", r));
+  await new Promise((r) => s1.listen(PORT_5, "127.0.0.1", () => r(undefined)));
   const s2 = net.createServer();
   const err = await new Promise((resolve) => {
     s2.once("error", resolve);
@@ -116,7 +117,7 @@ test("gate lock rejects ephemeral and invalid ports before announcing a holder",
       try {
         assert.equal(result.ok, false, `port ${String(port)} must refuse`);
         assert.equal(result.reason, "bind-error");
-        assert.match(result.message, /port/i);
+        assert.match(result.message ?? "", /port/i);
         assert.equal(existsSync(holderInfoPath), false);
       } finally {
         if (result.ok) await result.release();

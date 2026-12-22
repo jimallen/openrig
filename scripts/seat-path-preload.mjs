@@ -6,4 +6,4 @@ import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 
 scrubInheritedGitEnv();
 
-if (process.env.PATH !== undefined) process.env.PATH = withoutSeatPath(process.env.PATH);
+if (process.env["PATH"] !== undefined) process.env["PATH"] = withoutSeatPath(process.env["PATH"]);

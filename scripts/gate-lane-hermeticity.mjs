@@ -1,10 +1,18 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
+/**
+ * @param {string} message
+ * @returns {never}
+ */
 function fail(message) {
   throw new Error(`[gate-hermeticity] REFUSED: ${message}`);
 }
 
+/**
+ * @param {string} parent
+ * @param {string} child
+ */
 function inside(parent, child) {
   const rel = relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
@@ -13,6 +21,8 @@ function inside(parent, child) {
 /**
  * Verify that this worktree owns the dependency root and every lock-derived
  * @openrig workspace link. The check reports only; it never repairs.
+ * @param {string} repoRoot
+ * @param {{ log?: (line: string) => void }} [options]
  */
 export function checkDependencyRoot(repoRoot, { log = console.log } = {}) {
   const root = realpathSync(repoRoot);
@@ -35,7 +45,7 @@ export function checkDependencyRoot(repoRoot, { log = console.log } = {}) {
   try {
     lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
   } catch (error) {
-    fail(`cannot read package-lock.json: ${error?.message ?? error}`);
+    fail(`cannot read package-lock.json: ${error instanceof Error ? error.message : error}`);
   }
   const entries = Object.entries(lock?.packages ?? {})
     .filter(([path]) => path.startsWith("node_modules/@openrig/"))
@@ -59,7 +69,7 @@ export function checkDependencyRoot(repoRoot, { log = console.log } = {}) {
       expected = realpathSync(expectedPath);
     } catch (error) {
       log(`[gate-hermeticity] ${name} actual=<unchecked> expected=<unresolved:${expectedPath}>`);
-      failures.push(`${name} expected target cannot be resolved: ${error?.message ?? error}`);
+      failures.push(`${name} expected target cannot be resolved: ${error instanceof Error ? error.message : error}`);
       continue;
     }
     if (!inside(packagesRoot, expected)) {
@@ -74,7 +84,7 @@ export function checkDependencyRoot(repoRoot, { log = console.log } = {}) {
       actual = realpathSync(actualPath);
     } catch (error) {
       log(`[gate-hermeticity] ${name} actual=<unresolved:${actualPath}> expected=${expected}`);
-      failures.push(`${name} actual target cannot be resolved: ${error?.message ?? error}`);
+      failures.push(`${name} actual target cannot be resolved: ${error instanceof Error ? error.message : error}`);
       continue;
     }
     const line = `[gate-hermeticity] ${name} actual=${actual} expected=${expected}`;

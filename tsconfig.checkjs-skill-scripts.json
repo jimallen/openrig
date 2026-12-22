@@ -19,6 +19,26 @@
     "packages/daemon/specs/agents/shared/skills/core/openrig-upgrade/scripts/backup-sqlite.mjs",
     "packages/daemon/specs/agents/shared/skills/core/openrig-upgrade/scripts/inspect-upgrade.mjs",
     "packages/daemon/specs/agents/shared/skills/core/openrig-upgrade/scripts/migrate-telemetry-state-0.5.9.mjs",
-    "packages/daemon/specs/agents/shared/skills/core/openrig-upgrade/scripts/refresh-managed-plugin.mjs"
+    "packages/daemon/specs/agents/shared/skills/core/openrig-upgrade/scripts/refresh-managed-plugin.mjs",
+    "scripts/gate-lane-candidate-binding.test.mjs",
+    "scripts/gate-lane-consume.mjs",
+    "scripts/gate-lane-consume.test.mjs",
+    "scripts/gate-lane-hermeticity.mjs",
+    "scripts/gate-lane-hermeticity.test.mjs",
+    "scripts/gate-lane-ledger.mjs",
+    "scripts/gate-lane-ledger.test.mjs",
+    "scripts/gate-lane-lock.mjs",
+    "scripts/gate-lane-lock.test.mjs",
+    "scripts/gate-lane-run.mjs",
+    "scripts/gate-lane-run.test.mjs",
+    "scripts/gate-lane.mjs",
+    "scripts/hermetic-fixture-git-env.mjs",
+    "scripts/hermetic-fixture-git.test.mjs",
+    "scripts/hermetic-relaunch.test.mjs",
+    "scripts/hermetic-reuse-short-state.test.mjs",
+    "scripts/seat-path-preload-git.test.mjs",
+    "scripts/seat-path-preload.mjs",
+    "scripts/seat-path.mjs",
+    "scripts/seat-path.test.mjs"
   ]
 }

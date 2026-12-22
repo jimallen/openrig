@@ -23,6 +23,11 @@ scrubInheritedGitEnv();
 //   Rail 4  cut ceiling           — no resident's expiry may outlive the 0.5.2 cut
 
 const CEIL = "2025-09-01"; // an explicit test ceiling (the real one is CUT_CEILING_ISO)
+/**
+ * @typedef {import("./gate-lane-ledger.mjs").LedgerEntry} LedgerEntry
+ * @param {LedgerEntry} [over]
+ * @returns {LedgerEntry}
+ */
 const ok = (over = {}) => ({ suite: "flaky-suite", reason: "contention flake", receipt: "A/B sha abc", owner: "dev-driver", expiry: "2025-08-20", ...over });
 
 // ---- Rail 3: schema ----------------------------------------------------------------------------
@@ -35,7 +40,9 @@ test("rail 3 — a resident missing receipt/owner/expiry is REJECTED (each named
 });
 
 test("rail 3 — LEDGER_ENTRY_FIELDS names the required schema (receipt+owner+expiry+suite+reason)", () => {
-  for (const f of ["suite", "reason", "receipt", "owner", "expiry"]) {
+  /** @type {(keyof LedgerEntry)[]} */
+  const required = ["suite", "reason", "receipt", "owner", "expiry"];
+  for (const f of required) {
     assert.ok(LEDGER_ENTRY_FIELDS.includes(f), `${f} is a required ledger field`);
   }
 });

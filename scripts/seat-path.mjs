@@ -8,12 +8,18 @@
 // the scripts tests' preload all use it. Plain JS so `node --test` and TypeScript import the same file.
 import path from "node:path";
 
-/** Whether `dir` is one of a seat's two PATH-head folders: a `rig-bin` folder, or a folder directly inside a `seat-bin` folder. */
+/**
+ * Whether `dir` is one of a seat's two PATH-head folders: a `rig-bin` folder, or a folder directly inside a `seat-bin` folder.
+ * @param {string} dir
+ */
 export function isSeatPathEntry(dir) {
   return path.basename(dir) === "rig-bin" || path.basename(path.dirname(dir)) === "seat-bin";
 }
 
-/** `value` (a PATH) without a seat's PATH-head folders; every other entry is kept, in order. Undefined stays undefined. */
+/**
+ * `value` (a PATH) without a seat's PATH-head folders; every other entry is kept, in order. Undefined stays undefined.
+ * @param {string | undefined} value
+ */
 export function withoutSeatPath(value) {
   if (value === undefined) return undefined;
   return value.split(path.delimiter).filter((dir) => dir === "" || !isSeatPathEntry(dir)).join(path.delimiter);

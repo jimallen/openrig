@@ -13,8 +13,10 @@ scrubInheritedGitEnv();
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const vitest = join(root, "node_modules/vitest/vitest.mjs");
 /** The parent's environment less every `VITEST` setting: the reused-worker cases mean one worker (--maxWorkers=1), and vitest lets
- *  VITEST_MAX_WORKERS, which the merge gate exports for the whole run, override that flag (workspaces-ck67). */
+ *  VITEST_MAX_WORKERS, which the merge gate exports for the whole run, override that flag (workspaces-ck67).
+ *  @param {NodeJS.ProcessEnv} source */
 const withoutVitestSettings = (source) => Object.fromEntries(Object.entries(source).filter(([key]) => key !== "VITEST" && !key.startsWith("VITEST_")));
+/** @type {[name: string, cwd: string, args: string[], executable?: string][]} */
 const cases = [
   ["root", root, ["run", "packages/daemon/test/fixtures/hermetic-relaunch/probe.test.ts"]],
   ["daemon", join(root, "packages/daemon"), ["run", "test/fixtures/hermetic-relaunch/probe.test.ts"]],
@@ -35,7 +37,9 @@ for (const [name, cwd, args, executable] of cases) {
     const log = join(dir, "launches.jsonl"), workers = join(dir, "workers"), preload = join(dir, "preload.cjs");
     writeFileSync(preload, `const fs=require('node:fs'); if(process.argv[1] && fs.realpathSync(process.argv[1]).endsWith('/vitest/vitest.mjs')) fs.appendFileSync(process.env.HERMETIC_PROBE_LOG, JSON.stringify({openrig:process.env.OPENRIG_ZZ_FUTURE ?? null,hc:process.env.HC_ZZ_FUTURE ?? null,rigged:process.env.RIGGED_ZZ_FUTURE ?? null})+'\\n'); else if(process.argv[1] && fs.realpathSync(process.argv[1]).endsWith('/vitest/dist/workers/forks.js')) fs.appendFileSync(process.env.HERMETIC_PROBE_WORKERS, process.pid+'\\n');`);
     const env = { ...withoutVitestSettings(process.env), TMPDIR: dir, OPENRIG_ZZ_FUTURE: "sentinel", HC_ZZ_FUTURE: "sentinel", RIGGED_ZZ_FUTURE: "sentinel", OPENRIG_TEST_RELAUNCH_CONTROL: "kept", HERMETIC_PROBE_CONTROL: "kept", HERMETIC_PROBE_LOG: log, HERMETIC_PROBE_WORKERS: workers, NODE_OPTIONS: `--require=${preload}` };
+    /** @param {NodeJS.ProcessEnv} [extra] */
     const run = (extra = {}) => {
+      /** @type {import("node:child_process").SpawnSyncOptionsWithStringEncoding} */
       const options = { cwd, env: { ...env, ...extra }, encoding: "utf8", timeout: 60000 };
       return executable === "npm"
         ? spawnSync("npm", args, options)

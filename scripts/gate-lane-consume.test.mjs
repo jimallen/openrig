@@ -11,16 +11,25 @@ scrubInheritedGitEnv();
 
 const CONSUMER = fileURLToPath(new URL("./gate-lane-consume.mjs", import.meta.url));
 
+/**
+ * @param {string} path
+ * @param {string} text
+ */
 function write(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 }
 
+/**
+ * @param {string} root
+ * @param {string[]} args
+ */
 function git(root, ...args) {
   return execFileSync("git", args, { env: hermeticGitEnv(), cwd: root, encoding: "utf8" }).trim();
 }
 
 // Remove exactly the roots this file minted; the file-level after hook also runs after failed tests.
+/** @type {string[]} */
 const roots = [];
 after(() => {
   const minted = roots.length;
@@ -41,16 +50,29 @@ function makeRepo() {
   return { root, head: git(root, "rev-parse", "HEAD"), verdictPath: join(root, "gate-lane-verdict.json") };
 }
 
+/**
+ * @param {string} root
+ * @param {string} verdictPath
+ */
 function runConsumer(root, verdictPath) {
   return spawnSync(process.execPath, [CONSUMER, verdictPath], { cwd: root, encoding: "utf8" });
 }
 
+/**
+ * @param {Pick<import("node:child_process").SpawnSyncReturns<string>, "status" | "stdout" | "stderr">} result
+ * @param {string} verdictPath
+ * @param {RegExp} pattern
+ */
 function assertRefused(result, verdictPath, pattern) {
   assert.notEqual(result.status, 0, `consumer must refuse\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
   assert.match(`${result.stdout}\n${result.stderr}`, pattern);
   if (verdictPath) assert.equal(existsSync(verdictPath), true, "a refused verdict is retained");
 }
 
+/**
+ * @param {string} path
+ * @param {unknown} value
+ */
 function put(path, value) {
   write(path, `${JSON.stringify(value)}\n`);
 }

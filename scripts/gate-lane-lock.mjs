@@ -22,21 +22,30 @@ import { dirname } from "node:path";
  */
 
 /** P3 — the one named lock: the port number IS the lock name (fixed, from config). */
-export const GATE_LANE_PORT = Number(process.env.OPENRIG_GATE_LANE_PORT ?? "40404");
+export const GATE_LANE_PORT = Number(process.env["OPENRIG_GATE_LANE_PORT"] ?? "40404");
 
 /**
- * @returns {Promise<{ok:true, release:()=>Promise<void>} | {ok:false, reason:"gate-holder"|"foreign-holder"|"bind-error", holder?:{pid:number,startedAt:string}, message?:string}>}
+ * @typedef {{ pid: number, startedAt: string }} GateHolder
+ * @typedef {{ ok: false, reason: "gate-holder" | "foreign-holder" | "bind-error", holder?: GateHolder, message?: string }} GateLaneRefusal
+ * @typedef {{ ok: true, release: () => Promise<void> } | GateLaneRefusal} GateLaneAcquisition
+ */
+
+/**
+ * The port is configuration: it is checked here, before any bind.
+ * @param {{ port?: number | string, holderInfoPath: string }} options
+ * @returns {Promise<GateLaneAcquisition>}
  */
 export async function acquireGateLane({ port = GATE_LANE_PORT, holderInfoPath }) {
   // Port zero selects a fresh ephemeral port and defeats the shared lock name.
   // Refuse bad configuration before bind or the naming-only holder-file write.
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
     return { ok: false, reason: "bind-error", message: "Gate lane port must be an integer from 1 to 65535." };
   }
   // P1 + P2: bind 127.0.0.1 explicitly; do NOT pass reusePort — exclusivity is the mutex.
   // This port names a mutex, not a service. A local probe must not leave a
   // connection open that keeps server.close() and gate release waiting.
   const server = net.createServer((socket) => socket.destroy());
+  /** @type {{ ok: true } | { ok: false, err: NodeJS.ErrnoException }} */
   const bound = await new Promise((resolve) => {
     server.once("error", (err) => resolve({ ok: false, err }));
     server.listen(port, "127.0.0.1", () => resolve({ ok: true }));
@@ -65,6 +74,7 @@ export async function acquireGateLane({ port = GATE_LANE_PORT, holderInfoPath })
     mkdirSync(dirname(holderInfoPath), { recursive: true });
     writeFileSync(holderInfoPath, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
   } catch { /* naming-only, best-effort */ }
+  /** @returns {Promise<void>} */
   const release = () =>
     new Promise((resolve) => {
       try { unlinkSync(holderInfoPath); } catch { /* best-effort */ }
