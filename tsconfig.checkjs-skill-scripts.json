@@ -21,6 +21,7 @@
     "packages/daemon/specs/agents/shared/skills/core/openrig-upgrade/scripts/migrate-telemetry-state-0.5.9.mjs",
     "packages/daemon/specs/agents/shared/skills/core/openrig-upgrade/scripts/refresh-managed-plugin.mjs",
     "scripts/disk-retention.mjs",
+    "scripts/disk-retention.test.mjs",
     "scripts/gate-lane-candidate-binding.test.mjs",
     "scripts/gate-lane-consume.mjs",
     "scripts/gate-lane-consume.test.mjs",

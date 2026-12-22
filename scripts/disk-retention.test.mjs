@@ -46,19 +46,74 @@ const OLD_36H = NOW - 36 * HOUR_MS;
 const RECENT_6H = NOW - 6 * HOUR_MS;
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+/**
+ * @typedef {{
+ *   apply: boolean,
+ *   sections?: string[],
+ *   refused: boolean,
+ *   refusals: string[],
+ *   totalBytes: number,
+ *   byCategory: Record<string, { count: number, bytes: number }>,
+ *   retiredByAbsence: Array<{
+ *     category: string,
+ *     folderName: string,
+ *     folderPath: string,
+ *     candidateCount: number,
+ *     sizeBytes: number,
+ *     reason: string,
+ *   }>,
+ *   unreadable: Array<{ category: string, candidatePath: string, path: string, error: string }>,
+ *   candidates: Array<{ category: string, path: string, sizeBytes: number, ageDays: number }>,
+ *   keptCount: number,
+ *   results?: Array<{ path: string, category: string, sizeBytes: number, ok: boolean, error?: string }>,
+ * }} JsonPlanOutput
+ */
+
+/**
+ * Parse non-help retention options and assert `help === false` so tests narrow the union without casts.
+ * @param {readonly string[]} argv
+ * @param {Record<string, string | undefined>} [env]
+ * @param {string} [defaultHome]
+ * @returns {import("./disk-retention.mjs").ParsedRetentionOptions}
+ */
+function parseRunOptions(argv, env = {}, defaultHome = "") {
+  const opts = parseArgs(argv, env, defaultHome);
+  if (opts.help) assert.fail("expected non-help retention options");
+  return opts;
+}
+
+/**
+ * @param {string} raw
+ * @returns {JsonPlanOutput}
+ */
+function parseJsonPlan(raw) {
+  /** @type {JsonPlanOutput} */
+  const parsed = JSON.parse(raw);
+  return parsed;
+}
+
+/**
+ * @param {string} filePath
+ * @param {string} content
+ * @param {number} mtimeMs
+ */
 function touchWithAge(filePath, content, mtimeMs) {
   writeFileSync(filePath, content);
   const t = new Date(mtimeMs);
   utimesSync(filePath, t, t);
 }
 
+/**
+ * @param {string} dirPath
+ * @param {number} mtimeMs
+ */
 function setDirMtime(dirPath, mtimeMs) {
   const t = new Date(mtimeMs);
   utimesSync(dirPath, t, t);
 }
 
 test("parseArgs parses defaults, env OPENRIG_HOME, injected defaultHome, flags, and rejects empty --live-seats / invalid inputs", () => {
-  const fromEnv = parseArgs([], { OPENRIG_HOME: "/custom/openrig" }, "/ignored/home");
+  const fromEnv = parseRunOptions([], { OPENRIG_HOME: "/custom/openrig" }, "/ignored/home");
   assert.equal(fromEnv.help, false);
   assert.equal(fromEnv.apply, false);
   assert.equal(fromEnv.json, false);
@@ -71,10 +126,10 @@ test("parseArgs parses defaults, env OPENRIG_HOME, injected defaultHome, flags, 
   assert.equal(fromEnv.keepGates, 20);
   assert.equal(fromEnv.liveSeatsOverride, null);
 
-  const fromHome = parseArgs([], {}, "/srv/example-user");
+  const fromHome = parseRunOptions([], {}, "/srv/example-user");
   assert.equal(fromHome.openrigHome, "/srv/example-user/.openrig");
 
-  const custom = parseArgs([
+  const custom = parseRunOptions([
     "--openrig-home", "/tmp/or",
     "--workspaces-dir", "/tmp/ws",
     "--keep-deploys", "5",
@@ -163,6 +218,7 @@ test("parseArgs and main reject an undefined argv entry fail-closed with EXIT_US
 });
 
 test("sanitizeSessionForPath mirrors daemon codex-seat-home hashing for long and special session names (F3)", async () => {
+  /** @type {[input: string, expected: string | null][]} */
   const cases = [
     ["short@rig", "short@rig"],
     ["exec-cos@openrig", "exec-cos@openrig"],
@@ -444,7 +500,7 @@ test("classifyGateEntries preserves newest N gates and nested .json/.md verdicts
 
 test("buildRetentionPlan fails closed when liveSeats, activePaths, or scanRefusals fail", () => {
   const emptySnap = { rsiDeploys: [], handover: [], codexSeats: [], piState: [], workspaceSeats: [], cosGates: [] };
-  const opts = parseArgs(["--openrig-home", "/tmp/x"], {}, "/srv/u");
+  const opts = parseRunOptions(["--openrig-home", "/tmp/x"], {}, "/srv/u");
   const p1 = buildRetentionPlan({ snapshot: emptySnap, options: opts, liveSeats: null, activePaths: [], nowMs: NOW });
   assert.equal(p1.refused, true);
   assert.equal(p1.candidates.length, 0);
@@ -483,8 +539,10 @@ test("executeRetentionPlan skips trashing in dry-run and returns EXIT_ERROR on p
   });
   assert.equal(partial.exitCode, EXIT_ERROR);
   assert.equal(partial.results.length, 2);
-  assert.equal(partial.results[0].ok, false);
-  assert.equal(partial.results[1].ok, true);
+  const [firstResult, secondResult] = partial.results;
+  assert.ok(firstResult && secondResult);
+  assert.equal(firstResult.ok, false);
+  assert.equal(secondResult.ok, true);
   assert.match(formatHumanPlan(plan, { apply: true, results: partial.results }), /1\/2 trashed, 1 failed/);
 
   // Human output truncates to top 40 largest by default and shows all with verbose: true.
@@ -559,6 +617,7 @@ test("F1: symlinked intermediate folders (rsi, state, exec-cos) refuse fail-clos
     symlinkSync(outState, join(orHome, "state"));
     symlinkSync(outCos, join(wsDir, "exec-cos"));
 
+    /** @type {string[]} */
     const logs = [];
     const rc = main(
       ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--keep-gates", "0", "--trash-dir", trashDir, "--apply", "--json"],
@@ -572,7 +631,7 @@ test("F1: symlinked intermediate folders (rsi, state, exec-cos) refuse fail-clos
       },
     );
     assert.equal(rc, EXIT_REFUSED);
-    const payload = JSON.parse(logs.join("\n"));
+    const payload = parseJsonPlan(logs.join("\n"));
     assert.equal(payload.refused, true);
     assert.equal(payload.candidates.length, 0);
     assert.ok(payload.refusals.some((r) => r.includes("rsi")));
@@ -610,6 +669,7 @@ test("Y3: symlinked named roots (--openrig-home and --workspaces-dir) refuse fai
     symlinkSync(realOh, linkOh);
     symlinkSync(realWs, linkWs);
 
+    /** @type {string[]} */
     const logs = [];
     const rc = main(
       ["--openrig-home", linkOh, "--workspaces-dir", linkWs, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
@@ -623,7 +683,7 @@ test("Y3: symlinked named roots (--openrig-home and --workspaces-dir) refuse fai
       },
     );
     assert.equal(rc, EXIT_REFUSED);
-    const payload = JSON.parse(logs.join("\n"));
+    const payload = parseJsonPlan(logs.join("\n"));
     assert.equal(payload.refused, true);
     assert.equal(payload.candidates.length, 0);
     assert.ok(payload.refusals.some((r) => r.includes("named root is a symlink") && r.includes("link-oh")));
@@ -700,7 +760,8 @@ test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (e
     const orHome = join(base, "oh");
     const trashDir = join(base, "trash");
     // Deploy folders have NO hex commit tokens in their names (Y10 pin): only release-record.json identifies d2 as live and d3 as rollback.
-    for (const [name, mtime, rec] of [
+    /** @type {[name: string, mtime: number, rec: Record<string, unknown>][]} */
+    const deployRecords = [
       ["d1", OLD_10D - 3000, { target: "1111111111111111111111111111111111111111" }],
       ["d2", OLD_10D - 2000, {
         target: "d10fdb4df0000000000000000000000000000000",
@@ -708,7 +769,8 @@ test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (e
       }],
       ["d3", OLD_10D - 1000, { target: "2222222222222222222222222222222222222222" }],
       ["d4", OLD_10D, { target: "3333333333333333333333333333333333333333" }],
-    ]) {
+    ];
+    for (const [name, mtime, rec] of deployRecords) {
       const p = join(orHome, "rsi", "deploys", name);
       mkdirSync(p, { recursive: true });
       touchWithAge(join(p, "cli.tgz"), "pkg", mtime);
@@ -729,6 +791,7 @@ test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (e
       protectedDeployNames: [],
       protectedDeployPaths: [],
     });
+    /** @type {string[]} */
     const dryHuman = [];
     const dryRc = main(
       ["--openrig-home", orHome, "--keep-deploys", "1"],
@@ -738,13 +801,14 @@ test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (e
     assert.match(dryHuman.join("\n"), /REFUSED/);
     assert.match(dryHuman.join("\n"), /live deploy unknown.*rig --version unavailable/);
 
+    /** @type {string[]} */
     const applyJson = [];
     const applyRc = main(
       ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
       { ...baseDeps, readLiveDeployInfo: unknownDeploy, log: (s) => applyJson.push(s), logErr: () => {} },
     );
     assert.equal(applyRc, EXIT_REFUSED);
-    const applyPayload = JSON.parse(applyJson.join("\n"));
+    const applyPayload = parseJsonPlan(applyJson.join("\n"));
     assert.equal(applyPayload.refused, true);
     assert.equal(applyPayload.candidates.length, 0);
     assert.equal(existsSync(join(orHome, "rsi", "deploys", "d1")), true);
@@ -754,6 +818,7 @@ test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (e
 
     // Y10 + Fix 1: with liveInstallCommit known, d2 (by release-record.json target, NO hex in name) + d3 (rollback) + d4 (newest 1) are KEPT;
     // inside d1, release-record.json is preserved and ONLY non-receipt bulk (cli.tgz) is listed!
+    /** @type {string[]} */
     const okJson = [];
     const okRc = main(
       ["--openrig-home", orHome, "--keep-deploys", "1", "--json"],
@@ -765,11 +830,12 @@ test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (e
       },
     );
     assert.equal(okRc, EXIT_OK);
-    const okPayload = JSON.parse(okJson.join("\n"));
+    const okPayload = parseJsonPlan(okJson.join("\n"));
     assert.deepEqual(okPayload.candidates.map((c) => c.path), [join(orHome, "rsi", "deploys", "d1", "cli.tgz")]);
 
     // R5b: corrupt / unreadable release-record.json refuses fail-closed (exit 3) on both dry-run and --apply.
     touchWithAge(join(orHome, "rsi", "deploys", "d2", "release-record.json"), "{broken-json", OLD_10D);
+    /** @type {string[]} */
     const corruptJson = [];
     const corruptRc = main(
       ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
@@ -781,7 +847,7 @@ test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (e
       },
     );
     assert.equal(corruptRc, EXIT_REFUSED);
-    const corruptPayload = JSON.parse(corruptJson.join("\n"));
+    const corruptPayload = parseJsonPlan(corruptJson.join("\n"));
     assert.equal(corruptPayload.refused, true);
     assert.equal(corruptPayload.candidates.length, 0);
     assert.ok(corruptPayload.refusals.some((r) => r.includes("release-record.json")));
@@ -818,6 +884,7 @@ test("R8: known live commit with no pointer matching 0 rsi/deploys entries refus
     };
 
     // Dry-run explicitly reports the unmatched live deploy and refuses (exit 3, 0 candidates).
+    /** @type {string[]} */
     const dryHuman = [];
     const dryRc = main(["--openrig-home", orHome, "--keep-deploys", "1"], { ...deps, log: (s) => dryHuman.push(s), logErr: () => {} });
     assert.equal(dryRc, EXIT_REFUSED);
@@ -825,13 +892,14 @@ test("R8: known live commit with no pointer matching 0 rsi/deploys entries refus
     assert.match(dryHuman.join("\n"), /live deploy unmatched.*542a1e4e.*rsi\/deploys/);
 
     // --apply refuses (exit 3, 0 candidates, nothing moved, no trash dir).
+    /** @type {string[]} */
     const applyJson = [];
     const applyRc = main(
       ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
       { ...deps, log: (s) => applyJson.push(s), logErr: () => {} },
     );
     assert.equal(applyRc, EXIT_REFUSED);
-    const applyPayload = JSON.parse(applyJson.join("\n"));
+    const applyPayload = parseJsonPlan(applyJson.join("\n"));
     assert.equal(applyPayload.refused, true);
     assert.equal(applyPayload.candidates.length, 0);
     for (const name of ["rel-b", "rel-c", "rel-d", "rel-e"]) {
@@ -848,10 +916,11 @@ test("R8: known live commit with no pointer matching 0 rsi/deploys entries refus
       touchWithAge(join(p, "cli.tgz"), "pkg", mtime);
       setDirMtime(p, mtime);
     }
+    /** @type {string[]} */
     const hoJson = [];
     const hoRc = main(["--openrig-home", hoHome, "--keep-deploys", "1", "--json"], { ...deps, log: (s) => hoJson.push(s), logErr: () => {} });
     assert.equal(hoRc, EXIT_OK);
-    const hoPayload = JSON.parse(hoJson.join("\n"));
+    const hoPayload = parseJsonPlan(hoJson.join("\n"));
     assert.equal(hoPayload.refused, false);
     assert.equal(hoPayload.candidates.length, 3);
   } finally {
@@ -861,6 +930,7 @@ test("R8: known live commit with no pointer matching 0 rsi/deploys entries refus
 
 test("F2: a file held open only by descriptor (not cwd or argv) is protected by readActiveProcessPathsFromHost", async () => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "xdez-f2-")));
+  /** @type {import("node:child_process").ChildProcess | null} */
   let child = null;
   try {
     const orHome = join(base, "oh");
@@ -891,20 +961,22 @@ test("F2: a file held open only by descriptor (not cwd or argv) is protected by 
       '});',
     ].join("\n");
 
-    child = spawn(process.execPath, ["--input-type=module", "-e", holderScript], {
+    const spawned = spawn(process.execPath, ["--input-type=module", "-e", holderScript], {
       cwd: "/",
       stdio: ["pipe", "pipe", "pipe"],
     });
+    child = spawned;
+    /** @type {Promise<void>} */
     const ready = new Promise((res, rej) => {
       let out = "";
-      child.stdout.setEncoding("utf8");
-      child.stdout.on("data", (chunk) => {
-        out += chunk;
+      spawned.stdout.setEncoding("utf8");
+      spawned.stdout.on("data", (chunk) => {
+        out += String(chunk);
         if (out.includes("READY:")) res();
       });
-      child.on("exit", (code) => rej(new Error(`holder exited early: ${code}`)));
+      spawned.on("exit", (code) => rej(new Error(`holder exited early: ${code}`)));
     });
-    child.stdin.end(`${heldFile}\n`);
+    spawned.stdin.end(`${heldFile}\n`);
     await ready;
 
     // Real host active-process inspection must see the open fd and protect `heldDir` while moving `freeDir`.
@@ -945,6 +1017,7 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, live 
     // RSI deploys: 4 dirs; keep-deploys=1.
     // d-live (oldest!) is the live install commit (542a1e4e) and points rollback to d-rb;
     // d3 is newest 1; only d1 should be pruned!
+    /** @type {[name: string, mtime: number, rec: Record<string, unknown> | null][]} */
     const deploySpecs = [
       ["release-9c06f-host", OLD_10D - 2000, null],
       ["release-542a1-host", OLD_10D - 1000, {
@@ -963,12 +1036,14 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, live 
     }
 
     // Long-named live Codex seat (F3) vs retired Codex seat vs live/retired Pi seats.
-    for (const [sub, seat, mtime] of [
+    /** @type {[sub: string, seat: string, mtime: number][]} */
+    const runtimeSeatSpecs = [
       ["codex-seats", "exec-cos@jims-t-16e442b0", OLD_10D],
       ["codex-seats", "build-impl5@openrig", OLD_10D],
       ["state/pi", "verify-qa3@openrig", OLD_10D],
       ["state/pi", "qual-pi@pi-qual", OLD_10D],
-    ]) {
+    ];
+    for (const [sub, seat, mtime] of runtimeSeatSpecs) {
       const p = join(orHome, sub, seat);
       mkdirSync(p, { recursive: true });
       touchWithAge(join(p, "state.db"), "db", mtime);
@@ -1008,13 +1083,14 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, live 
     };
 
     // 1. Dry-run default touches NOTHING and reports candidates in JSON.
+    /** @type {string[]} */
     const dryLogs = [];
     const dryExit = main(
       ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--json"],
       { ...commonDeps, log: (s) => dryLogs.push(s), logErr: () => {} },
     );
     assert.equal(dryExit, EXIT_OK);
-    const dryPayload = JSON.parse(dryLogs.join("\n"));
+    const dryPayload = parseJsonPlan(dryLogs.join("\n"));
     assert.equal(dryPayload.apply, false);
     assert.equal(dryPayload.refused, false);
     assert.equal(dryPayload.candidates.some((c) => c.path.endsWith(".md") || c.path.endsWith(".json")), false);
@@ -1038,14 +1114,16 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, live 
     assert.equal(main(["--openrig-home", orHome, "--live-seats", "", "--apply"], { ...commonDeps, log: () => {}, logErr: () => {} }), EXIT_USAGE);
 
     // 4. --apply --trash-dir moves ONLY predicted candidates without collision and preserves all protected paths.
+    /** @type {string[]} */
     const applyLogs = [];
     const applyExit = main(
       ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
       { ...commonDeps, log: (s) => applyLogs.push(s), logErr: () => {} },
     );
     assert.equal(applyExit, EXIT_OK);
-    const applyPayload = JSON.parse(applyLogs.join("\n"));
+    const applyPayload = parseJsonPlan(applyLogs.join("\n"));
     assert.equal(applyPayload.apply, true);
+    assert.ok(applyPayload.results);
     assert.ok(applyPayload.results.every((r) => r.ok));
 
     // Kept: newest deploy, live deploy + rollback target, long-named live Codex seat, live Pi seat, live non-bulk, infra, verdicts, nested symlinks.
@@ -1115,7 +1193,7 @@ test("d70j Item 1: missing, dangling, or malformed deploy pointers fail closed (
     workspaceSeats: [],
     cosGates: [],
   };
-  const opts = parseArgs(["--openrig-home", "/or", "--keep-deploys", "1"], {}, "/srv/example-user");
+  const opts = parseRunOptions(["--openrig-home", "/or", "--keep-deploys", "1"], {}, "/srv/example-user");
   const missingByName = buildRetentionPlan({
     snapshot: baseSnap,
     options: opts,
@@ -1178,6 +1256,7 @@ test("d70j Item 1: missing, dangling, or malformed deploy pointers fail closed (
   assert.ok(handoverOnlyPtr.refusals.some((r) => r.includes("live deploy unmatched")));
 
   // Fixture-filesystem end-to-end checks through real readLiveDeployInfoFromHost (via main() with injected rig version).
+  /** @type {[label: string, writePointer: (oh: string) => void][]} */
   const cases = [
     ["rsi/current.txt missing target", (oh) => writeFileSync(join(oh, "rsi", "current.txt"), "does-not-exist\n")],
     ["rsi/current.json missing target", (oh) => writeFileSync(join(oh, "rsi", "current.json"), JSON.stringify({ deploy: "does-not-exist" }))],
@@ -1211,6 +1290,7 @@ test("d70j Item 1: missing, dangling, or malformed deploy pointers fail closed (
       assert.ok(hostInfo.pointerErrors.length > 0, `${label}: readLiveDeployInfoFromHost must report pointerErrors`);
       assert.equal(hostInfo.protectedDeployPaths.length, 0, `${label}: missing pointer target must not be emitted in protectedDeployPaths`);
 
+      /** @type {string[]} */
       const applyOut = [];
       const rc = main(
         ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
@@ -1224,7 +1304,7 @@ test("d70j Item 1: missing, dangling, or malformed deploy pointers fail closed (
         },
       );
       assert.equal(rc, EXIT_REFUSED, `${label}: expected EXIT_REFUSED`);
-      const payload = JSON.parse(applyOut.join("\n"));
+      const payload = parseJsonPlan(applyOut.join("\n"));
       assert.equal(payload.refused, true, `${label}: expected refused=true`);
       assert.equal(payload.candidates.length, 0, `${label}: expected 0 candidates`);
       assert.ok(payload.refusals.some((r) => /pointer/i.test(r)), `${label}: refusal must name pointer (${payload.refusals.join("; ")})`);
@@ -1240,13 +1320,16 @@ test("d70j Item 1: missing, dangling, or malformed deploy pointers fail closed (
   try {
     const orHome = join(validBase, "oh");
     const trashDir = join(validBase, "trash");
-    for (const [name, mtime] of [["d-live", OLD_10D - 5000], ["d-old", OLD_10D - 1000], ["d-new", OLD_10D]]) {
+    /** @type {[name: string, mtime: number][]} */
+    const validDeploys = [["d-live", OLD_10D - 5000], ["d-old", OLD_10D - 1000], ["d-new", OLD_10D]];
+    for (const [name, mtime] of validDeploys) {
       const p = join(orHome, "rsi", "deploys", name);
       mkdirSync(p, { recursive: true });
       touchWithAge(join(p, "pkg.tgz"), name, mtime);
       setDirMtime(p, mtime);
     }
     symlinkSync(join("deploys", "d-live"), join(orHome, "rsi", "current"));
+    /** @type {string[]} */
     const applyOut = [];
     const rc = main(
       ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
@@ -1260,7 +1343,7 @@ test("d70j Item 1: missing, dangling, or malformed deploy pointers fail closed (
       },
     );
     assert.equal(rc, EXIT_OK);
-    const payload = JSON.parse(applyOut.join("\n"));
+    const payload = parseJsonPlan(applyOut.join("\n"));
     assert.equal(payload.refused, false);
     assert.deepEqual(payload.candidates.map((c) => c.path), [join(orHome, "rsi", "deploys", "d-old")]);
     assert.equal(existsSync(join(orHome, "rsi", "deploys", "d-live")), true);
@@ -1281,6 +1364,7 @@ test("d70j Item 1: missing, dangling, or malformed deploy pointers fail closed (
     setDirMtime(join(orHome, "handover", "shared-name"), OLD_10D);
     setDirMtime(join(orHome, "rsi", "deploys", "shared-name"), OLD_10D);
     symlinkSync("shared-name", join(orHome, "handover", "current"));
+    /** @type {string[]} */
     const out = [];
     const rc = main(
       ["--openrig-home", orHome, "--keep-deploys", "1", "--json"],
@@ -1294,7 +1378,7 @@ test("d70j Item 1: missing, dangling, or malformed deploy pointers fail closed (
       },
     );
     assert.equal(rc, EXIT_REFUSED);
-    const payload = JSON.parse(out.join("\n"));
+    const payload = parseJsonPlan(out.join("\n"));
     assert.equal(payload.refused, true);
     assert.ok(payload.refusals.some((r) => r.includes("live deploy unmatched")));
   } finally {
@@ -1307,7 +1391,7 @@ test("d70j Item 2: short coincidental hex name tokens do not satisfy live-commit
   assert.equal(parseLiveInstallCommit("0.6.10 (542a1)\n"), null);
   assert.equal(extractDeployRecordMeta(JSON.stringify({ target: "542a1" })).targetCommit, null);
 
-  const opts = parseArgs(["--openrig-home", "/or", "--keep-deploys", "1"], {}, "/srv/example-user");
+  const opts = parseRunOptions(["--openrig-home", "/or", "--keep-deploys", "1"], {}, "/srv/example-user");
 
   // 1. Coincidental 5-hex AND 8-hex folder name tokens without release-record.json MUST NOT satisfy live-install-deploy -> R8 refuses.
   for (const shortName of ["release-542a1-host", "release-542a1e4e-host"]) {
@@ -1458,13 +1542,14 @@ test("xdez 12-07 Fix 1: rsi/deploys and handover keep every .md/.json receipt (r
     };
 
     // 1. Dry-run must NOT select rel-old-with-receipts whole or any .md/.json file; MUST select bulk files/dirs inside it.
+    /** @type {string[]} */
     const dryLogs = [];
     const dryExit = main(
       ["--openrig-home", orHome, "--keep-deploys", "1", "--json"],
       { ...commonDeps, log: (s) => dryLogs.push(s), logErr: () => {} },
     );
     assert.equal(dryExit, EXIT_OK);
-    const dryPayload = JSON.parse(dryLogs.join("\n"));
+    const dryPayload = parseJsonPlan(dryLogs.join("\n"));
     assert.equal(dryPayload.refused, false);
     const candPaths = dryPayload.candidates.map((c) => c.path).sort();
     assert.equal(candPaths.includes(oldDir), false, "deploy dir holding receipts must NOT be selected whole");
@@ -1495,13 +1580,14 @@ test("xdez 12-07 Fix 1: rsi/deploys and handover keep every .md/.json receipt (r
 
     // 3. Re-running dry-run right after --apply (when oldDir's mtime was bumped to NOW by rename):
     // oldDir is now receipt-only and MUST NOT steal the keep-newest-1 rollback slot from rel-newest!
+    /** @type {string[]} */
     const rerunLogs = [];
     const rerunExit = main(
       ["--openrig-home", orHome, "--keep-deploys", "1", "--json"],
       { ...commonDeps, nowMs: NOW + 10 * DAY_MS, log: (s) => rerunLogs.push(s), logErr: () => {} },
     );
     assert.equal(rerunExit, EXIT_OK);
-    const rerunPayload = JSON.parse(rerunLogs.join("\n"));
+    const rerunPayload = parseJsonPlan(rerunLogs.join("\n"));
     assert.deepEqual(rerunPayload.candidates, [], "receipt-only dir must not steal keep-newest slot from rel-newest");
   } finally {
     rmSync(base, { recursive: true, force: true });
@@ -1514,13 +1600,15 @@ test("xdez 12-07 Fix 2 (e2e): never touches state/pi or codex-seats for any seat
     const orHome = join(base, "openrig");
     const trashDir = join(base, "trash");
 
-    for (const [sub, seat] of [
+    /** @type {[sub: string, seat: string][]} */
+    const seatDirs = [
       ["state/pi", "verify-sec@openrig"],
       ["state/pi", "verify-ops@openrig"],
       ["state/pi", "verify-qa3@openrig"],
       ["codex-seats", "verify-sec@openrig"],
       ["codex-seats", "retired-absent@openrig"],
-    ]) {
+    ];
+    for (const [sub, seat] of seatDirs) {
       const p = join(orHome, sub, seat);
       mkdirSync(p, { recursive: true });
       touchWithAge(join(p, "history.jsonl"), "state\n", OLD_10D);
@@ -1537,13 +1625,14 @@ test("xdez 12-07 Fix 2 (e2e): never touches state/pi or codex-seats for any seat
       readLiveDeployInfo: () => ({ liveInstallCommit: null, protectedDeployNames: [], protectedDeployPaths: [] }),
     };
 
+    /** @type {string[]} */
     const dryLogs = [];
     const dryExit = main(
       ["--openrig-home", orHome, "--json"],
       { ...commonDeps, log: (s) => dryLogs.push(s), logErr: () => {} },
     );
     assert.equal(dryExit, EXIT_OK);
-    const dryPayload = JSON.parse(dryLogs.join("\n"));
+    const dryPayload = parseJsonPlan(dryLogs.join("\n"));
     const candPaths = dryPayload.candidates.map((c) => c.path).sort();
     assert.deepEqual(candPaths, [
       join(orHome, "codex-seats", "retired-absent@openrig"),
@@ -1604,6 +1693,7 @@ test("xdez 12-07 Fix 3: prints retired-by-absence folders in their own section w
       readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }),
     };
 
+    /** @type {string[]} */
     const humanLogs = [];
     const humanExit = main(
       ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1"],
@@ -1620,13 +1710,14 @@ test("xdez 12-07 Fix 3: prints retired-by-absence folders in their own section w
     assert.match(humanOut, /build-impl5@openrig/);
     assert.match(humanOut, /verify-qa3@openrig/);
 
+    /** @type {string[]} */
     const jsonLogs = [];
     const jsonExit = main(
       ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--json"],
       { ...commonDeps, log: (s) => jsonLogs.push(s), logErr: () => {} },
     );
     assert.equal(jsonExit, EXIT_OK);
-    const jsonPayload = JSON.parse(jsonLogs.join("\n"));
+    const jsonPayload = parseJsonPlan(jsonLogs.join("\n"));
     assert.ok(Array.isArray(jsonPayload.retiredByAbsence));
     const names = jsonPayload.retiredByAbsence.map((r) => `${r.category}:${r.folderName}`).sort();
     assert.deepEqual(names, [
@@ -1678,6 +1769,7 @@ test("xdez F1 (V2): unreadable subtree under rsi/deploys keeps candidate fail-cl
       readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }),
     };
 
+    /** @type {string[]} */
     const jsonLogs = [];
     const jsonRc = main(["--openrig-home", orHome, "--keep-deploys", "1", "--json"], {
       ...commonDeps,
@@ -1685,14 +1777,17 @@ test("xdez F1 (V2): unreadable subtree under rsi/deploys keeps candidate fail-cl
       logErr: () => {},
     });
     assert.equal(jsonRc, EXIT_OK);
-    const payload = JSON.parse(jsonLogs.join("\n"));
+    const payload = parseJsonPlan(jsonLogs.join("\n"));
     assert.deepEqual(payload.candidates, [], "unreadable rel-old must be kept fail-closed and never selected");
     assert.ok(Array.isArray(payload.unreadable) && payload.unreadable.length === 1);
-    assert.equal(payload.unreadable[0].category, "rsi-deploys");
-    assert.equal(payload.unreadable[0].candidatePath, relOld);
-    assert.equal(payload.unreadable[0].path, locked);
-    assert.match(payload.unreadable[0].error, /EACCES|permission denied/i);
+    const firstUnreadable = payload.unreadable[0];
+    assert.ok(firstUnreadable);
+    assert.equal(firstUnreadable.category, "rsi-deploys");
+    assert.equal(firstUnreadable.candidatePath, relOld);
+    assert.equal(firstUnreadable.path, locked);
+    assert.match(firstUnreadable.error, /EACCES|permission denied/i);
 
+    /** @type {string[]} */
     const humanLogs = [];
     const humanRc = main(["--openrig-home", orHome, "--keep-deploys", "1"], {
       ...commonDeps,
@@ -1709,6 +1804,7 @@ test("xdez F1 (V2): unreadable subtree under rsi/deploys keeps candidate fail-cl
     chmodSync(locked, 0o700);
     setDirMtime(locked, OLD_10D - 5000);
     setDirMtime(relOld, OLD_10D - 5000);
+    /** @type {string[]} */
     const controlLogs = [];
     const controlRc = main(["--openrig-home", orHome, "--keep-deploys", "1", "--json"], {
       ...commonDeps,
@@ -1716,12 +1812,13 @@ test("xdez F1 (V2): unreadable subtree under rsi/deploys keeps candidate fail-cl
       logErr: () => {},
     });
     assert.equal(controlRc, EXIT_OK);
-    const controlPayload = JSON.parse(controlLogs.join("\n"));
+    const controlPayload = parseJsonPlan(controlLogs.join("\n"));
     assert.deepEqual(controlPayload.candidates.map((c) => c.path), [join(relOld, "bulk.tgz")]);
     assert.deepEqual(controlPayload.unreadable, []);
 
     // Mode 0400 (read without search/execute): readdirSync succeeds, lstatSync(child) fails with EACCES -> still fails closed!
     chmodSync(locked, 0o400);
+    /** @type {string[]} */
     const noExecLogs = [];
     const noExecRc = main(["--openrig-home", orHome, "--keep-deploys", "1", "--json"], {
       ...commonDeps,
@@ -1729,15 +1826,18 @@ test("xdez F1 (V2): unreadable subtree under rsi/deploys keeps candidate fail-cl
       logErr: () => {},
     });
     assert.equal(noExecRc, EXIT_OK);
-    const noExecPayload = JSON.parse(noExecLogs.join("\n"));
+    const noExecPayload = parseJsonPlan(noExecLogs.join("\n"));
     assert.deepEqual(noExecPayload.candidates, [], "lstatSync EACCES on mode-0400 dir child must fail closed");
     assert.equal(noExecPayload.unreadable.length, 1);
-    assert.equal(noExecPayload.unreadable[0].path, join(locked, "report.md"));
-    assert.match(noExecPayload.unreadable[0].error, /EACCES|permission denied/i);
+    const firstNoExecUnreadable = noExecPayload.unreadable[0];
+    assert.ok(firstNoExecUnreadable);
+    assert.equal(firstNoExecUnreadable.path, join(locked, "report.md"));
+    assert.match(firstNoExecUnreadable.error, /EACCES|permission denied/i);
 
     // Unreadable deploy with newer mtime must NOT steal the keep-deploys=1 slot from rel-new and MUST still report unreadable.
     chmodSync(locked, 0o000);
     setDirMtime(relOld, OLD_10D + 5000);
+    /** @type {string[]} */
     const slotLogs = [];
     const slotRc = main(["--openrig-home", orHome, "--keep-deploys", "1", "--json"], {
       ...commonDeps,
@@ -1745,10 +1845,12 @@ test("xdez F1 (V2): unreadable subtree under rsi/deploys keeps candidate fail-cl
       logErr: () => {},
     });
     assert.equal(slotRc, EXIT_OK);
-    const slotPayload = JSON.parse(slotLogs.join("\n"));
+    const slotPayload = parseJsonPlan(slotLogs.join("\n"));
     assert.deepEqual(slotPayload.candidates, [], "unreadable deploy must not steal keep-deploys slot from rel-new");
     assert.equal(slotPayload.unreadable.length, 1);
-    assert.equal(slotPayload.unreadable[0].path, locked);
+    const firstSlotUnreadable = slotPayload.unreadable[0];
+    assert.ok(firstSlotUnreadable);
+    assert.equal(firstSlotUnreadable.path, locked);
   } finally {
     for (const p of lockedPaths) {
       try { chmodSync(p, 0o700); } catch { /* ignore */ }
@@ -1855,13 +1957,14 @@ test("xdez F1: every other scan using measureNoFollow (handover, codex-seats, st
       readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }),
     };
 
+    /** @type {string[]} */
     const jsonLogs = [];
     const jsonRc = main(
       ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--keep-gates", "1", "--json"],
       { ...commonDeps, log: (s) => jsonLogs.push(s), logErr: () => {} },
     );
     assert.equal(jsonRc, EXIT_OK);
-    const payload = JSON.parse(jsonLogs.join("\n"));
+    const payload = parseJsonPlan(jsonLogs.join("\n"));
 
     // Only the two readable controls (retired-ok@openrig and gate-ok) are selected; gate-keep retains the keep-gates=1 slot (gate-locked does not steal it), and NONE of the 7 unreadable candidates is selected!
     assert.deepEqual(payload.candidates.map((c) => c.path).sort(), [cxOkSeat, gateOkDir].sort());
@@ -1880,6 +1983,7 @@ test("xdez F1: every other scan using measureNoFollow (handover, codex-seats, st
       assert.match(u.error, /EACCES|permission denied/i);
     }
 
+    /** @type {string[]} */
     const humanLogs = [];
     const humanRc = main(
       ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--keep-gates", "1"],
@@ -1969,6 +2073,7 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
     // Non-vacuity fixture invariant: every file, nested directory, and symlink in the old-age fixtures MUST
     // have lstat mtime <= OLD_10D (strictly older than the 7-day window) BEFORE locking subdirs so no guard
     // pin can silently pass via `within-age-window`.
+    /** @param {string} rootPath */
     const assertAllOldNoFollow = (rootPath) => {
       const st = lstatSync(rootPath);
       assert.ok(
@@ -2000,6 +2105,7 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
       readLiveDeployInfo: () => ({ liveInstallCommit: null, protectedDeployNames: [], protectedDeployPaths: [] }),
     };
 
+    /** @type {string[]} */
     const jsonLogs = [];
     const jsonRc = main(["--openrig-home", orHome, "--json"], {
       ...commonDeps,
@@ -2007,7 +2113,7 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
       logErr: () => {},
     });
     assert.equal(jsonRc, EXIT_OK);
-    const payload = JSON.parse(jsonLogs.join("\n"));
+    const payload = parseJsonPlan(jsonLogs.join("\n"));
     assert.equal(payload.apply, false);
     assert.equal(payload.refused, false);
     assert.deepEqual(
@@ -2016,10 +2122,12 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
     );
     assert.equal(payload.byCategory["agy-state"]?.count, 1);
     assert.equal(payload.retiredByAbsence.length, 1);
-    assert.equal(payload.retiredByAbsence[0].category, "agy-state");
-    assert.equal(payload.retiredByAbsence[0].folderName, "retired-surge9@openrig");
-    assert.equal(payload.retiredByAbsence[0].folderPath, retiredCandidate);
-    assert.match(payload.retiredByAbsence[0].reason, /absent from rig ps/i);
+    const firstRetired = payload.retiredByAbsence[0];
+    assert.ok(firstRetired);
+    assert.equal(firstRetired.category, "agy-state");
+    assert.equal(firstRetired.folderName, "retired-surge9@openrig");
+    assert.equal(firstRetired.folderPath, retiredCandidate);
+    assert.match(firstRetired.reason, /absent from rig ps/i);
 
     const unreadablePaths = new Map(payload.unreadable.map((u) => [u.path, u]));
     assert.equal(unreadablePaths.size, 2, `expected 2 unreadable agy paths, got ${JSON.stringify(payload.unreadable)}`);
@@ -2031,6 +2139,7 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
       assert.match(u.error, /EACCES|permission denied/i);
     }
 
+    /** @type {string[]} */
     const humanLogs = [];
     const humanRc = main(["--openrig-home", orHome], {
       ...commonDeps,
@@ -2051,6 +2160,7 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
 
     // Guard-reach proof (non-vacuity):
     // (a) With --min-age-days 0, ONLY recentSeat flips to candidate; every other kept seat still stays kept without age.
+    /** @type {string[]} */
     const zeroAgeLogs = [];
     assert.equal(
       main(["--openrig-home", orHome, "--min-age-days", "0", "--json"], {
@@ -2061,13 +2171,14 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
       EXIT_OK,
     );
     assert.deepEqual(
-      JSON.parse(zeroAgeLogs.join("\n")).candidates.map((c) => c.path).sort(),
+      parseJsonPlan(zeroAgeLogs.join("\n")).candidates.map((c) => c.path).sort(),
       [recentSeat, retiredCandidate].sort(),
       "--min-age-days 0 must select only retiredCandidate + recentSeat; all other guards must hold without age",
     );
 
     // (b) Removing each guard input immediately exposes that exact seat as a candidate under the default 7d window,
     // proving each fixture actually reached its guard rather than failing earlier at within-age-window.
+    /** @type {string[]} */
     const dropLiveAgyLogs = [];
     assert.equal(
       main(["--openrig-home", orHome, "--json"], {
@@ -2079,11 +2190,12 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
       EXIT_OK,
     );
     assert.deepEqual(
-      JSON.parse(dropLiveAgyLogs.join("\n")).candidates.map((c) => c.path).sort(),
+      parseJsonPlan(dropLiveAgyLogs.join("\n")).candidates.map((c) => c.path).sort(),
       [liveAgy, retiredCandidate].sort(),
       "liveAgy must flip to candidate as soon as build-impl3@openrig leaves rig ps",
     );
 
+    /** @type {string[]} */
     const dropOtherRuntimeLogs = [];
     assert.equal(
       main(["--openrig-home", orHome, "--json"], {
@@ -2095,11 +2207,12 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
       EXIT_OK,
     );
     assert.deepEqual(
-      JSON.parse(dropOtherRuntimeLogs.join("\n")).candidates.map((c) => c.path).sort(),
+      parseJsonPlan(dropOtherRuntimeLogs.join("\n")).candidates.map((c) => c.path).sort(),
       [liveOtherRuntime, retiredCandidate].sort(),
       "liveOtherRuntime must flip to candidate as soon as verify-sec@openrig leaves rig ps",
     );
 
+    /** @type {string[]} */
     const dropActiveProcLogs = [];
     assert.equal(
       main(["--openrig-home", orHome, "--json"], {
@@ -2111,7 +2224,7 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
       EXIT_OK,
     );
     assert.deepEqual(
-      JSON.parse(dropActiveProcLogs.join("\n")).candidates.map((c) => c.path).sort(),
+      parseJsonPlan(dropActiveProcLogs.join("\n")).candidates.map((c) => c.path).sort(),
       [activeProcSeat, retiredCandidate].sort(),
       "activeProcSeat must flip to candidate as soon as no active process references it",
     );
@@ -2136,7 +2249,21 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
         workspaceSeats: [],
         cosGates: [],
       },
-      options: { openrigHome: orHome, workspacesDir: null, keepDeploys: 10, deployMinAgeHours: 24, minAgeDays: 7, gatesMinAgeDays: 7, keepGates: 20 },
+      options: {
+        help: false,
+        openrigHome: orHome,
+        workspacesDir: null,
+        keepDeploys: 10,
+        deployMinAgeHours: 24,
+        minAgeDays: 7,
+        gatesMinAgeDays: 7,
+        keepGates: 20,
+        apply: false,
+        json: false,
+        verbose: false,
+        trashDir: null,
+        liveSeatsOverride: null,
+      },
       liveSeats: commonDeps.readLiveSeats(),
       activePaths: commonDeps.readActivePaths(),
       liveDeployInfo: commonDeps.readLiveDeployInfo(),
@@ -2160,6 +2287,7 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
     setDirMtime(join(realAgyTarget, "old@openrig"), OLD_10D);
     symlinkSync(realAgyTarget, join(symHome, "state", "agy"));
 
+    /** @type {string[]} */
     const symLogs = [];
     const symRc = main(["--openrig-home", symHome, "--json"], {
       ...commonDeps,
@@ -2167,7 +2295,7 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
       logErr: () => {},
     });
     assert.equal(symRc, EXIT_REFUSED);
-    const symPayload = JSON.parse(symLogs.join("\n"));
+    const symPayload = parseJsonPlan(symLogs.join("\n"));
     assert.equal(symPayload.refused, true);
     assert.equal(symPayload.candidates.length, 0);
     assert.ok(symPayload.refusals.some((r) => r.includes("agy")));
@@ -2191,13 +2319,17 @@ const LEIG_ALL_SECTIONS = [
   "rsi-deploys",
 ];
 
-/** Map every path under `root` (no symlink follow) to its type and content hash, for byte-identity checks. */
+/**
+ * Map every path under `root` (no symlink follow) to its type and content hash, for byte-identity checks.
+ * @param {string} root
+ * @returns {Record<string, string>}
+ */
 function leigTreeDigest(root) {
+  /** @type {Record<string, string>} */
   const out = {};
   if (!existsSync(root)) return out;
   const stack = [root];
-  while (stack.length > 0) {
-    const dir = stack.pop();
+  for (let dir = stack.pop(); dir !== undefined; dir = stack.pop()) {
     for (const name of readdirSync(dir)) {
       const full = join(dir, name);
       const rel = full.slice(root.length);
@@ -2213,10 +2345,17 @@ function leigTreeDigest(root) {
   return out;
 }
 
-/** One old candidate in every section the plan prints, plus the live deploy and live seat the guards need. */
+/**
+ * One old candidate in every section the plan prints, plus the live deploy and live seat the guards need.
+ * @param {string} base
+ */
 function leigBuildAllSectionsFixture(base) {
   const orHome = join(base, "openrig");
   const wsDir = join(base, "workspaces");
+  /**
+   * @param {string} dir
+   * @param {string} file
+   */
   const mkOld = (dir, file) => {
     mkdirSync(dir, { recursive: true });
     touchWithAge(join(dir, file), "bulk-bytes", OLD_10D);
@@ -2263,8 +2402,11 @@ test("workspaces-leig: --apply --sections rsi-deploys,handover trashes only thos
       readActivePaths: () => { readerCalls += 1; return []; },
       readLiveDeployInfo: () => { readerCalls += 1; return { liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }; },
     };
+    /** @param {readonly string[]} extra */
     const run = (extra) => {
+      /** @type {string[]} */
       const logs = [];
+      /** @type {string[]} */
       const errs = [];
       const rc = main([...common, ...extra], { ...deps, log: (s) => logs.push(s), logErr: (s) => errs.push(s) });
       return { rc, logs, errs };
@@ -2273,7 +2415,7 @@ test("workspaces-leig: --apply --sections rsi-deploys,handover trashes only thos
     // Positive control: the full dry run has a candidate in every one of the eight sections.
     const all = run([]);
     assert.equal(all.rc, EXIT_OK);
-    const allPayload = JSON.parse(all.logs.join("\n"));
+    const allPayload = parseJsonPlan(all.logs.join("\n"));
     assert.deepEqual(Object.keys(allPayload.byCategory).sort(), LEIG_ALL_SECTIONS);
     assert.equal(Object.hasOwn(allPayload, "sections"), false, "no --sections: plan carries no sections key (byte-identical default)");
 
@@ -2292,7 +2434,7 @@ test("workspaces-leig: --apply --sections rsi-deploys,handover trashes only thos
     // Dry run with the selection lists exactly the rsi-deploys + handover candidates and records the selection.
     const dry = run(["--sections", "rsi-deploys,handover"]);
     assert.equal(dry.rc, EXIT_OK);
-    const dryPayload = JSON.parse(dry.logs.join("\n"));
+    const dryPayload = parseJsonPlan(dry.logs.join("\n"));
     assert.deepEqual(dryPayload.sections, ["rsi-deploys", "handover"]);
     const dryPaths = dryPayload.candidates.map((c) => c.path).sort();
     assert.deepEqual(dryPaths, [
@@ -2304,14 +2446,19 @@ test("workspaces-leig: --apply --sections rsi-deploys,handover trashes only thos
     // --apply with the same selection moves exactly what the dry run listed, and nothing else.
     const applied = run(["--apply", "--trash-dir", trashDir, "--sections", "rsi-deploys,handover"]);
     assert.equal(applied.rc, EXIT_OK);
-    const appliedPayload = JSON.parse(applied.logs.join("\n"));
+    const appliedPayload = parseJsonPlan(applied.logs.join("\n"));
     assert.deepEqual(appliedPayload.sections, ["rsi-deploys", "handover"]);
+    assert.ok(appliedPayload.results);
     assert.deepEqual(appliedPayload.results.map((r) => r.path).sort(), dryPaths);
     assert.ok(appliedPayload.results.every((r) => r.ok));
     assert.equal(existsSync(join(orHome, "rsi", "deploys", "deploy-old")), false);
     assert.equal(existsSync(join(orHome, "handover", "handover-old")), false);
 
     const after = { openrig: leigTreeDigest(orHome), workspaces: leigTreeDigest(wsDir) };
+    /**
+     * @param {Record<string, string>} digest
+     * @param {string} prefix
+     */
     const untouched = (digest, prefix) => Object.fromEntries(Object.entries(digest).filter(([k]) => k.startsWith(prefix)));
     for (const prefix of ["/codex-seats", "/state"]) {
       assert.ok(Object.keys(untouched(before.openrig, prefix)).length > 0, `positive control: ${prefix} has content`);
@@ -2329,14 +2476,14 @@ test("workspaces-leig: --apply --sections rsi-deploys,handover trashes only thos
 
 test("workspaces-leig: --sections parsing refuses empty, unknown, value-less and workspace-only selections without --workspaces-dir; trims and de-duplicates; absent means no selection", () => {
   const home = { OPENRIG_HOME: "/x/.openrig" };
-  assert.equal(Object.hasOwn(parseArgs([], home), "sections"), false, "no --sections: no selection key");
-  assert.deepEqual(parseArgs(["--sections", " handover , rsi-deploys,handover"], home).sections, ["handover", "rsi-deploys"]);
+  assert.equal(Object.hasOwn(parseRunOptions([], home), "sections"), false, "no --sections: no selection key");
+  assert.deepEqual(parseRunOptions(["--sections", " handover , rsi-deploys,handover"], home).sections, ["handover", "rsi-deploys"]);
   assert.deepEqual(
-    parseArgs(["--workspaces-dir", "/w", "--sections", "cos-gates,retired-seat-workspaces,live-seat-bulk-evidence"], home).sections,
+    parseRunOptions(["--workspaces-dir", "/w", "--sections", "cos-gates,retired-seat-workspaces,live-seat-bulk-evidence"], home).sections,
     ["cos-gates", "retired-seat-workspaces", "live-seat-bulk-evidence"],
   );
   for (const name of LEIG_ALL_SECTIONS) {
-    assert.deepEqual(parseArgs(["--workspaces-dir", "/w", "--sections", name], home).sections, [name], `accepts ${name}`);
+    assert.deepEqual(parseRunOptions(["--workspaces-dir", "/w", "--sections", name], home).sections, [name], `accepts ${name}`);
   }
   assert.throws(() => parseArgs(["--sections", ""], home), /at least one section name/);
   assert.throws(() => parseArgs(["--sections", " , ,"], home), /at least one section name/);
@@ -2380,7 +2527,12 @@ test("workspaces-leig: a selection keeps every guard: live seats of any runtime 
       readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }),
     };
     const common = ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--keep-gates", "0"];
+    /**
+     * @param {readonly string[]} extra
+     * @param {Parameters<typeof main>[1]} [overrides]
+     */
     const run = (extra, overrides = {}) => {
+      /** @type {string[]} */
       const logs = [];
       const rc = main([...common, ...extra], { ...deps, ...overrides, log: (s) => logs.push(s), logErr: () => {} });
       return { rc, out: logs.join("\n") };
@@ -2388,7 +2540,7 @@ test("workspaces-leig: a selection keeps every guard: live seats of any runtime 
 
     const seatRun = run(["--json", "--sections", "codex-seats,pi-state,agy-state"]);
     assert.equal(seatRun.rc, EXIT_OK);
-    const seatPlan = JSON.parse(seatRun.out);
+    const seatPlan = parseJsonPlan(seatRun.out);
     assert.deepEqual(seatPlan.candidates.map((c) => c.path).sort(), [
       join(orHome, "codex-seats", "retired-codex@openrig"),
       join(orHome, "state", "agy", "retired-agy@openrig"),
@@ -2402,7 +2554,7 @@ test("workspaces-leig: a selection keeps every guard: live seats of any runtime 
     // A refusal raised by an unselected section's scan still refuses the selected run (fail-closed is global).
     const refusedSeats = run(["--json", "--sections", "handover"], { readLiveSeats: () => null });
     assert.equal(refusedSeats.rc, EXIT_REFUSED);
-    assert.equal(JSON.parse(refusedSeats.out).candidates.length, 0);
+    assert.equal(parseJsonPlan(refusedSeats.out).candidates.length, 0);
     rmSync(join(orHome, "rsi", "deploys", "release-live", "release-record.json"));
     const refusedDeploy = run(["--json", "--sections", "codex-seats"]);
     assert.equal(refusedDeploy.rc, EXIT_REFUSED, "rsi-deploys live-deploy refusal holds when rsi-deploys is not selected");
