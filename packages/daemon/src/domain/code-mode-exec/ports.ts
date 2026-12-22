@@ -34,6 +34,7 @@ export {
   OPENRIG_CODE_EXEC_TOOL_NAME,
   isMeasuredCodeModeRuntime,
   parseCodeModeExecInvocationInput,
+  usesNativeClaudeCodeMode,
   usesNativeCodexCodeMode,
   usesOpenRigCodeExec,
   type AuthenticatedCodeModeSeat,
@@ -58,6 +59,18 @@ export {
   type NativeCodexExecCell,
   type NativeCodexExecRead,
 } from "./native-codex-exec.js";
+
+export {
+  CLAUDE_TRANSCRIPT_DISORDER_MS,
+  ClaudeTranscriptTally,
+  NATIVE_CLAUDE_REPL_TOOL_NAME,
+  claudeTranscriptCoveredSince,
+  type ClaudeNativeReplReader,
+  type ClaudeTranscriptCoverage,
+  type NativeClaudeReplFact,
+  type NativeClaudeReplRead,
+  type NativeClaudeReplScope,
+} from "./native-claude-repl.js";
 
 export { codeModeCallEvidence, type CodeModeCallEvidence } from "./call-evidence.js";
 

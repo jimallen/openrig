@@ -52,6 +52,12 @@ export function selectClaudeConversation(name: string, node: string, sources: Cl
   return generation && endpoint?.generation === generation && endpoint.sessionName === name ? endpoint.transcriptPath : null;
 }
 
+/** The transcript of the Claude conversation a seat's name currently answers for, under the same rule as selectClaudeConversation. */
+export function currentClaudeConversation(name: string, sources: ClaudeConversationSources): string | null {
+  const current = sources.latest(name);
+  return current ? selectClaudeConversation(name, current.nodeId, sources) : null;
+}
+
 export function selectPiConversation(name: string, node: string, sources: PiConversationSources): string | null {
   const current = sources.latest(name);
   if (current?.nodeId !== node) return null;

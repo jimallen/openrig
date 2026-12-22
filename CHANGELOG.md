@@ -10,6 +10,14 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### rig usage edg counts Claude Code's native Code Mode (workspaces-vf4pb.5)
+
+- Symptom: `rig usage edg` (and System > Cost in the TUI) showed every Claude seat as `openrig_code_exec: calls=0`, even after thousands of `REPL` cells, and `code_mode_share` could not count a Claude seat's Code Mode graph as verified. Only OpenRig's own executor and Codex `exec` cells were counted.
+- Now each live Claude seat shows `claude_repl: cells=N (tool_calls=M)`: the `REPL` cells its model ran and the tool calls made from inside them, read from the seat's own current transcript. A repeated record counts once, and history a forked conversation copied from its parent is not counted. The totals carry the same line, and a Claude seat's cells verify its Code Mode graphs in `code_mode_share`.
+- A transcript that is missing, unreadable or not read far enough back is never shown as 0: the seat reads `claude_repl: unknown (transcript <status>)`, or `cells>=N` when some were found. At most the last 256 MiB of a transcript is read.
+- Not counted: earlier conversations of a seat, seats that are no longer live, and tool calls of in-session subagents.
+- `GET /api/graphs/summary` adds `claudeNativeRepl`, `claudeNativeReplAvailability` and `claudeTranscriptUncoveredSeats`, and `claudeNativeRepl` and `claudeTranscriptCoverage` per seat. An unread Claude seat now has a row in `byRigSeat` even with no graphs.
+
 ### `rig send --verify` no longer says "not sent" when the text is already at the prompt; new exit code 76 (workspaces-5zkyt)
 
 - Symptom: `rig send --verify` typed the message, saw it still staged at the prompt, and its one guarded Enter failed (a stalled daemon, an unfinished peer proof, a lost answer). The command then printed "The command and credential were not sent" with advice to retry, and exited 1. A sender that believed it sent the message twice. In a fan-out the same failure also dropped every other recipient's result.

@@ -94,6 +94,41 @@ export interface EdgCodexRolloutCoverageFact extends EdgCodexRolloutCoverage {
   readonly ownerSession: string;
 }
 
+/** workspaces-vf4pb.5: native Claude Code Mode counts: `REPL` cells, and the tool calls made from inside them. */
+export interface EdgClaudeNativeReplCounts {
+  readonly cells: number;
+  readonly toolCalls: number;
+}
+
+/** Structural input: one `REPL` cell, or one tool call made from inside a cell, supplied to `summarizeEdgGraphs`. */
+export interface EdgClaudeNativeReplFact {
+  readonly kind: "cell" | "tool_call";
+  readonly rigId: string | null;
+  readonly ownerSession: string;
+  readonly createdAt: string;
+}
+
+/** Structural input: one live Claude seat's transcript coverage, in the terms of a Codex rollout read. */
+export interface EdgClaudeTranscriptCoverageFact extends EdgCodexRolloutCoverage {
+  readonly rigId: string | null;
+  readonly ownerSession: string;
+}
+
+/** What the caller read of live Claude seats' transcripts, and which graph owners are Claude seats. */
+export interface EdgClaudeNativeReplInput {
+  readonly availability: EdgCodexNativeExecAvailability;
+  readonly facts: readonly EdgClaudeNativeReplFact[];
+  readonly coverage: readonly EdgClaudeTranscriptCoverageFact[];
+  readonly isClaudeSeat: (ownerSession: string) => boolean;
+}
+
+const CLAUDE_NATIVE_REPL_NOT_READ: EdgClaudeNativeReplInput = { availability: "unavailable", facts: [], coverage: [], isClaudeSeat: () => false };
+
+/** Counts are evidence once a cell or call is found, or once the read covered the window; otherwise nothing is known, never 0. */
+function claudeNativeReplCounts(cells: number, toolCalls: number, windowCovered: boolean): EdgClaudeNativeReplCounts | null {
+  return windowCovered || cells > 0 || toolCalls > 0 ? { cells, toolCalls } : null;
+}
+
 /**
  * review-282 F2 / review-282b F2: whether `codeModeShare` could be measured for every Code Mode graph. `partial` when some Code
  * Mode graph's owner has no real call found and not every source of its calls was read (see the code-mode-exec context's
@@ -151,6 +186,11 @@ export interface EdgSummaryBucket {
   readonly codexNativeExec: EdgCodexNativeExecCounts | null;
   /** review-282 F2: this seat's Codex rollout coverage; `null` when the seat's rollout was not read (not a live Codex seat). */
   readonly codexRolloutCoverage: EdgCodexRolloutCoverage | null;
+  /** workspaces-vf4pb.5: native Claude Code Mode activity for this seat in the window; a lower bound when `claudeTranscriptCoverage` does
+   *  not cover the window; `null` when the seat is no Claude seat, or nothing was found in a transcript that does not cover it. */
+  readonly claudeNativeRepl: EdgClaudeNativeReplCounts | null;
+  /** workspaces-vf4pb.5: this Claude seat's transcript coverage; `null` when the owner is not a Claude seat. */
+  readonly claudeTranscriptCoverage: EdgCodexRolloutCoverage | null;
   /** workspaces-vf4pb.2: graph shape for this rig/seat in the window. */
   readonly graphShape: EdgGraphShapeSummary;
 }
@@ -189,8 +229,8 @@ export interface EdgSummaryReport {
   /** workspaces-vf4pb.2: fraction of graphs whose `sessions.code_mode = 1` (flag only; null when graphs === 0). */
   readonly codeModeSessionFlagShare: number | null;
   /** workspaces-vf4pb.2: honest Code Mode share — fraction of graphs with `sessions.code_mode = 1` whose seat
-   *  also recorded >= 1 real `openrig_code_exec` call or >= 1 native Codex `exec` cell in the window.
-   *  Never 1.0 when both `codeExec.calls === 0` and `codexNativeExec.cells === 0`. */
+   *  also recorded >= 1 real `openrig_code_exec` call, native Codex `exec` cell or native Claude `REPL` cell in the window.
+   *  Never 1.0 when none of the three was recorded. */
   readonly codeModeShare: number | null;
   /** review-282 F2: whether codeModeShare was measurable for every Code Mode graph (see EdgCodeModeShareCoverage). */
   readonly codeModeShareCoverage: EdgCodeModeShareCoverage;
@@ -202,6 +242,12 @@ export interface EdgSummaryReport {
   readonly codexNativeExec: EdgCodexNativeExecCounts | null;
   /** review-282b census (a): whether live Codex rollouts were read; when not, codexNativeExec is `null`, never 0. */
   readonly codexNativeExecAvailability: EdgCodexNativeExecAvailability;
+  /** workspaces-vf4pb.5: native Claude Code Mode activity; a lower bound when `claudeTranscriptUncoveredSeats` is not 0; `null` when
+   *  transcripts were not read, or nothing was found and some seat's transcript does not cover the window. */
+  readonly claudeNativeRepl: EdgClaudeNativeReplCounts | null;
+  readonly claudeNativeReplAvailability: EdgCodexNativeExecAvailability;
+  /** workspaces-vf4pb.5: live Claude seats under this filter whose transcript read does not cover the window. */
+  readonly claudeTranscriptUncoveredSeats: number;
   /** workspaces-vf4pb.2: graph shape summary across selected graphs. */
   readonly graphShape: EdgGraphShapeSummary;
   readonly window: {
@@ -467,6 +513,8 @@ interface MutableBucket {
   codexNativeExecSingleCells: number;
   codexNativeExecNestedUnknownCells: number;
   codexNativeExecNestedCalls: number;
+  claudeReplCells: number;
+  claudeReplToolCalls: number;
   readonly shape: MutableShape;
 }
 
@@ -542,6 +590,8 @@ function emptyRigSeatBucket(rigId: string | null, ownerSession: string | null): 
     codexNativeExecSingleCells: 0,
     codexNativeExecNestedUnknownCells: 0,
     codexNativeExecNestedCalls: 0,
+    claudeReplCells: 0,
+    claudeReplToolCalls: 0,
     shape: emptyShape(),
   };
 }
@@ -555,6 +605,7 @@ export function summarizeEdgGraphs(
   codexRolloutCoverage: readonly EdgCodexRolloutCoverageFact[] = [],
   codeModeCallEvidenceOf: (ownerSession: string | null) => "complete" | "unknown" = () => "unknown",
   availability: EdgCallCountAvailability = { codeExec: "complete", codexNativeExec: "complete" },
+  claudeNative: EdgClaudeNativeReplInput = CLAUDE_NATIVE_REPL_NOT_READ,
 ): EdgSummaryReport {
   const codeExecRead = availability.codeExec === "complete";
   const codexNativeRead = availability.codexNativeExec === "complete";
@@ -577,6 +628,16 @@ export function summarizeEdgGraphs(
   let codexNativeNestedCalls = 0;
   const rolloutBySeat: Map<string, EdgCodexRolloutCoverage> = new Map();
   for (const fact of codexRolloutCoverage) rolloutBySeat.set(fact.ownerSession, { status: fact.status, windowCovered: fact.windowCovered });
+  let claudeReplCells = 0;
+  let claudeReplToolCalls = 0;
+  let claudeTranscriptUncoveredSeats = 0;
+  const transcriptBySeat: Map<string, EdgCodexRolloutCoverage> = new Map();
+  for (const fact of claudeNative.coverage) transcriptBySeat.set(fact.ownerSession, { status: fact.status, windowCovered: fact.windowCovered });
+  /** A Claude seat with no transcript read (no longer live, or not listed) has a missing transcript, never an empty one. */
+  const claudeTranscriptOf = (ownerSession: string | null): EdgCodexRolloutCoverage | null => {
+    if (ownerSession === null) return null;
+    return transcriptBySeat.get(ownerSession) ?? (claudeNative.isClaudeSeat(ownerSession) ? { status: "missing", windowCovered: false } : null);
+  };
   const totalShape = emptyShape();
   const codeModeFilter = filter.codeMode ?? null;
   const totalBoundaries: Map<string, number> = new Map();
@@ -646,6 +707,31 @@ export function summarizeEdgGraphs(
       codexNativeNestedCalls += nested;
       bucket.codexNativeExecNestedCalls += nested;
     }
+    const claudeBucketOf = (seat: { readonly rigId: string | null; readonly ownerSession: string }): MutableBucket => {
+      const bucketKey = JSON.stringify([seat.rigId, seat.ownerSession]);
+      const bucket = buckets.get(bucketKey) ?? emptyRigSeatBucket(seat.rigId, seat.ownerSession);
+      buckets.set(bucketKey, bucket);
+      return bucket;
+    };
+    const selectsSeat = (seat: { readonly rigId: string | null; readonly ownerSession: string }): boolean =>
+      (filter.rig === null || seat.rigId === filter.rig) && (filter.seat === null || seat.ownerSession === filter.seat);
+    for (const fact of claudeNative.facts) {
+      if (!selectsSeat(fact) || !inWindow(fact.createdAt)) continue;
+      const bucket = claudeBucketOf(fact);
+      if (fact.kind === "cell") {
+        claudeReplCells += 1;
+        bucket.claudeReplCells += 1;
+      } else {
+        claudeReplToolCalls += 1;
+        bucket.claudeReplToolCalls += 1;
+      }
+    }
+    // A seat whose transcript could not be read is listed with its unknown, never left out as if it had done nothing.
+    for (const seat of claudeNative.coverage) {
+      if (seat.windowCovered || !selectsSeat(seat)) continue;
+      claudeTranscriptUncoveredSeats += 1;
+      claudeBucketOf(seat);
+    }
   }
 
   let codeModeFlagGraphs = 0;
@@ -685,7 +771,7 @@ export function summarizeEdgGraphs(
     cmBucket.graphs += 1;
     if (cmKind === "code_mode") {
       codeModeFlagGraphs += 1;
-      if (bucket.codeExecCalls > 0 || bucket.codexNativeExecCells > 0) {
+      if (bucket.codeExecCalls > 0 || bucket.codexNativeExecCells > 0 || bucket.claudeReplCells > 0) {
         verifiedCodeModeGraphs += 1;
       } else if (codeModeCallEvidenceOf(bucket.ownerSession) === "unknown") {
         // review-282b F2: no call found and not every source of this owner's calls was read: unknown, never a complete zero.
@@ -802,11 +888,13 @@ export function summarizeEdgGraphs(
         nestedCalls: b.codexNativeExecNestedCalls,
       } : null,
       codexRolloutCoverage: b.ownerSession !== null ? (rolloutBySeat.get(b.ownerSession) ?? null) : null,
+      claudeNativeRepl: claudeNativeReplCounts(b.claudeReplCells, b.claudeReplToolCalls, claudeTranscriptOf(b.ownerSession)?.windowCovered === true),
+      claudeTranscriptCoverage: claudeTranscriptOf(b.ownerSession),
       graphShape: finishShape(b.shape),
     }));
 
   const codeModeSessionFlagShare = graphs > 0 ? codeModeFlagGraphs / graphs : null;
-  const totalVerifiedCodeModeUnits = codeExecCalls + codexNativeCells;
+  const totalVerifiedCodeModeUnits = codeExecCalls + codexNativeCells + claudeReplCells;
   // review-282 F2: an unverifiable Code Mode graph makes the share unknown, never 0.
   const codeModeShare = graphs > 0 && unverifiableCodeModeGraphs === 0
     ? (totalVerifiedCodeModeUnits > 0 ? verifiedCodeModeGraphs / graphs : 0)
@@ -845,6 +933,11 @@ export function summarizeEdgGraphs(
       nestedCalls: codexNativeNestedCalls,
     } : null,
     codexNativeExecAvailability: availability.codexNativeExec,
+    claudeNativeRepl: claudeNative.availability === "complete"
+      ? claudeNativeReplCounts(claudeReplCells, claudeReplToolCalls, claudeTranscriptUncoveredSeats === 0)
+      : null,
+    claudeNativeReplAvailability: claudeNative.availability,
+    claudeTranscriptUncoveredSeats,
     graphShape: finishShape(totalShape),
     window: {
       since: filter.sinceIso,

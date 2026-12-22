@@ -5,6 +5,7 @@ import type {
   EdgCodeExecCounts,
   EdgCodeModeShareCoverage,
   EdgCodeModeSummaryBucket,
+  EdgClaudeNativeReplCounts,
   EdgCodexNativeExecCounts,
   EdgCodexRolloutCoverage,
   EdgGraphShapeSummary,
@@ -225,7 +226,7 @@ function formatEdgCodexNativeExec(nativeExec: EdgCodexNativeExecCounts | null | 
 function formatEdgCodeModeShare(share: number | null | undefined, coverage: EdgCodeModeShareCoverage | undefined, graphs: number): string {
   if (coverage?.status === "partial") {
     const lowerBound = graphs > 0 ? coverage.verifiedGraphs / graphs : null;
-    return `code_mode_share=unknown (>= ${formatEdgPercent(lowerBound)}; rollout coverage incomplete for ${String(coverage.unverifiableGraphs)} Code Mode graph(s))`;
+    return `code_mode_share=unknown (>= ${formatEdgPercent(lowerBound)}; rollout or transcript coverage incomplete for ${String(coverage.unverifiableGraphs)} Code Mode graph(s))`;
   }
   return `code_mode_share=${formatEdgPercent(share)}`;
 }
@@ -233,6 +234,28 @@ function formatEdgCodeModeShare(share: number | null | undefined, coverage: EdgC
 function formatEdgCodexRollout(coverage: EdgCodexRolloutCoverage | null | undefined): string | null {
   if (!coverage || coverage.windowCovered) return null;
   return `codex_rollout=${coverage.status} (window not covered)`;
+}
+
+// workspaces-vf4pb.5: the same native Claude Code Mode text as rig usage edg (formatClaudeNativeReplCounts, claudeUncoveredReason and
+// formatClaudeSeatRepl in CLI usage.ts).
+function formatEdgClaudeRepl(counts: EdgClaudeNativeReplCounts | null | undefined, uncovered: string | null): string | null {
+  if (counts === undefined) return null;
+  if (counts === null) return uncovered === null ? "claude_repl: unknown" : `claude_repl: unknown (${uncovered})`;
+  const relation = uncovered === null ? "=" : ">=";
+  const caveat = uncovered === null ? "" : `; ${uncovered}`;
+  return `claude_repl: cells${relation}${String(counts.cells)} (tool_calls${relation}${String(counts.toolCalls)}${caveat})`;
+}
+
+function edgClaudeUncoveredReason(availability: string | undefined, uncoveredSeats: number | undefined): string | null {
+  if (availability === "unreadable") return "seats could not be listed";
+  if (availability === "unavailable") return "not read";
+  return uncoveredSeats ? `transcript not covered for ${String(uncoveredSeats)} seat(s)` : null;
+}
+
+function formatEdgClaudeSeatRepl(bucket: EdgSummaryBucket): string | null {
+  const coverage = bucket.claudeTranscriptCoverage;
+  if (!coverage) return null;
+  return formatEdgClaudeRepl(bucket.claudeNativeRepl, coverage.windowCovered ? null : `transcript ${coverage.status}`);
 }
 
 function formatEdgCodeModeLine(bucket: EdgCodeModeSummaryBucket): string {
@@ -255,6 +278,7 @@ function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
   const execText = formatEdgCodeExec(bucket.codeExec);
   const nativeText = formatEdgCodexNativeExec(bucket.codexNativeExec);
   const rolloutText = formatEdgCodexRollout(bucket.codexRolloutCoverage);
+  const claudeText = formatEdgClaudeSeatRepl(bucket);
   const shapeText = formatEdgGraphShape(bucket.graphShape);
   return [
     `  rig=${rig}`,
@@ -268,6 +292,7 @@ function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
     ...(execText ? [execText] : []),
     ...(nativeText ? [nativeText] : []),
     ...(rolloutText ? [rolloutText] : []),
+    ...(claudeText ? [claudeText] : []),
     ...(shapeText ? [shapeText] : []),
   ].join("  ");
 }
@@ -291,11 +316,17 @@ function edgScopeLabel(summary: EdgSummaryBody): string {
 export function edgSummaryLines(summary: EdgSummaryBody): string[] {
   const codeExecCalls = summary.codeExec?.calls ?? 0;
   const codexNativeCells = summary.codexNativeExec?.cells ?? 0;
-  if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0 && codeExecCalls === 0 && codexNativeCells === 0) {
+  const claudeCells = summary.claudeNativeRepl?.cells ?? 0;
+  const claudeLine = formatEdgClaudeRepl(
+    summary.claudeNativeRepl,
+    edgClaudeUncoveredReason(summary.claudeNativeReplAvailability, summary.claudeTranscriptUncoveredSeats),
+  );
+  if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0 && codeExecCalls === 0 && codexNativeCells === 0 && claudeCells === 0) {
     // review-282c F2: the same unread-source lines as rig usage edg's empty window.
     const unread = [
       ...(summary.codeExec === null ? [`openrig_code_exec: unknown${edgAvailabilityReason(summary.codeExecAvailability)}`] : []),
       ...(summary.codexNativeExec === null ? [`codex_exec: unknown${edgAvailabilityReason(summary.codexNativeExecAvailability)}`] : []),
+      ...(summary.claudeNativeRepl === null && claudeLine ? [claudeLine] : []),
     ];
     return ["no EDG graphs recorded for this filter/window", ...(unread.length > 0 ? [`code mode: ${unread.join("  ")}`] : [])];
   }
@@ -307,12 +338,13 @@ export function edgSummaryLines(summary: EdgSummaryBody): string[] {
   const codeExecLine = formatEdgCodeExec(summary.codeExec, edgAvailabilityReason(summary.codeExecAvailability));
   const codexNativeLine = formatEdgCodexNativeExec(summary.codexNativeExec, edgAvailabilityReason(summary.codexNativeExecAvailability));
   const shareKnown = summary.codeModeShare !== undefined || summary.codeModeShareCoverage !== undefined;
-  if (codeExecLine || codexNativeLine || shareKnown || summary.codeModeSessionFlagShare !== undefined) {
+  if (codeExecLine || codexNativeLine || claudeLine || shareKnown || summary.codeModeSessionFlagShare !== undefined) {
     const cmParts: string[] = [];
     if (shareKnown) cmParts.push(formatEdgCodeModeShare(summary.codeModeShare, summary.codeModeShareCoverage, summary.graphs));
     if (summary.codeModeSessionFlagShare !== undefined) cmParts.push(`session_flag_share=${formatEdgPercent(summary.codeModeSessionFlagShare)}`);
     if (codeExecLine) cmParts.push(codeExecLine);
     if (codexNativeLine) cmParts.push(codexNativeLine);
+    if (claudeLine) cmParts.push(claudeLine);
     lines.push(`code mode: ${cmParts.join("  ")}`);
   }
   const hasRecordedCodeMode = summary.byCodeMode.some((b) => b.codeMode !== "unrecorded");

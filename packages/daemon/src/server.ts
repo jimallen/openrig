@@ -361,6 +361,8 @@ export interface AppDeps {
   codeModeExecStore?: import("./domain/code-mode-exec/ports.js").CodeModeExecStore | undefined;
   /** workspaces-vf4pb.2: read-only native Codex `exec` cell reader from current seat rollouts. */
   codexNativeExecReader?: import("./domain/code-mode-exec/ports.js").CodexNativeExecReader | undefined;
+  /** workspaces-vf4pb.5: read-only native Claude Code Mode reader over live Claude seats' own transcripts. */
+  claudeNativeReplReader?: import("./domain/code-mode-exec/ports.js").ClaudeNativeReplReader | undefined;
   edgContinuationService?: import("./domain/edg-continuation/ports.js").EdgContinuationService<import("./domain/queue-repository.js").QueueItem> | undefined;
   /** workspaces-q0ygw.3.4 (EDG P3e): bounded origin-polls-far-daemon observer for cross-host `--on-receipt` continuations. */
   edgCrossHostContinuationObserver?: import("./domain/edg-continuation/ports.js").CrossHostContinuationObserver | undefined;
@@ -1248,6 +1250,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     resolveSessionCodeMode: (ownerSession) => resolveSessionCodeModeForEdg(rigDb, ownerSession),
     codeExecStore: deps.codeModeExecStore ?? new SqliteCodeModeExecStore(rigDb),
     codexNativeExecReader: deps.codexNativeExecReader,
+    claudeNativeReplReader: deps.claudeNativeReplReader,
     resolveSeatRuntime: (nodeId) => resolveNodeRuntimeForCodeExec(rigDb, nodeId),
     resolveSessionRuntime: (ownerSession) => resolveSessionRuntimeForEdg(rigDb, ownerSession),
   }));

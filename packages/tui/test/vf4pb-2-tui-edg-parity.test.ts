@@ -92,7 +92,7 @@ describe("vf4pb.2 TUI EDG lines match rig usage edg", () => {
     const cli = formatEdgSummaryLines(partial).slice(1);
     expect(tuiLines(partial)).toEqual(cli);
     const text = cli.join("\n");
-    expect(text).toContain("code_mode_share=unknown (>= 33.3%; rollout coverage incomplete for 1 Code Mode graph(s))");
+    expect(text).toContain("code_mode_share=unknown (>= 33.3%; rollout or transcript coverage incomplete for 1 Code Mode graph(s))");
     expect(text).toContain("nested=4, nested_unknown=2)");
     expect(text).toContain("codex_rollout=truncated (window not covered)");
 
@@ -136,5 +136,56 @@ describe("vf4pb.2 TUI EDG lines match rig usage edg", () => {
     expect(tuiLines(empty)).toEqual(cli);
     expect(cli.join("\n")).toContain("openrig_code_exec: unknown (not read)");
     expect(cli.join("\n")).toContain("codex_exec: unknown (not read)");
+  });
+  it("workspaces-vf4pb.5: Claude native Code Mode reads the same in the TUI as in the CLI: counts, a lower bound, and unknown but never 0", () => {
+    const seat = rich.byRigSeat[0];
+    if (seat === undefined) throw new Error("fixture has no seat bucket");
+    const claude = {
+      ...rich,
+      claudeNativeRepl: { cells: 12, toolCalls: 40 },
+      claudeNativeReplAvailability: "complete" as const,
+      claudeTranscriptUncoveredSeats: 2,
+      byRigSeat: [
+        { ...seat, ownerSession: "a@openrig", claudeNativeRepl: { cells: 7, toolCalls: 30 }, claudeTranscriptCoverage: { status: "complete" as const, windowCovered: true } },
+        { ...seat, ownerSession: "b@openrig", claudeNativeRepl: { cells: 5, toolCalls: 10 }, claudeTranscriptCoverage: { status: "truncated" as const, windowCovered: false } },
+        { ...seat, ownerSession: "c@openrig", claudeNativeRepl: null, claudeTranscriptCoverage: { status: "unreadable" as const, windowCovered: false } },
+        { ...seat, ownerSession: "d@openrig", claudeNativeRepl: { cells: 0, toolCalls: 0 }, claudeTranscriptCoverage: { status: "complete" as const, windowCovered: true } },
+        { ...seat, ownerSession: "codex@openrig", claudeNativeRepl: null, claudeTranscriptCoverage: null },
+      ],
+    } satisfies FormatEdgSummaryInput;
+    const cli = formatEdgSummaryLines(claude).slice(1);
+    expect(tuiLines(claude)).toEqual(cli);
+    const lineOf = (owner: string): string => cli.find((line) => line.includes(owner)) ?? "";
+    expect(cli.find((line) => line.startsWith("code mode:"))).toContain("claude_repl: cells>=12 (tool_calls>=40; transcript not covered for 2 seat(s))");
+    expect(lineOf("a@openrig")).toContain("claude_repl: cells=7 (tool_calls=30)");
+    expect(lineOf("b@openrig")).toContain("claude_repl: cells>=5 (tool_calls>=10; transcript truncated)");
+    expect(lineOf("c@openrig")).toContain("claude_repl: unknown (transcript unreadable)");
+    expect(lineOf("d@openrig")).toContain("claude_repl: cells=0 (tool_calls=0)");
+    expect(lineOf("codex@openrig")).not.toContain("claude_repl");
+
+    expect(parseEdgSummaryBody({ ...claude, claudeNativeRepl: { cells: -1, toolCalls: 0 } })).toBeNull();
+    expect(parseEdgSummaryBody({ ...claude, claudeNativeReplAvailability: "partly" })).toBeNull();
+    expect(parseEdgSummaryBody({ ...claude, claudeTranscriptUncoveredSeats: "2" })).toBeNull();
+    expect(parseEdgSummaryBody({ ...claude, byRigSeat: [{ ...claude.byRigSeat[0], claudeNativeRepl: { cells: 1 } }] })).toBeNull();
+    expect(parseEdgSummaryBody({ ...claude, byRigSeat: [{ ...claude.byRigSeat[0], claudeTranscriptCoverage: { status: "truncated", windowCovered: "no" } }] })).toBeNull();
+  });
+  it("workspaces-vf4pb.5: with no graphs, Claude cells still print, and unread transcripts print unknown with the reason", () => {
+    const none = {
+      ...rich, graphs: 0, executions: 0, certificates: 0, byCodeMode: [], byRigSeat: [],
+      codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
+      codexNativeExec: { cells: 0, batchedCells: 0, singleCells: 0, nestedUnknownCells: 0, nestedCalls: 0 },
+      claudeNativeRepl: null, claudeNativeReplAvailability: "complete" as const, claudeTranscriptUncoveredSeats: 1,
+    } satisfies FormatEdgSummaryInput;
+    const textOf = (input: FormatEdgSummaryInput): string => {
+      const cli = formatEdgSummaryLines(input).slice(1);
+      expect(tuiLines(input)).toEqual(cli);
+      return cli.join("\n");
+    };
+    expect(textOf(none)).toContain("claude_repl: unknown (transcript not covered for 1 seat(s))");
+    expect(textOf({ ...none, claudeNativeReplAvailability: "unavailable", claudeTranscriptUncoveredSeats: 0 })).toContain("claude_repl: unknown (not read)");
+    expect(textOf({ ...none, claudeNativeReplAvailability: "unreadable", claudeTranscriptUncoveredSeats: 0 })).toContain("claude_repl: unknown (seats could not be listed)");
+    const cells = textOf({ ...none, claudeNativeRepl: { cells: 3, toolCalls: 4 }, claudeTranscriptUncoveredSeats: 0 });
+    expect(cells).toContain("claude_repl: cells=3 (tool_calls=4)");
+    expect(cells).not.toContain("no EDG graphs recorded");
   });
 });

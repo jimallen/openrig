@@ -14,9 +14,11 @@ import {
   type CodeModeExecStore,
   codeModeCallEvidence,
   rolloutCoversWindow,
+  usesNativeClaudeCodeMode,
+  type ClaudeNativeReplReader,
   type CodexNativeExecReader,
 } from "../domain/code-mode-exec/ports.js";
-import type { Clock } from "../domain/time-values.js";
+import { instantOf, type Clock } from "../domain/time-values.js";
 import { seatOwnerRigOf } from "../domain/session-name.js";
 
 async function readBody(
@@ -53,6 +55,7 @@ export function graphRoutes(
     resolveSessionCodeMode?: (ownerSession: string) => boolean | null;
     codeExecStore?: CodeModeExecStore | undefined;
     codexNativeExecReader?: CodexNativeExecReader | undefined;
+    claudeNativeReplReader?: ClaudeNativeReplReader | undefined;
     resolveSeatRuntime?: (nodeId: string) => string | null;
     resolveSeatCredential?: (c: Context) => SeatCredentialAnswer;
     /** review-282b F2: the runtime of a graph owner's seat on record; null when none is on record. */
@@ -62,6 +65,7 @@ export function graphRoutes(
   const resolveSessionCodeMode = opts.resolveSessionCodeMode;
   const codeExecStore = opts.codeExecStore;
   const codexNativeExecReader = opts.codexNativeExecReader;
+  const claudeNativeReplReader = opts.claudeNativeReplReader;
   const resolveSeatRuntime = opts.resolveSeatRuntime;
   const resolveSeatCredential = opts.resolveSeatCredential ?? seatCredentialAnswer;
   const app = createRouteApp();
@@ -124,7 +128,7 @@ export function graphRoutes(
       return c.json({ code: "graphs_unavailable", error: "Graph records could not be written." }, 503);
     }
   });
-  app.get("/summary", c => {
+  app.get("/summary", async c => {
     let filter;
     try {
       const searchParams = new URL(c.req.url).searchParams;
@@ -138,7 +142,10 @@ export function graphRoutes(
     try {
       const invocations = codeExecStore ? codeExecStore.listInvocations() : [];
       const nativeRead = codexNativeExecReader ? codexNativeExecReader.readNativeExec() : null;
-      const resolveSessionRuntime = opts.resolveSessionRuntime;
+      const claudeRead = claudeNativeReplReader
+        ? await claudeNativeReplReader.readNativeRepl({ rig: filter.rig, seat: filter.seat, sinceIso: filter.sinceIso === null ? null : instantOf(new Date(filter.sinceIso)) })
+        : null;
+      const runtimeOf = (ownerSession: string): string | null => opts.resolveSessionRuntime?.(ownerSession) ?? null;
       // review-282 F2: each live Codex seat's rollout coverage, judged against this summary's window by the code-mode-exec rule.
       const rolloutCoverage = (nativeRead?.coverage ?? []).map((entry) => ({
         ownerSession: entry.ownerSession,
@@ -148,9 +155,10 @@ export function graphRoutes(
       // review-282b F2: whether an owner's zero real calls is measured is decided by the code-mode-exec rule from what was read.
       const evidenceOf = (ownerSession: string | null): "complete" | "unknown" => codeModeCallEvidence({
         ownerSession,
-        runtime: ownerSession !== null && resolveSessionRuntime ? resolveSessionRuntime(ownerSession) : null,
+        runtime: ownerSession !== null ? runtimeOf(ownerSession) : null,
         storeAvailable: codeExecStore !== undefined,
         nativeRead,
+        claudeRead,
         sinceIso: filter.sinceIso,
       });
       // review-282b census (a)+(b): a count nobody could read is reported unavailable (null), never 0.
@@ -158,7 +166,19 @@ export function graphRoutes(
         codeExec: codeExecStore ? "complete" as const : "unavailable" as const,
         codexNativeExec: nativeRead === null ? "unavailable" as const : nativeRead.enumeration === "complete" ? "complete" as const : "unreadable" as const,
       };
-      return c.json(summarizeEdgGraphs(store, filter, invocations, nativeRead?.cells ?? [], rolloutCoverage, evidenceOf, availability));
+      // workspaces-vf4pb.5: Claude Code's native cells, with each live Claude seat's transcript coverage judged by the same window rule.
+      const claudeNative = {
+        availability: claudeRead === null ? "unavailable" as const : claudeRead.enumeration,
+        facts: claudeRead?.facts ?? [],
+        coverage: (claudeRead?.coverage ?? []).map((entry) => ({
+          rigId: entry.rigId,
+          ownerSession: entry.ownerSession,
+          status: entry.status,
+          windowCovered: rolloutCoversWindow(entry, filter.sinceIso),
+        })),
+        isClaudeSeat: (ownerSession: string): boolean => usesNativeClaudeCodeMode(runtimeOf(ownerSession)),
+      };
+      return c.json(summarizeEdgGraphs(store, filter, invocations, nativeRead?.cells ?? [], rolloutCoverage, evidenceOf, availability, claudeNative));
     } catch { return c.json({ code: "graphs_unavailable", error: "Graph records could not be read." }, 503); }
   });
   // workspaces-q082e: read-only listing of the graphs the summary counts (same query keys, same window rule), so a census of

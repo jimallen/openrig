@@ -39,6 +39,12 @@ export interface EdgCodexRolloutCoverage {
   readonly windowCovered: boolean;
 }
 
+/** workspaces-vf4pb.5: native Claude Code Mode, `REPL` cells and the tool calls made from them (absent from an older daemon). */
+export interface EdgClaudeNativeReplCounts {
+  readonly cells: number;
+  readonly toolCalls: number;
+}
+
 /** review-282 F2: whether code_mode_share was measurable for every Code Mode graph; partial makes the share unknown. */
 export interface EdgCodeModeShareCoverage {
   readonly status: "complete" | "partial";
@@ -72,6 +78,9 @@ export interface EdgSummaryBucket {
   readonly codeExec?: EdgCodeExecCounts | null;
   readonly codexNativeExec?: EdgCodexNativeExecCounts | null;
   readonly codexRolloutCoverage?: EdgCodexRolloutCoverage | null;
+  /** workspaces-vf4pb.5: null when nothing was found and the transcript does not cover the window, or the seat is no Claude seat. */
+  readonly claudeNativeRepl?: EdgClaudeNativeReplCounts | null;
+  readonly claudeTranscriptCoverage?: EdgCodexRolloutCoverage | null;
   readonly graphShape?: EdgGraphShapeSummary;
 }
 
@@ -113,6 +122,10 @@ export interface EdgSummaryBody {
   readonly codexNativeExec?: EdgCodexNativeExecCounts | null;
   /** review-282b census (a): unavailable / unreadable when no Codex rollouts were read (codexNativeExec is then null). */
   readonly codexNativeExecAvailability?: "complete" | "unavailable" | "unreadable";
+  /** workspaces-vf4pb.5: a lower bound when claudeTranscriptUncoveredSeats is not 0; null when nothing is known. */
+  readonly claudeNativeRepl?: EdgClaudeNativeReplCounts | null;
+  readonly claudeNativeReplAvailability?: "complete" | "unavailable" | "unreadable";
+  readonly claudeTranscriptUncoveredSeats?: number;
   readonly graphShape?: EdgGraphShapeSummary;
   readonly window: {
     readonly since: string | null;
@@ -197,6 +210,13 @@ function asCodeExecCounts(v: unknown): EdgCodeExecCounts | null {
   const bridgeCalls = asCount(v["bridgeCalls"]);
   if (calls === null || errors === null || bridgeCalls === null) return null;
   return { calls, errors, bridgeCalls };
+}
+
+function asClaudeNativeReplCounts(v: unknown): EdgClaudeNativeReplCounts | null {
+  if (!isPlainObj(v)) return null;
+  const cells = asCount(v["cells"]);
+  const toolCalls = asCount(v["toolCalls"]);
+  return cells === null || toolCalls === null ? null : { cells, toolCalls };
 }
 
 function asCodexNativeExecCounts(v: unknown): EdgCodexNativeExecCounts | null {
@@ -367,8 +387,10 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
     const exec = optionalNullableField(entry["codeExec"], asCodeExecCounts);
     const native = optionalNullableField(entry["codexNativeExec"], asCodexNativeExecCounts);
     const rollout = optionalRolloutCoverage(entry["codexRolloutCoverage"]);
+    const claude = optionalNullableField(entry["claudeNativeRepl"], asClaudeNativeReplCounts);
+    const transcript = optionalRolloutCoverage(entry["claudeTranscriptCoverage"]);
     const shape = optionalField(entry["graphShape"], asGraphShape);
-    if (!counts || !exec.ok || !native.ok || !rollout.ok || !shape.ok) return null;
+    if (!counts || !exec.ok || !native.ok || !rollout.ok || !claude.ok || !transcript.ok || !shape.ok) return null;
     byRigSeat.push({
       rigId,
       ownerSession,
@@ -376,6 +398,8 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
       ...(exec.value !== undefined ? { codeExec: exec.value } : {}),
       ...(native.value !== undefined ? { codexNativeExec: native.value } : {}),
       ...(rollout.value !== undefined ? { codexRolloutCoverage: rollout.value } : {}),
+      ...(claude.value !== undefined ? { claudeNativeRepl: claude.value } : {}),
+      ...(transcript.value !== undefined ? { claudeTranscriptCoverage: transcript.value } : {}),
       ...(shape.value !== undefined ? { graphShape: shape.value } : {}),
     });
   }
@@ -387,8 +411,11 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
   const native = optionalNullableField(raw["codexNativeExec"], asCodexNativeExecCounts);
   const execAvailability = optionalEnum(raw["codeExecAvailability"], ["complete", "unavailable"] as const);
   const nativeAvailability = optionalEnum(raw["codexNativeExecAvailability"], ["complete", "unavailable", "unreadable"] as const);
+  const claude = optionalNullableField(raw["claudeNativeRepl"], asClaudeNativeReplCounts);
+  const claudeAvailability = optionalEnum(raw["claudeNativeReplAvailability"], ["complete", "unavailable", "unreadable"] as const);
+  const claudeUncovered = optionalField(raw["claudeTranscriptUncoveredSeats"], asCount);
   const shape = optionalField(raw["graphShape"], asGraphShape);
-  if (!share.ok || !flagShare.ok || !shareCoverage.ok || !exec.ok || !native.ok || !execAvailability.ok || !nativeAvailability.ok || !shape.ok) return null;
+  if (!share.ok || !flagShare.ok || !shareCoverage.ok || !exec.ok || !native.ok || !execAvailability.ok || !nativeAvailability.ok || !claude.ok || !claudeAvailability.ok || !claudeUncovered.ok || !shape.ok) return null;
 
   return {
     ...totals,
@@ -399,6 +426,9 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
     ...(native.value !== undefined ? { codexNativeExec: native.value } : {}),
     ...(execAvailability.value !== undefined ? { codeExecAvailability: execAvailability.value } : {}),
     ...(nativeAvailability.value !== undefined ? { codexNativeExecAvailability: nativeAvailability.value } : {}),
+    ...(claude.value !== undefined ? { claudeNativeRepl: claude.value } : {}),
+    ...(claudeAvailability.value !== undefined ? { claudeNativeReplAvailability: claudeAvailability.value } : {}),
+    ...(claudeUncovered.value !== undefined ? { claudeTranscriptUncoveredSeats: claudeUncovered.value } : {}),
     ...(shape.value !== undefined ? { graphShape: shape.value } : {}),
     window: { since, until, windowHours },
     filters: { rig, seat, codeMode },

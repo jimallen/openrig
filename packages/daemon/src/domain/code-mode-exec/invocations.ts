@@ -37,6 +37,11 @@ export function usesNativeCodexCodeMode(runtime: string | null | undefined): boo
   return runtime === "codex";
 }
 
+/** Runtime whose Code Mode surface is Claude Code's native `REPL` tool (workspaces-vf4pb.5). */
+export function usesNativeClaudeCodeMode(runtime: string | null | undefined): boolean {
+  return runtime === "claude-code";
+}
+
 /** Runtimes whose Code Mode invocation activity is factually measured (either `openrig_code_exec` or native Codex `exec`). */
 export function isMeasuredCodeModeRuntime(runtime: string | null | undefined): boolean {
   return usesOpenRigCodeExec(runtime) || usesNativeCodexCodeMode(runtime);

@@ -31,7 +31,7 @@ import { SeatPersonaHealthSource } from "./domain/seat-persona-health.js";
 import { SeatCodeModeDriftHealthSource } from "./domain/seat-code-mode-health.js";
 import { SeatConversationHealthSource } from "./domain/seat-conversation-health.js";
 import { NodeSeatConversationRecord } from "./adapters/node-seat-conversation-record.js";
-import { currentCodexConversation, selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation, type CodexConversationSources } from "./domain/seat/ports.js";
+import { currentClaudeConversation, currentCodexConversation, selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation, type ClaudeConversationSources, type CodexConversationSources } from "./domain/seat/ports.js";
 import { configuredOperatorSeat } from "./domain/user-settings/ports.js";
 import { nodeConnectionAuditLog } from "./adapters/node-connection-audit-log.js";
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
@@ -348,6 +348,7 @@ import type { WorkflowRuntime } from "./domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.js";
 import { SqliteEdgGraphStore, resolveSessionCodeModeForEdg } from "./adapters/sqlite-edg-graph-store.js";
 import { SqliteCodeModeExecStore } from "./adapters/sqlite-code-mode-exec-store.js";
+import { ClaudeTranscriptReplReader, claudeTranscriptTargetsOf } from "./adapters/claude-transcript-repl.js";
 import { CodexRolloutExecCellsReader, codexRolloutTargetsOf } from "./adapters/codex-rollout-exec-cells.js";
 import { CodeModeVacuityHealthSource } from "./domain/code-mode-vacuity-health.js";
 import { composeEdgContinuationService } from "./adapters/sqlite-edg-continuation-composition.js";
@@ -621,13 +622,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // hands that home to its seats' codex (SeatLaunchEnvironment), so their records are there (43k2.59 merge-gate b197G11).
     transcriptPath: (token, session) => contextUsageStore.readSeatCodexTranscriptPath(token, sessionName(session)),
   };
+  const claudeConversationSources: ClaudeConversationSources = {
+    latest: (session) => sessionNameLookup.latest(session),
+    endpoint: (seat) => claudeNativeInbox.endpointFor(seat),
+    generation: (seat) => sessionRecords.currentTenureOf(seat)?.generationUuid,
+  };
   const conversationRecord = new NodeSeatConversationRecord({
     codex: (name, node) => selectCodexConversation(name, node, codexConversationSources),
-    claude: (name, node) => selectClaudeConversation(name, node, {
-      latest: (session) => sessionNameLookup.latest(session),
-      endpoint: (seat) => claudeNativeInbox.endpointFor(seat),
-      generation: (seat) => sessionRecords.currentTenureOf(seat)?.generationUuid,
-    }),
+    claude: (name, node) => selectClaudeConversation(name, node, claudeConversationSources),
     pi: (name, node) => selectPiConversation(name, node, {
       latest: (session) => sessionNameLookup.latest(session),
       sessionFile: (session) => piAdapter.readSessionFile(sessionName(session)),
@@ -1894,6 +1896,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       allowedRootsOf: (seat) => [codexSeatHomePath(OPENRIG_HOME, sessionName(seat)), codexHome],
     }),
   });
+  const claudeNativeReplReader = new ClaudeTranscriptReplReader({
+    targets: () => claudeTranscriptTargetsOf(inventoryOfLiveRigs(archivedRigFacts, seatInventory), {
+      transcriptPathOf: (seat) => currentClaudeConversation(seat, claudeConversationSources),
+      allowedRootsOf: (entry) => [nodePath.join(seatClaudeHomes.homeOfRunningNode(entry.nodeId), "projects")],
+    }),
+  });
   const codeModeVacuityHealth = new CodeModeVacuityHealthSource({
     seats: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory)
       .filter((entry) => entry.canonicalSessionName !== null)
@@ -2857,6 +2865,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   deps.edgGraphStore = edgGraphStore;
   deps.codeModeExecStore = codeModeExecStore;
   deps.codexNativeExecReader = codexNativeExecReader;
+  deps.claudeNativeReplReader = claudeNativeReplReader;
   let workflowRuntime: WorkflowRuntime | undefined;
   let workflowExceptionEnsurer:
     | import("./domain/workflow/workflow-exception-escalation.js").EnsureStuckExceptionItem
