@@ -17,14 +17,15 @@ const STOPPED_WITHIN_MS = 40_000;
 const SIGNALS = [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const;
 
 /** The step: writes its own pid and that of a child it starts, then both idle (60 s at most). With the flag file present it exits 0 at once.
- *  mode "ignore" makes both ignore SIGTERM; "exit0" makes the step answer SIGTERM with exit 0; "slow" makes it write a file one second
- *  after SIGTERM and then exit; "leaves" puts its child in a group of its own, holding the step's stdout open. */
+ *  mode "ignore" makes both ignore SIGTERM; "exit0" makes the step answer SIGTERM with exit 0; "slow" makes it say it was told to
+ *  stop ("stopping"), wait for the file "second", and write "clean" half a second later; "leaves" puts its child in a group of its own, holding the step's stdout open. */
 const STEP = [
   "const fs=require('node:fs'),cp=require('node:child_process');const [dir,name,mode]=process.argv.slice(1);",
   "if(fs.existsSync(dir+'/go'))process.exit(0);",
   "const deaf=mode==='ignore'?\"process.on('SIGTERM',()=>{});\":'';",
   "if(mode==='ignore')process.on('SIGTERM',()=>{});if(mode==='exit0')process.on('SIGTERM',()=>process.exit(0));",
-  "if(mode==='slow')process.on('SIGTERM',()=>setTimeout(()=>{fs.writeFileSync(dir+'/clean','yes');process.exit(1);},1000));",
+  "if(mode==='slow')process.on('SIGTERM',()=>{fs.writeFileSync(dir+'/stopping','');const t=setInterval(()=>{if(!fs.existsSync(dir+'/second'))return;",
+  "clearInterval(t);setTimeout(()=>{fs.writeFileSync(dir+'/clean','yes');process.exit(1);},500);},10);});",
   "const c=cp.spawn(process.execPath,['-e',deaf+'setTimeout(()=>{},60000)'],mode==='leaves'?{stdio:['ignore','inherit','ignore'],detached:true}:{stdio:'ignore'});",
   "c.on('spawn',()=>setTimeout(()=>{fs.writeFileSync(dir+'/'+name+'.tmp',process.pid+' '+c.pid);fs.renameSync(dir+'/'+name+'.tmp',dir+'/'+name);},200));",
   "console.log('started '+name);setTimeout(()=>{},60000);",
@@ -138,7 +139,10 @@ describe("an interrupted rig graph run", () => {
     const f = fixture();
     const run = await startRun(f, graphOf(f, [{ id: "a", mode: "slow" }]), ["a"]);
     process.kill(-(run.child.pid ?? 0), "SIGINT");
+    // The command tells the step to stop only once it has taken the SIGINT, so this file says which signal came first.
+    await waitFor(() => existsSync(join(f.root, "stopping")), "the step to be told to stop", 20_000);
     process.kill(run.child.pid ?? 0, "SIGTERM");
+    writeFileSync(join(f.root, "second"), "");
     expect(await run.ended).toEqual({ code: 130, signal: null });
     expect(existsSync(join(f.root, "clean"))).toBe(true);
     expect(rig(f, ["inspect", "wp0fx"]).json).toMatchObject({ halt: { kind: "interrupted", signal: "SIGINT" } });
