@@ -21,7 +21,16 @@
 // NO LOOPS: when `stop_hook_active` is true (the turn is already continuing because a Stop hook blocked it) it never
 // blocks, so a seat that still ends with a question after one correction is let through.
 
+// TypeScript leaves module.require out of the type of module in JavaScript, so it is checked here once.
+if (!("require" in module) || typeof module.require !== "function") throw new Error("module.require is not available");
+/** @type {typeof import("node:fs")} */
 const fs = module.require("node:fs");
+
+/**
+ * A content block of a transcript message; which fields it has depends on its type.
+ * @typedef {{ type?: unknown, text?: unknown, name?: unknown }} ContentBlock
+ */
+/** @typedef {{ type?: unknown, message?: { content?: unknown } } | null | undefined} TranscriptEntry */
 
 /** Lines read from the end of a transcript, at most. A turn's final message is near the end. */
 const TRANSCRIPT_TAIL_BYTES = 4 * 1024 * 1024;
@@ -66,17 +75,23 @@ const CLOSERS = new Set(["*", "_", ")", "]", "~"]);
 // A "?" right before one of these is inside quoted speech ('impl asked "is it flaky?"'): not a question to the human.
 const QUOTE_CLOSERS = new Set(['"', "'", "”", "’", "»", "`"]);
 
-/** The prose of a reply with code, block quotes, headings and table rows removed (they are not asks). Lines are kept. */
+/**
+ * The prose of a reply with code, block quotes, headings and table rows removed (they are not asks). Lines are kept.
+ * @param {unknown} text
+ */
 function proseLines(text) {
+  /** @type {string[]} */
   const out = [];
+  /** @type {string | null} */
   let fence = null;
   for (const raw of String(text).split(/\r?\n/)) {
     const fenceMatch = /^\s*(```+|~~~+)/.exec(raw);
+    const opener = fenceMatch?.[1];
     if (fence) {
-      if (fenceMatch && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length) fence = null;
+      if (opener && opener[0] === fence[0] && opener.length >= fence.length) fence = null;
       continue;
     }
-    if (fenceMatch) { fence = fenceMatch[1]; continue; }
+    if (opener) { fence = opener; continue; }
     if (/^\s*>/.test(raw)) continue;          // block quote
     if (/^\s{0,3}#{1,6}\s/.test(raw)) continue; // heading ("## What changed?" is a title, not an ask)
     if (/^\s*\|/.test(raw)) continue;          // table row
@@ -86,46 +101,56 @@ function proseLines(text) {
   return out;
 }
 
-/** The sentence that ends at `end` (inclusive) in `line`, trimmed and shortened for the reason text. */
+/**
+ * The sentence that ends at `end` (inclusive) in `line`, trimmed and shortened for the reason text.
+ * @param {string} line
+ * @param {number} end
+ */
 function sentenceEndingAt(line, end) {
   let start = 0;
   for (let i = end - 1; i >= 0; i--) {
-    if (/[.!?]/.test(line[i]) && /\s/.test(line[i + 1] || "")) { start = i + 1; break; }
+    if (/[.!?]/.test(line.charAt(i)) && /\s/.test(line[i + 1] || "")) { start = i + 1; break; }
   }
   const sentence = line.slice(start, end + 1).replace(/^[\s*_\-+>]+|\s+$/g, "").replace(/^\d+[.)]\s+/, "");
   return sentence.length > MAX_QUOTE_CHARS ? `…${sentence.slice(sentence.length - MAX_QUOTE_CHARS + 1)}` : sentence;
 }
 
 /** True when position `k` of `line` ends a sentence: the end of the line, whitespace, a dash ("?— and"), or a full stop that
- *  is itself followed by whitespace or the end ("?." but not "a?.b"). */
+ *  is itself followed by whitespace or the end ("?." but not "a?.b").
+ * @param {string} line
+ * @param {number} k
+ */
 function endsSentenceAt(line, k) {
   const c = line[k];
   if (c === undefined || /\s/.test(c) || c === "—" || c === "–") return true;
-  return c === "." && (line[k + 1] === undefined || /\s/.test(line[k + 1]));
+  return c === "." && (line[k + 1] === undefined || /\s/.test(line.charAt(k + 1)));
 }
 
 /** Sentences of `line` that ask a question: a "?" that ends a sentence (followed by whitespace, a dash, a full stop or the end
  *  of the line, after closing emphasis or brackets), not inside a word or URL ("a?b", "?x=1"). A "?" right before a closing
  *  quote is quoted speech ('impl asked "is it flaky?" and ...') unless that quote ends the line or is followed by a full stop
- *  or a dash ('Should the target be "no worse than Odoscope?"'). */
+ *  or a dash ('Should the target be "no worse than Odoscope?"').
+ * @param {string} line
+ */
 function questionMarks(line) {
+  /** @type {string[]} */
   const found = [];
   for (let i = 0; i < line.length; i++) {
     if (line[i] !== "?") continue;
     let j = i + 1;
     while (j < line.length && line[j] === "?") j++;
     const lastMark = j - 1;
-    if (j < line.length && QUOTE_CLOSERS.has(line[j])) {
+    if (j < line.length && QUOTE_CLOSERS.has(line.charAt(j))) {
       let k = j;
-      while (k < line.length && (QUOTE_CLOSERS.has(line[k]) || CLOSERS.has(line[k]))) k++;
+      while (k < line.length && (QUOTE_CLOSERS.has(line.charAt(k)) || CLOSERS.has(line.charAt(k)))) k++;
       const c = line[k];
-      const quoteEnds = c === undefined || c === "—" || c === "–" || (c === "." && (line[k + 1] === undefined || /\s/.test(line[k + 1])));
+      const quoteEnds = c === undefined || c === "—" || c === "–" || (c === "." && (line[k + 1] === undefined || /\s/.test(line.charAt(k + 1))));
       const sentence = quoteEnds ? sentenceEndingAt(line, k - 1) : "";
       if (quoteEnds && QUESTION_OPENER.test(sentence)) found.push(sentence);
       i = k - 1;
       continue;
     }
-    while (j < line.length && CLOSERS.has(line[j])) j++;
+    while (j < line.length && CLOSERS.has(line.charAt(j))) j++;
     if (!endsSentenceAt(line, j)) { i = j - 1; continue; }
     found.push(sentenceEndingAt(line, lastMark));
     i = j - 1;
@@ -133,20 +158,26 @@ function questionMarks(line) {
   return found;
 }
 
-/** True when `sentence` says that a seat is waiting on the human for an input (see WAITING_RELATIVE and its neighbours). */
+/**
+ * True when `sentence` says that a seat is waiting on the human for an input (see WAITING_RELATIVE and its neighbours).
+ * @param {string} sentence
+ */
 function waitingAsk(sentence) {
   const m = WAITING_ASK.exec(sentence);
   if (!m || NOTHING_WAITING.test(sentence)) return false;
   const before = sentence.slice(0, m.index);
   if (WAITING_RELATIVE.test(before) || WAITING_DEFINITION.test(before)) return false;
   const action = /^\s*(?:still\s+)?to\s+(?:please\s+)?([a-z]+)/i.exec(sentence.slice(m.index + m[0].length));
-  return !(action && !WAITING_INPUT_VERB.test(action[1]));
+  return !(action?.[1] && !WAITING_INPUT_VERB.test(action[1]));
 }
 
 /** Sentences of `line` that open with a stock asking phrase ("Want me to ...", "Let me know ...") or hold a decision handed to
  *  the human anywhere ("... so it's your call."). Text inside double quotes is mentioned, not said (workspaces-mtyb): the
- *  phrases are looked for in the sentence without its quoted spans, so a quoted "waiting on you" or "Want me to" is no ask. */
+ *  phrases are looked for in the sentence without its quoted spans, so a quoted "waiting on you" or "Want me to" is no ask.
+ * @param {string} line
+ */
 function stockAsks(line) {
+  /** @type {string[]} */
   const found = [];
   const body = line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "");
   for (const sentence of body.split(/(?<=[.!?:;])\s+/)) {
@@ -157,7 +188,11 @@ function stockAsks(line) {
   return found;
 }
 
-/** The questions for the human that `text` asks, in order and without repeats. Empty when it asks none. */
+/**
+ * The questions for the human that `text` asks, in order and without repeats. Empty when it asks none.
+ * @param {unknown} text
+ * @returns {string[]}
+ */
 function findQuestions(text) {
   if (typeof text !== "string" || text.trim() === "") return [];
   const seen = new Set();
@@ -170,6 +205,10 @@ function findQuestions(text) {
   return out;
 }
 
+/**
+ * @param {TranscriptEntry} entry
+ * @returns {ContentBlock[]}
+ */
 function contentBlocks(entry) {
   const content = entry && entry.message && entry.message.content;
   if (typeof content === "string") return [{ type: "text", text: content }];
@@ -178,7 +217,9 @@ function contentBlocks(entry) {
 
 /** A transcript entry that starts a turn: any user entry that is not a tool result. That includes `isMeta` entries: on a CoS
  *  seat those are cross-session messages and heartbeats, each of which starts a turn (counted in the two CoS transcripts on stu,
- *  2026-11-15: 2,459 of 2,474 follow an assistant entry). Treating one that lands mid-turn as a start only shortens the turn read, which can only let a turn end. */
+ *  2026-11-15: 2,459 of 2,474 follow an assistant entry). Treating one that lands mid-turn as a start only shortens the turn read, which can only let a turn end.
+ * @param {TranscriptEntry} entry
+ */
 function isPrompt(entry) {
   if (!entry || entry.type !== "user") return false;
   const content = entry.message && entry.message.content;
@@ -187,12 +228,15 @@ function isPrompt(entry) {
 }
 
 /** From a transcript's JSONL text: the final text of the last turn, and whether an AskUserQuestion tool_use came after it.
- *  Entries this does not know (system, attachment, queue-operation, ...) are skipped; an unparseable line is skipped. */
+ *  Entries this does not know (system, attachment, queue-operation, ...) are skipped; an unparseable line is skipped.
+ * @param {unknown} jsonl
+ */
 function lastTurnFromTranscript(jsonl) {
   const lines = String(jsonl).split("\n");
+  /** @type {ContentBlock[]} */
   const blocks = [];
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i].trim();
+    const line = (lines[i] ?? "").trim();
     if (!line) continue;
     let entry;
     try { entry = JSON.parse(line); } catch { continue; }
@@ -200,15 +244,19 @@ function lastTurnFromTranscript(jsonl) {
     if (entry && entry.type === "assistant") blocks.unshift(...contentBlocks(entry));
   }
   let lastText = -1;
-  for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i].type === "text" && typeof blocks[i].text === "string") { lastText = i; break; }
+  for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i]?.type === "text" && typeof blocks[i]?.text === "string") { lastText = i; break; }
   if (lastText === -1) return { text: "", askedAfter: false };
   let first = lastText;
-  while (first > 0 && blocks[first - 1].type === "text") first--;
+  while (first > 0 && blocks[first - 1]?.type === "text") first--;
   const text = blocks.slice(first, lastText + 1).map((b) => b.text).join("\n");
   const askedAfter = blocks.slice(lastText + 1).some((b) => b.type === "tool_use" && b.name === "AskUserQuestion");
   return { text, askedAfter };
 }
 
+/**
+ * @param {string} file
+ * @param {number} [bytes]
+ */
 function readTail(file, bytes = TRANSCRIPT_TAIL_BYTES) {
   const fd = fs.openSync(file, "r");
   try {
@@ -224,6 +272,7 @@ function readTail(file, bytes = TRANSCRIPT_TAIL_BYTES) {
   }
 }
 
+/** @param {string[]} questions */
 function blockReason(questions) {
   const quoted = questions.slice(0, MAX_QUOTED).map((q) => `"${q}"`).join("; ");
   const more = questions.length > MAX_QUOTED ? ` (and ${questions.length - MAX_QUOTED} more)` : "";
@@ -236,7 +285,11 @@ function blockReason(questions) {
   ].join("\n");
 }
 
-/** The hook's decision for one Stop input: the object to print, or null to print nothing. Never throws. */
+/**
+ * The hook's decision for one Stop input: the object to print, or null to print nothing. Never throws.
+ * @param {{ stop_hook_active?: unknown, last_assistant_message?: unknown, transcript_path?: unknown } | null | undefined} input
+ * @param {(file: string) => string} [readTranscript]
+ */
 function decide(input, readTranscript = readTail) {
   try {
     if (!input || typeof input !== "object" || Array.isArray(input)) return null;
@@ -261,7 +314,9 @@ function decide(input, readTranscript = readTail) {
 /** Keep the turn going with `context` as the model's next instruction: the Stop hook's non-error continuation
  *  (`hookSpecificOutput.additionalContext`), labelled "Stop hook feedback" in the transcript with no hook-error notice, under the
  *  same loop protections as `decision: "block"` (docs, "Stop decision control"; measured on 2.1.325: the turn continued and the
- *  next stop arrived with stop_hook_active true). */
+ *  next stop arrived with stop_hook_active true).
+ * @param {string} context
+ */
 function continueWith(context) {
   return { hookSpecificOutput: { hookEventName: "Stop", additionalContext: context } };
 }
@@ -269,12 +324,19 @@ function continueWith(context) {
 /** Hook input larger than this is not read: the hook fails open. A Stop input is a few KB plus the final reply. */
 const MAX_STDIN_BYTES = 8 * 1024 * 1024;
 
-/** The hook input, or null when it is over MAX_STDIN_BYTES or cannot be read. */
+/**
+ * The hook input, or null when it is over MAX_STDIN_BYTES or cannot be read.
+ * @param {NodeJS.ReadableStream} [stream]
+ * @param {number} [maxBytes]
+ * @returns {Promise<string | null>}
+ */
 async function readStdin(stream = process.stdin, maxBytes = MAX_STDIN_BYTES) {
   return new Promise((resolve) => {
+    /** @type {Buffer[]} */
     const chunks = [];
     let size = 0;
     let done = false;
+    /** @param {string | null} value */
     const finish = (value) => { if (!done) { done = true; resolve(value); } };
     stream.on("data", (chunk) => {
       if (done) return;

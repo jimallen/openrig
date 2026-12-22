@@ -9,9 +9,20 @@
 // Never throws: a Pi `tool_call` handler that throws blocks the tool (Pi's fail-safe), which would stop every
 // bash call of the seat on a guard bug. check() has its own fail-closed fallback for the commands that matter.
 
-const loadLocal = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : module.require(spec));
+// TypeScript leaves module.require out of the type of module in JavaScript, so its call is narrowed.
+/** @param {string} spec */
+const loadLocal = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : "require" in module && typeof module.require === "function" ? module.require(spec) : undefined);
+/** @type {typeof import("../hooks/scripts/rig-body-guard.cjs")} */
 const { check, checkCodeModeExec } = loadLocal("../hooks/scripts/rig-body-guard.cjs");
 
+/**
+ * The part of a Pi tool call this extension reads, and of the Pi API it uses.
+ * @typedef {{ toolName?: string, input?: { command?: unknown, code?: unknown } } | undefined} PiToolCall
+ * @typedef {{ block: true, reason: string } | undefined} PiToolCallAnswer
+ * @typedef {{ on: (event: "tool_call", handler: (event: PiToolCall) => Promise<PiToolCallAnswer>) => void }} PiApi
+ */
+
+/** @param {PiApi} pi */
 module.exports = function rigBodyGuard(pi) {
   pi.on("tool_call", async (event) => {
     try {

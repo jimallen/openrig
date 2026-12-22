@@ -46,6 +46,69 @@
 // workspaces-tyh (git-hooks rule): a git ALIAS defined in repo or global git config (not `-c alias.*` ON the command line) that
 // maps to a protected subcommand is invisible to this parser and not refused — a stated limit (a `-c alias.*` on the command IS refused).
 
+/** @typedef {[from: number, to: number]} Span */
+
+/**
+ * @typedef {object} Word
+ * @property {string} text
+ * @property {boolean} expands
+ * @property {boolean} quoted
+ * @property {boolean} param
+ * @property {string[]} subs
+ * @property {Span[]} marks
+ * @property {string} raw
+ */
+
+/**
+ * @typedef {object} Heredoc
+ * @property {string} delim
+ * @property {boolean} quoted
+ * @property {boolean} strip
+ * @property {string} body
+ */
+
+/**
+ * @typedef {object} PendingHeredoc
+ * @property {string} delim
+ * @property {boolean} strip
+ * @property {{ body?: string }} target
+ */
+
+/**
+ * @typedef {object} Cmd
+ * @property {Word[]} words
+ * @property {Heredoc[]} heredocs
+ * @property {Word[]} hereStrings
+ * @property {string} sep
+ */
+
+/**
+ * @typedef {object} Resolved
+ * @property {string} name
+ * @property {Word[]} args
+ * @property {Word[]} [scripts]
+ */
+
+/**
+ * @typedef {object} Violation
+ * @property {string} kind
+ * @property {string | null} command
+ */
+
+/**
+ * @typedef {object} Verdict
+ * @property {boolean} block
+ * @property {Violation[]} violations
+ * @property {string} reason
+ */
+
+/**
+ * @typedef {object} CheckOptions
+ * @property {number} [budgetMs]
+ * @property {() => number} [clock]
+ * @property {number} [maxBytes]
+ */
+
 const MAX_LEN = 1_000_000;
 // OF-251: stands in, in a wrapper script's text, for a substitution the LOCAL shell runs before the wrapper starts. A private-use
 // character; any word or here-document holding it counts as expanded whatever quoting the inner text puts around it. check() picks, for
@@ -60,6 +123,7 @@ let deadline = Infinity;
 // workspaces-auuod: the clock the budget is read on. The hook passes none and keeps the wall clock (the watchdog and Claude's timeout are wall
 // time); a test passes its own thread's CPU time, so that a verdict it pins does not change because other processes load the host.
 let now = Date.now;
+/** @param {CheckOptions | undefined} options */
 const clockOf = (options) => (options && typeof options.clock === "function" ? options.clock : Date.now);
 let work = 0;
 function tick() { if ((++work & 1023) === 0 && now() > deadline) throw new ParseError("work budget exceeded"); }
@@ -69,6 +133,19 @@ const MAX_DEPTH = 8;
 
 class ParseError extends Error {}
 
+/**
+ * The item at i. A missing one is a parse error, which check() turns into its fail-closed answer.
+ * @template T
+ * @param {readonly T[]} list
+ * @param {number} i
+ * @returns {T}
+ */
+function nth(list, i) {
+  const item = list[i];
+  if (item === undefined) throw new ParseError("read past the end of a list");
+  return item;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The guarded command table. Re-derived against packages/cli/src/commands by
 // test/rig-body-guard-census.test.ts: a CLI file that gains a text-carrying option and is in
@@ -76,6 +153,7 @@ class ParseError extends Error {}
 //
 // MESSAGE commands carry free text in their positionals and options: ANY word with a command
 // substitution is refused (protect by default), except the value of a *-file option.
+/** @type {Record<string, { stdin: string | null }>} */
 const MESSAGE_COMMANDS = {
   send: { stdin: "--file - <<'EOF'" },
   broadcast: { stdin: null },
@@ -90,6 +168,7 @@ const MESSAGE_COMMANDS = {
 };
 // FLAG commands carry text only in a few options (a reason, a note); a substitution in their other
 // words (--cwd "$(pwd)") is a deliberate use and stays allowed.
+/** @type {Record<string, string[]>} */
 const FLAG_COMMANDS = {
   seat: ["--reason", "--expect-account"],
   edge: ["--reason"],
@@ -114,6 +193,10 @@ const HEREDOC_RE = /<<(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\?[^\s;&|()<>'"\\]+)+)/y;
 const REDIR_RE = /<<<|<<-|<<|>>|>&|<&|&>>|&>|>\||<>|>|</y;
 const ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
 
+/**
+ * @param {string} src
+ * @param {number} i
+ */
 function skipBacktick(src, i) {
   const n = src.length;
   while (i < n) {
@@ -125,6 +208,11 @@ function skipBacktick(src, i) {
   throw new ParseError("unterminated backtick");
 }
 
+/**
+ * @param {string} src
+ * @param {number} i
+ * @returns {number}
+ */
 function closeBrace(src, i) {
   // src[i] is just after "${": index of the matching "}".
   let depth = 1;
@@ -143,6 +231,11 @@ function closeBrace(src, i) {
   throw new ParseError("unterminated ${");
 }
 
+/**
+ * @param {string} src
+ * @param {number} i
+ * @returns {number}
+ */
 function skipDq(src, i) {
   // src[i] is just after an opening double quote: index just after the closing one.
   const n = src.length;
@@ -158,16 +251,23 @@ function skipDq(src, i) {
   throw new ParseError("unterminated double quote");
 }
 
+/** @param {string} raw */
 function heredocDelim(raw) {
   return { quoted: /['"\\]/.test(raw), delim: raw.replace(/\\(.)/g, "$1").replace(/['"]/g, "") };
 }
 
+/**
+ * @param {string} src
+ * @param {number} i
+ * @param {PendingHeredoc[]} docs
+ */
 function readHeredocBodies(src, i, docs) {
   // i is the start of the line after the one that declared the here-documents; reads each body in
   // order. Returns the index after the last terminator. An unterminated body runs to the end of the
   // text (bash accepts it with a warning).
   const n = src.length;
   for (const d of docs) {
+    /** @type {string[]} */
     const lines = [];
     while (i < n) {
       tick();
@@ -182,10 +282,16 @@ function readHeredocBodies(src, i, docs) {
   return i;
 }
 
+/**
+ * @param {string} src
+ * @param {number} i
+ * @returns {number}
+ */
 function closeParen(src, i) {
   // src[i] is just after "(" (or "$("): index of the matching ")", quote and here-document aware.
   let depth = 1;
   const n = src.length;
+  /** @type {PendingHeredoc[]} */
   let docs = [];
   while (i < n) {
     const c = src[i];
@@ -198,7 +304,7 @@ function closeParen(src, i) {
       HEREDOC_RE.lastIndex = i;
       const m = HEREDOC_RE.exec(src);
       if (m) {
-        const d = heredocDelim(m[2]);
+        const d = heredocDelim(m[2] ?? "");
         docs.push({ delim: d.delim, strip: m[1] === "-", target: {} });
         i = HEREDOC_RE.lastIndex;
         continue;
@@ -217,7 +323,9 @@ function closeParen(src, i) {
 }
 
 /** True when text (a here-document body or an arithmetic/parameter expansion) holds a substitution the
- *  shell would execute: an unescaped backtick or "$(" that is not "$((". */
+ *  shell would execute: an unescaped backtick or "$(" that is not "$((".
+ * @param {string} text
+ */
 function bodyExpands(text) {
   if (text.includes(OUTER_SUB)) return true;      // OF-251: a substitution the OUTER shell runs (see outerExpansion)
   const n = text.length;
@@ -232,15 +340,19 @@ function bodyExpands(text) {
 
 const PARAM_START_RE = /^[A-Za-z_0-9@*#?!-]$/;
 
-/** The text of the body of an ANSI-C quoted string $'...' with its escapes decoded (OF-264). An unknown escape stays as written. */
+/**
+ * The text of the body of an ANSI-C quoted string $'...' with its escapes decoded (OF-264). An unknown escape stays as written.
+ * @param {string} body
+ */
 function ansiC(body) {
+  /** @type {Record<string, string>} */
   const simple = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
   const n = body.length;
   let out = "";
   for (let i = 0; i < n; i++) {
     const c = body[i];
     if (c !== "\\" || i + 1 >= n) { out += c; continue; }
-    const d = body[++i];
+    const d = body.charAt(++i);
     let m;
     if (Object.prototype.hasOwnProperty.call(simple, d)) out += simple[d];
     else if (d >= "0" && d <= "7" && (m = /^[0-7]{1,3}/.exec(body.slice(i)))) { out += String.fromCharCode(parseInt(m[0], 8) & 255); i += m[0].length - 1; }
@@ -252,19 +364,26 @@ function ansiC(body) {
   return out;
 }
 
+/** @type {ReadonlySet<string | undefined>} */
 const WORD_STOP = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"]);
 
 /** Read one shell word starting at i. Returns { word, next }. A word is
  *  { text, expands, quoted, subs }: text has its quotes removed (what the program receives, up to
  *  expansion); expands is true when a command substitution or process substitution outside single quotes
- *  is in it; subs are the bodies of those substitutions (scanned as commands in their own right). */
+ *  is in it; subs are the bodies of those substitutions (scanned as commands in their own right).
+ * @param {string} src
+ * @param {number} i
+ * @returns {{ word: Word, next: number }}
+ */
 function readWord(src, i) {
   const n = src.length;
   const start = i;
   let text = "";
   let expands = false;
   let quoted = false;
+  /** @type {string[]} */
   const subs = [];
+  /** @type {Span[]} */
   const marks = [];                                   // [from, to) spans of `text` that are substitutions the shell runs
   let param = false;                                  // OF-264: a parameter expansion ($R, ${IFS}) outside single quotes is in the text, kept unexpanded
   while (i < n) {
@@ -293,7 +412,7 @@ function readWord(src, i) {
         const d = src[i];
         if (d === '"') { i++; break; }
         if (d === "\\" && i + 1 < n) {
-          text += '"\\$`'.includes(src[i + 1]) ? src[i + 1] : d + src[i + 1];
+          text += '"\\$`'.includes(src.charAt(i + 1)) ? src.charAt(i + 1) : d + src.charAt(i + 1);
           i += 2;
           continue;
         }
@@ -393,23 +512,31 @@ function readWord(src, i) {
 
 /** Split shell text into simple commands. Returns { cmds, subs }. A cmd is
  *  { words, heredocs: [{ delim, quoted, strip, body }], hereStrings: [word], sep } where sep is the
- *  operator that FOLLOWS it. */
+ *  operator that FOLLOWS it.
+ * @param {string} src
+ */
 function lex(src) {
   const n = src.length;
+  /** @type {Cmd[]} */
   const cmds = [];
+  /** @type {string[]} */
   const subs = [];
+  /** @type {Cmd} */
   let cur = { words: [], heredocs: [], hereStrings: [], sep: "" };
+  /** @type {PendingHeredoc[]} */
   let pending = [];
   let i = 0;
 
+  /** @param {Word} word */
   const pushSubs = (word) => { for (const s of word.subs) subs.push(s); };
+  /** @param {string} sep */
   const endCmd = (sep) => {
     if (cur.words.length || cur.heredocs.length || cur.hereStrings.length) {
       cur.sep = sep;
       cmds.push(cur);
       cur = { words: [], heredocs: [], hereStrings: [], sep: "" };
-    } else if (sep !== "\n" && cmds.length && cmds[cmds.length - 1].sep === ")") {
-      cmds[cmds.length - 1].sep = sep;          // (a) | b
+    } else if (sep !== "\n" && cmds.length && nth(cmds, cmds.length - 1).sep === ")") {
+      nth(cmds, cmds.length - 1).sep = sep;          // (a) | b
     }
   };
 
@@ -485,6 +612,7 @@ const SHELLS = new Set([...STDIN_SHELLS, "su"]);   // su -c takes a shell script
 // Programs that only print or search their arguments: `rig send ...` among their arguments is text, not a command to run.
 const NON_RUNNERS = new Set(["echo", "printf", "grep", "egrep", "fgrep", "rg", "ag", "which", "type", "whereis", "man", "cat"]);
 // wrapper -> [options that take a value, leading positionals to skip]
+/** @type {Record<string, [valued: ReadonlySet<string>, skip: number]>} */
 const WRAPPERS = {
   sudo: [new Set(["-u", "-g", "-h", "-p", "-C", "-r", "-t", "-T", "-U", "-D", "--user", "--group"]), 0],
   doas: [new Set(["-u", "-C"]), 0],
@@ -496,6 +624,7 @@ const WRAPPERS = {
 };
 const SSH_VALUED = new Set("BbcDEeFIiJLlmOopQRSWw".split("").map((c) => "-" + c));
 
+/** @param {string} text */
 function baseName(text) {
   const i = text.lastIndexOf("/");
   return i < 0 ? text : text.slice(i + 1);
@@ -511,18 +640,23 @@ const NAME_MAX_COMBOS = 16;           // alternatives tried per command name wor
 const NAME_MAX_LEN = 4096;
 const DECLARERS = new Set(["export", "declare", "typeset", "local", "readonly"]);
 const UNKNOWN = "\u0001";
+/** @type {Map<string, string[]>} */
 let ASSIGNS = new Map();
 // o9o.108 review: variables assigned in the same command from a substitution that selects pids by pattern (`pids=$(pgrep -f x); kill $pids`). Flat like ASSIGNS.
+/** @type {Set<string>} */
 let PATTERN_VARS = new Set();
 
-/** Record the plain NAME=value assignments of these commands (also after export / declare / local / readonly). */
+/**
+ * Record the plain NAME=value assignments of these commands (also after export / declare / local / readonly).
+ * @param {Cmd[]} cmds
+ */
 function collectAssigns(cmds) {
   for (const c of cmds) {
     tick();
     let k = 0;
-    if (c.words.length && DECLARERS.has(c.words[0].text)) { k = 1; while (k < c.words.length && c.words[k].text.startsWith("-")) k++; }
-    for (; k < c.words.length && ASSIGN_RE.test(c.words[k].text); k++) {
-      const w = c.words[k];
+    if (c.words.length && DECLARERS.has(nth(c.words, 0).text)) { k = 1; while (k < c.words.length && nth(c.words, k).text.startsWith("-")) k++; }
+    for (; k < c.words.length && ASSIGN_RE.test(nth(c.words, k).text); k++) {
+      const w = nth(c.words, k);
       const eq = w.text.indexOf("=");
       if (w.expands && w.text[eq - 1] !== "+" && (w.subs || []).some(selectsByPattern)) PATTERN_VARS.add(w.text.slice(0, eq));
       if (w.expands || w.param || w.text[eq - 1] === "+") continue;
@@ -536,17 +670,21 @@ function collectAssigns(cmds) {
   }
 }
 
-/** The ways a command-name word with a parameter expansion can read after the shell expands it: arrays of tokens (split on whitespace), or null when it holds no parameter. Too long or too many readings is a ParseError (refused where the command holds a substitution). */
+/**
+ * The ways a command-name word with a parameter expansion can read after the shell expands it: arrays of tokens (split on whitespace), or null when it holds no parameter. Too long or too many readings is a ParseError (refused where the command holds a substitution).
+ * @param {Word} w
+ */
 function nameCandidates(w) {
   if (!w.param || w.expands) return null;
   if (w.text.length > NAME_MAX_LEN) throw new ParseError("command name word too long");
-  let t = w.text.replace(/\$\{IFS[^}]*\}|\$IFS/g, " ").replace(/\$\{\d\}|\$\d/g, (m, off, all) => (all.length === m.length ? UNKNOWN : ""));
-  t = t.replace(/\$\{([A-Za-z_]\w*):?-([^}$]*)\}/g, (m, name, dflt) => ((ASSIGNS.has(name) ? "" : dflt) || UNKNOWN));
-  const names = [...new Set([...t.matchAll(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g)].map((m) => m[1] || m[2]))];
+  let t = w.text.replace(/\$\{IFS[^}]*\}|\$IFS/g, " ").replace(/\$\{\d\}|\$\d/g, (m, _off, all) => (all.length === m.length ? UNKNOWN : ""));
+  t = t.replace(/\$\{([A-Za-z_]\w*):?-([^}$]*)\}/g, (_m, name, dflt) => ((ASSIGNS.has(name) ? "" : dflt) || UNKNOWN));
+  const names = [...new Set([...t.matchAll(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g)].map((m) => m[1] || m[2] || ""))];
   let combos = [t];
   for (const name of names) {
     const values = ASSIGNS.get(name) || [UNKNOWN];
     const re = new RegExp("\\$\\{" + name + "\\}|\\$" + name + "(?![A-Za-z0-9_])", "g");
+    /** @type {string[]} */
     const next = [];
     for (const base of combos) for (const v of values) { tick(); next.push(base.replace(re, () => v)); if (next.length > NAME_MAX_COMBOS) throw new ParseError("command name word has too many readings"); }
     combos = next;
@@ -554,45 +692,55 @@ function nameCandidates(w) {
   return combos.map((c) => c.split(/\s+/).filter(Boolean));
 }
 
+/**
+ * @param {string} text
+ * @returns {Word}
+ */
 const synthetic = (text) => ({ text, expands: false, quoted: false, param: false, subs: [], marks: [], raw: text });
 
-/** The program a simple command runs and its arguments, after assignments, keywords and wrappers. */
+/**
+ * The program a simple command runs and its arguments, after assignments, keywords and wrappers.
+ * @param {Word[]} words
+ * @returns {Resolved | null}
+ */
 function resolve(words) {
   let k = 0;
   let skipped = false;
+  /** @type {Word[]} */
   const scripts = [];          // `env -S "<string>"`: the string is split and run as a command (OF-251 review F-3)
+  /** @param {Resolved | null} r */
   const done = (r) => { if (scripts.length) { r = r || { name: "", args: [] }; r.scripts = scripts; } return r; };
   for (let guard = 0; guard < 64; guard++) {
     // OF-251 review F-1: a leading word that expands (`$(true) rig send ...`, `$(command -v rig) send ...`) is an unknown prefix, not the end of resolution.
-    while (k < words.length && (ASSIGN_RE.test(words[k].text) || KEYWORDS.has(words[k].text) || words[k].expands)) { if (words[k].expands && !ASSIGN_RE.test(words[k].text)) skipped = true; k++; }
+    while (k < words.length && (ASSIGN_RE.test(nth(words, k).text) || KEYWORDS.has(nth(words, k).text) || nth(words, k).expands)) { if (nth(words, k).expands && !ASSIGN_RE.test(nth(words, k).text)) skipped = true; k++; }
     if (k >= words.length) return done(null);
-    if (words[k].param) {
-      const cands = nameCandidates(words[k]);
+    if (nth(words, k).param) {
+      const cands = nameCandidates(nth(words, k));
       if (cands) {
-        const known = cands.filter((tokens) => tokens.length === 0 || !tokens[0].includes(UNKNOWN));
-        const asRig = known.find((tokens) => tokens.length > 0 && baseName(tokens[0]) === "rig");
+        const known = cands.filter((tokens) => tokens.length === 0 || !nth(tokens, 0).includes(UNKNOWN));
+        const asRig = known.find((tokens) => tokens.length > 0 && baseName(nth(tokens, 0)) === "rig");
         if (asRig) return done({ name: "rig", args: [...asRig.slice(1).map(synthetic), ...words.slice(k + 1)] });
-        if (cands.some((tokens) => tokens.length === 1 && tokens[0] === UNKNOWN) && k + 1 < words.length && !words[k + 1].expands
-            && (Object.prototype.hasOwnProperty.call(MESSAGE_COMMANDS, words[k + 1].text) || Object.prototype.hasOwnProperty.call(FLAG_COMMANDS, words[k + 1].text))) {
+        if (cands.some((tokens) => tokens.length === 1 && tokens[0] === UNKNOWN) && k + 1 < words.length && !nth(words, k + 1).expands
+            && (Object.prototype.hasOwnProperty.call(MESSAGE_COMMANDS, nth(words, k + 1).text) || Object.prototype.hasOwnProperty.call(FLAG_COMMANDS, nth(words, k + 1).text))) {
           return done({ name: "rig", args: words.slice(k + 1) });
         }
-        if (known.length === 1 && cands.length === 1) { words = [...words.slice(0, k), ...known[0].map(synthetic), ...words.slice(k + 1)]; continue; }
+        if (known.length === 1 && cands.length === 1) { words = [...words.slice(0, k), ...nth(known, 0).map(synthetic), ...words.slice(k + 1)]; continue; }
       }
     }
-    const name = baseName(words[k].text);
+    const name = baseName(nth(words, k).text);
     const w = WRAPPERS[name];
     if (!w) {
       // `$(command -v rig) send s hi $(date)`: the name word is a substitution and the next word is a guarded rig command.
-      if (skipped && (Object.prototype.hasOwnProperty.call(MESSAGE_COMMANDS, words[k].text) || Object.prototype.hasOwnProperty.call(FLAG_COMMANDS, words[k].text))) return done({ name: "rig", args: words.slice(k) });
+      if (skipped && (Object.prototype.hasOwnProperty.call(MESSAGE_COMMANDS, nth(words, k).text) || Object.prototype.hasOwnProperty.call(FLAG_COMMANDS, nth(words, k).text))) return done({ name: "rig", args: words.slice(k) });
       return done({ name, args: words.slice(k + 1) });
     }
     k++;
     let skip = w[1];
     while (k < words.length) {
-      const t = words[k].text;
+      const t = nth(words, k).text;
       if (t === "--") { k++; break; }
-      if (name === "env" && (t === "-S" || t === "--split-string" || /^-[A-Za-z]+S$/.test(t)) && k + 1 < words.length) { scripts.push(words[k + 1]); k += 2; continue; }
-      if (name === "env" && (t.startsWith("-S") || t.startsWith("--split-string=")) && t.length > (t.startsWith("-S") ? 2 : 15)) { scripts.push(subWord(words[k], t.startsWith("-S") ? 2 : 15)); k++; continue; }
+      if (name === "env" && (t === "-S" || t === "--split-string" || /^-[A-Za-z]+S$/.test(t)) && k + 1 < words.length) { scripts.push(nth(words, k + 1)); k += 2; continue; }
+      if (name === "env" && (t.startsWith("-S") || t.startsWith("--split-string=")) && t.length > (t.startsWith("-S") ? 2 : 15)) { scripts.push(subWord(nth(words, k), t.startsWith("-S") ? 2 : 15)); k++; continue; }
       if (t.startsWith("-") && t.length > 1) { k += w[0].has(t) ? 2 : 1; continue; }
       if (name === "env" && ASSIGN_RE.test(t)) { k++; continue; }
       if (skip > 0) { skip--; k++; continue; }
@@ -602,15 +750,23 @@ function resolve(words) {
   return done(null);
 }
 
-/** A word made of the tail of another word's text (`-S"rig send"` style attached values), marks shifted with it. */
+/**
+ * A word made of the tail of another word's text (`-S"rig send"` style attached values), marks shifted with it.
+ * @param {Word} w
+ * @param {number} offset
+ * @returns {Word}
+ */
 function subWord(w, offset) {
-  return { ...w, text: w.text.slice(offset), marks: w.marks.filter((m) => m[0] >= offset).map((m) => [m[0] - offset, m[1] - offset]) };
+  return { ...w, text: w.text.slice(offset), marks: w.marks.filter((m) => m[0] >= offset).map(/** @returns {Span} */ (m) => [m[0] - offset, m[1] - offset]) };
 }
 
-/** The first word after "rig" that is not an option: the top-level command. */
+/**
+ * The first word after "rig" that is not an option: the top-level command.
+ * @param {Word[]} args
+ */
 function topLevel(args) {
   for (let i = 0; i < args.length; i++) {
-    const t = args[i].text;
+    const t = nth(args, i).text;
     if (t === "--") continue;
     if (t.startsWith("-")) continue;
     return { name: t, rest: args.slice(i + 1) };
@@ -630,19 +786,23 @@ function topLevel(args) {
 // (`kill $(pgrep -f x)`, `pgrep -f x | xargs kill`), also through a variable assigned in the same command (`pids=$(pgrep -f x); kill $pids`, `pid=-1; kill -9 $pid`). Allowed: kill <pid>, kill %job, kill -l, pkill anchored to a pidfile (-F) or to
 // literal parent pids (-P <pid>), pkill/killall help and listing. Ported from ~/.agents/scripts/bash-guard (pkill_verdict).
 const KILLERS = new Set(["pkill", "killall", "kill"]);
+/** @type {ReadonlySet<string | undefined>} */
 const PKILL_VALUED_SHORT = new Set("PgGstuUFs".split(""));
 const PKILL_VALUED_LONG = new Set(["--parent", "--pgroup", "--group", "--session", "--terminal", "--euid", "--uid", "--pidfile", "--signal", "--ns", "--nslist", "--cgroup"]);
 const PID_LIST_RE = /^(?:[0-9]+(?:,[0-9]+)*|\$\$|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)$/;
 const PKILL_SIGNAL_RE = /^(?:(?:SIG)?[A-Z][A-Z0-9+]+|[0-9]+)$/;
 
-/** pkill's (and pgrep's) selection: null when anchored to pids or only asking for help, else "pkill-f" or "pkill". */
+/**
+ * pkill's (and pgrep's) selection: null when anchored to pids or only asking for help, else "pkill-f" or "pkill".
+ * @param {string[]} args
+ */
 function pkillVerdict(args) {
   let full = false, pattern = false, anchored = false, helpOnly = false, seenDd = false;
   for (let i = 0; i < args.length; i++) {
-    const t = args[i];
+    const t = nth(args, i);
     if (!seenDd && t === "--") { seenDd = true; continue; }
     if (!seenDd && t.startsWith("--")) {
-      const key = t.split("=", 1)[0];
+      const key = nth(t.split("=", 1), 0);
       if (key === "--full") full = true;
       else if (key === "--help" || key === "--version" || key === "--list-name") helpOnly = true;
       else if (key === "--pidfile") anchored = true;
@@ -676,7 +836,11 @@ function pkillVerdict(args) {
   return anchored ? null : "pkill";
 }
 
-/** True when a command substitution's text selects processes by name or pattern (pgrep that is not anchored, or pidof). */
+/**
+ * True when a command substitution's text selects processes by name or pattern (pgrep that is not anchored, or pidof).
+ * @param {string} subText
+ * @returns {boolean}
+ */
 function selectsByPattern(subText) {
   let cmds;
   try { cmds = lex(subText).cmds; } catch { return /(?:^|[^\w./-])(?:pgrep|pidof)(?![\w-])/.test(subText); }
@@ -688,20 +852,30 @@ function selectsByPattern(subText) {
   });
 }
 
-/** The variable name when a word is exactly one parameter ($p, ${p}, "$p"), else null. */
+/**
+ * The variable name when a word is exactly one parameter ($p, ${p}, "$p"), else null.
+ * @param {Word | undefined} w
+ */
 function soleVar(w) {
   if (!w || !w.param || w.expands) return null;
   const m = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))$/.exec(w.text);
-  return m ? m[1] || m[2] : null;
+  return m ? m[1] || m[2] || null : null;
 }
 
-/** The values a one-variable word takes from plain assignments in this same command, or null when it is not one or none is known (carried-in values stay allowed). */
+/**
+ * The values a one-variable word takes from plain assignments in this same command, or null when it is not one or none is known (carried-in values stay allowed).
+ * @param {Word | undefined} w
+ */
 function varValues(w) {
   const name = soleVar(w);
-  return name && ASSIGNS.has(name) ? ASSIGNS.get(name) : null;
+  return name ? ASSIGNS.get(name) ?? null : null;
 }
 
-/** The broad-kill violations of one resolved simple command ({ name, args }). */
+/**
+ * The broad-kill violations of one resolved simple command ({ name, args }).
+ * @param {Resolved | null} res
+ * @returns {Violation[]}
+ */
 function killViolations(res) {
   if (!res || !KILLERS.has(res.name)) return [];
   const texts = res.args.map((a) => a.text);
@@ -715,7 +889,7 @@ function killViolations(res) {
   let i = 0;
   let signal = false;
   for (; i < res.args.length; i++) {
-    const t = texts[i];
+    const t = nth(texts, i);
     if (t === "--") { i++; break; }
     if (t === "-l" || t === "-L" || t === "--list" || t === "--table") return [];
     if (t === "-s" || t === "-n" || t === "--signal") { signal = true; i++; continue; }
@@ -756,7 +930,10 @@ const GIT_SINGLE_WORD_HOOK_SUBCOMMANDS = new Set([
 // handled explicitly below, not here).
 const GIT_VALUED_GLOBAL = new Set(["-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--exec-path"]);
 
-/** A `-c name=value` (or the tail of `-cname=value`) parsed: { name lower-cased, value } or null. */
+/**
+ * A `-c name=value` (or the tail of `-cname=value`) parsed: { name lower-cased, value } or null.
+ * @param {string} pair
+ */
 function gitConfigPair(pair) {
   const eq = pair.indexOf("=");
   return eq > 0 ? { name: pair.slice(0, eq).toLowerCase(), value: pair.slice(eq + 1) } : null;
@@ -772,6 +949,11 @@ function gitConfigPair(pair) {
 // reaches git as the same GIT_CONFIG_* env) — verify-sec, 2026-11-19.
 const GIT_CONFIG_ENV_RE = /^(?:GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+)\+?=/;
 
+/**
+ * @param {Resolved | null} res
+ * @param {Word[]} words
+ * @returns {Violation[]}
+ */
 function gitViolations(res, words) {
   if (!res || baseName(res.name) !== "git") return [];
   const args = res.args;
@@ -786,11 +968,11 @@ function gitViolations(res, words) {
   let finalHooksPath;            // the value of the LAST -c core.hooksPath=... (git uses the last); undefined = unset
   let i = 0;
   for (; i < args.length; i++) {
-    const t = args[i].text;
+    const t = nth(args, i).text;
     let pairText = null;
     // git's -c is always two tokens (`-c name=value`); it rejects a glued `-ccore...` ("unknown option"), so there is
     // no glued form to parse. A -c with a COMPUTED value ($(...), backtick, variable) refuses (Jim 2026-11-19).
-    if (t === "-c" && args[i + 1]) { const v = args[i + 1]; if (v.expands || v.param) injected = true; else pairText = v.text; i++; }
+    if (t === "-c" && args[i + 1]) { const v = nth(args, i + 1); if (v.expands || v.param) injected = true; else pairText = v.text; i++; }
     else if (t === "--config-env" || t.startsWith("--config-env=")) { injected = true; if (t === "--config-env") i++; continue; }
     else if (GIT_VALUED_GLOBAL.has(t)) { i++; continue; }  // a global option that takes the next token
     else if (t.startsWith("-")) continue;                  // another global flag
@@ -801,7 +983,7 @@ function gitViolations(res, words) {
       else if (pair.name.startsWith("alias.")) injected = true;          // -c alias.* on any command
     }
   }
-  const subword = i < args.length ? args[i].text : "";
+  const subword = i < args.length ? nth(args, i).text : "";
   const command = subword ? `git ${subword}` : "a git command";
   if (injected) return [{ kind: "git-hooks", command }];                 // fail closed on command-visible config injection
   const nextText = args.slice(i + 1).find((a) => !a.text.startsWith("-"))?.text;
@@ -813,7 +995,10 @@ function gitViolations(res, words) {
   return finalHooksPath === "/dev/null" ? [] : [{ kind: "git-hooks", command }];   // protected: the FINAL hooksPath must be /dev/null
 }
 
-/** A pgrep that selects by pattern (or pidof) feeding a later `xargs ... kill` in the same pipeline. */
+/**
+ * A pgrep that selects by pattern (or pidof) feeding a later `xargs ... kill` in the same pipeline.
+ * @param {Resolved | null} res
+ */
 function selectsForXargs(res) {
   if (!res) return false;
   if (res.name === "pidof") return true;
@@ -823,15 +1008,19 @@ function selectsForXargs(res) {
 const FILE_OPTION_RE = /^(?:--file|-f|--[a-z][a-z-]*-file)$/;
 const FILE_OPTION_EQ_RE = /^(?:--file|--[a-z][a-z-]*-file)=/;
 
-/** Violations in one rig command: [{ kind, command }]. */
+/**
+ * Violations in one rig command: [{ kind, command }].
+ * @param {{ name: string, rest: Word[] }} top
+ */
 function rigViolations(top) {
+  /** @type {Violation[]} */
   const out = [];
   const message = Object.prototype.hasOwnProperty.call(MESSAGE_COMMANDS, top.name);
   const flags = Object.prototype.hasOwnProperty.call(FLAG_COMMANDS, top.name) ? FLAG_COMMANDS[top.name] : null;
   if (!message && !flags) return out;
   const words = top.rest;
   for (let i = 0; i < words.length; i++) {
-    const w = words[i];
+    const w = nth(words, i);
     if (FILE_OPTION_RE.test(w.text) && !w.expands) { i++; continue; }          // the value is a path
     if (FILE_OPTION_EQ_RE.test(w.text)) continue;
     if (message) {
@@ -840,7 +1029,7 @@ function rigViolations(top) {
     }
     const eq = w.text.indexOf("=");
     const flag = eq > 0 ? w.text.slice(0, eq) : w.text;
-    if (!flags.includes(flag)) continue;
+    if (!flags?.includes(flag)) continue;
     const value = eq > 0 ? w : words[i + 1];
     if (value && value.expands) out.push({ kind: "substitution", command: top.name });
     if (eq <= 0) i++;
@@ -848,12 +1037,18 @@ function rigViolations(top) {
   return out;
 }
 
+/** @param {Resolved | null} res */
 function isMessageRig(res) {
   if (!res || res.name !== "rig") return null;
   const top = topLevel(res.args);
   return top && Object.prototype.hasOwnProperty.call(MESSAGE_COMMANDS, top.name) ? top : null;
 }
 
+/**
+ * @param {string} src
+ * @param {number} depth
+ * @param {Violation[]} out
+ */
 function scan(src, depth, out) {
   if (depth > MAX_DEPTH) throw new ParseError("nested too deep");
   if (now() > deadline) throw new ParseError("work budget exceeded");
@@ -863,14 +1058,19 @@ function scan(src, depth, out) {
   // Pipelines: a run of commands joined by | or |&.
   let start = 0;
   for (let i = 0; i < cmds.length; i++) {
-    if (cmds[i].sep === "|" || cmds[i].sep === "|&") continue;
+    if (nth(cmds, i).sep === "|" || nth(cmds, i).sep === "|&") continue;
     scanPipeline(cmds, resolved, start, i + 1, depth, out);
     start = i + 1;
   }
   for (const s of subs) scan(s, depth + 1, out);
 }
 
-/** The here-documents and here-strings of a shell command that reads its script from stdin are shell text too. */
+/**
+ * The here-documents and here-strings of a shell command that reads its script from stdin are shell text too.
+ * @param {Cmd} cmd
+ * @param {number} depth
+ * @param {Violation[]} out
+ */
 function scanStdinScript(cmd, depth, out) {
   for (const h of cmd.heredocs) {
     // OF-251 review F-6/F-1: an UNQUOTED delimiter makes THIS shell expand the body first, whatever single quotes the script puts around it, so that expanded
@@ -880,14 +1080,22 @@ function scanStdinScript(cmd, depth, out) {
   for (const w of cmd.hereStrings) scan(w.text, depth + 1, out);
 }
 
-/** The text of a script word with each substitution the LOCAL shell runs replaced by OUTER_SUB. */
+/**
+ * The text of a script word with each substitution the LOCAL shell runs replaced by OUTER_SUB.
+ * @param {Word} w
+ */
 function maskedText(w) {
   if (w.marks.length > MAX_MASK_MARKS || (w.marks.length > 0 && w.text.length > MAX_MASK_BYTES)) throw new ParseError("script word too large to mask");
   return maskPieces(w.text, w.marks);
 }
 
-/** One linear pass: text with each [from, to) span (ascending, non-overlapping) replaced by OUTER_SUB. */
+/**
+ * One linear pass: text with each [from, to) span (ascending, non-overlapping) replaced by OUTER_SUB.
+ * @param {string} text
+ * @param {Span[]} marks
+ */
 function maskPieces(text, marks) {
+  /** @type {string[]} */
   const pieces = [];
   let at = 0;
   for (const [from, to] of marks) { pieces.push(text.slice(at, from), OUTER_SUB); at = to; }
@@ -896,12 +1104,20 @@ function maskPieces(text, marks) {
 }
 
 /** What the shell that reads an UNQUOTED here-document hands on: each substitution is run by THIS shell (OUTER_SUB), and \$, \`, \\ and \<newline> are unescaped
- *  (so `sh <<EOF` / `rig send s "\$(x)"` gives the inner shell a live `$(x)`). One linear pass; this is the only text of the body that is scanned (OF-251 review F-1, F-2). */
+ *  (so `sh <<EOF` / `rig send s "\$(x)"` gives the inner shell a live `$(x)`). One linear pass; this is the only text of the body that is scanned (OF-251 review F-1, F-2).
+ * @param {string} text
+ */
 function expandUnquotedHeredoc(text) {
   const n = text.length;
+  /** @type {string[]} */
   const pieces = [];
   let at = 0;
   let i = 0;
+  /**
+   * @param {number} from
+   * @param {number} to
+   * @param {string} repl
+   */
   const cut = (from, to, repl) => { pieces.push(text.slice(at, from), repl); at = to; };
   while (i < n) {
     tick();
@@ -936,41 +1152,61 @@ function expandUnquotedHeredoc(text) {
  *  substitution (outer double quotes or none), the local shell runs it before the wrapper starts, so judging the inner text against its own quoting
  *  ('...' inside) is the wrong context. The script is therefore read again with each such substitution replaced by OUTER_SUB, which counts as expanded
  *  wherever it sits in the inner text, quoted or not: it is refused only when it lands in the words or the stdin of a guarded rig command. An unrelated
- *  substitution next to plain rig text (ssh host "cd $(pwd) && rig send s hi") stays allowed, as it is when run locally. */
+ *  substitution next to plain rig text (ssh host "cd $(pwd) && rig send s hi") stays allowed, as it is when run locally.
+ * @param {Word[]} words
+ * @param {number} depth
+ * @param {Violation[]} out
+ */
 function outerExpansion(words, depth, out) {
   if (!words.some((w) => w.marks.length > 0)) return;
   scan(words.map(maskedText).join(" "), depth + 1, out);
 }
 
-/** A script string handed to a program that runs it as shell text (eval, watch, sh -c, su -c, script -c, env -S, ssh's remote command): the words are words of THIS shell. */
+/**
+ * A script string handed to a program that runs it as shell text (eval, watch, sh -c, su -c, script -c, env -S, ssh's remote command): the words are words of THIS shell.
+ * @param {Word[]} words
+ * @param {number} depth
+ * @param {Violation[]} out
+ */
 function scanScriptWords(words, depth, out) {
   outerExpansion(words, depth, out);
   scan(words.map((a) => a.text).join(" "), depth + 1, out);
 }
 
-/** A shell (or ssh) that reads its script from a pipe: what the earlier commands of the pipeline print is the script (OF-251 review F-3). */
+/**
+ * A shell (or ssh) that reads its script from a pipe: what the earlier commands of the pipeline print is the script (OF-251 review F-3).
+ * @param {Cmd[]} cmds
+ * @param {(Resolved | null)[]} resolved
+ * @param {number} from
+ * @param {number} to
+ * @param {number} depth
+ * @param {Violation[]} out
+ */
 function scanPipeProducers(cmds, resolved, from, to, depth, out) {
   for (let j = from; j < to; j++) {
     tick();
-    scanStdinScript(cmds[j], depth, out);                          // cat <<EOF | sh
+    scanStdinScript(nth(cmds, j), depth, out);                          // cat <<EOF | sh
     const res = resolved[j];
     if (!res || !PRODUCERS.has(res.name)) continue;
     let words = res.args;
-    while (words.length && /^-[neE]+$/.test(words[0].text)) words = words.slice(1);
+    while (words.length && /^-[neE]+$/.test(nth(words, 0).text)) words = words.slice(1);
     // A printf format and its arguments are the produced text together (`printf 'rig send s %s\\n' "$(id)" | sh`): all of the words are scanned as the script.
     if (words.length) scanScriptWords(words, depth, out);
   }
 }
 
-/** The script word of a util-linux `script` command line (-c SCRIPT, -qc SCRIPT, -cSCRIPT, --command SCRIPT, --command=SCRIPT), or null. */
+/**
+ * The script word of a util-linux `script` command line (-c SCRIPT, -qc SCRIPT, -cSCRIPT, --command SCRIPT, --command=SCRIPT), or null.
+ * @param {Word[]} args
+ */
 function scriptCommand(args) {
   for (let i = 0; i < args.length; i++) {
-    const t = args[i].text;
+    const t = nth(args, i).text;
     if (t === "--") return null;
     if (t === "--command") return args[i + 1] || null;
-    if (t.startsWith("--command=")) return subWord(args[i], 10);
+    if (t.startsWith("--command=")) return subWord(nth(args, i), 10);
     const m = /^-[a-zA-Z]*?c/.exec(t);
-    if (m && !t.startsWith("--")) return t.length > m[0].length ? subWord(args[i], m[0].length) : (args[i + 1] || null);
+    if (m && !t.startsWith("--")) return t.length > m[0].length ? subWord(nth(args, i), m[0].length) : (args[i + 1] || null);
   }
   return null;
 }
@@ -983,20 +1219,33 @@ const TMUX_TEXT_COMMANDS = new Set([
 ]);
 const TMUX_VALUED = new Set(["-L", "-S", "-f", "-c", "-T"]);
 
-/** The tmux subcommand of an argument list: the first word that is not an option or an option's value. */
+/**
+ * The tmux subcommand of an argument list: the first word that is not an option or an option's value.
+ * @param {Word[]} args
+ */
 function tmuxSubcommand(args) {
   for (let i = 0; i < args.length; i++) {
-    const t = args[i].text;
+    const t = nth(args, i).text;
     if (t.startsWith("-") && t.length > 1) { if (TMUX_VALUED.has(t)) i++; continue; }
     return t;
   }
   return "";
 }
 
+/**
+ * @param {Cmd[]} cmds
+ * @param {(Resolved | null)[]} resolved
+ * @param {number} from
+ * @param {number} to
+ * @param {number} depth
+ * @param {Violation[]} out
+ */
 function scanPipeline(cmds, resolved, from, to, depth, out) {
+  /** @type {string | null} */
   let message = null;
   let patternFeed = false;      // an earlier command of this pipeline selects pids by pattern (pgrep -f x | xargs kill)
   let producersDone = from;     // commands [from, producersDone) were already scanned as a stdin shell's producers: each is read once per pipeline (linear, not per shell)
+  /** @param {number} i */
   const producers = (i) => { scanPipeProducers(cmds, resolved, producersDone, i, depth, out); if (i > producersDone) producersDone = i; };
   for (let i = from; i < to; i++) {
     tick();
@@ -1004,49 +1253,50 @@ function scanPipeline(cmds, resolved, from, to, depth, out) {
     if (!res) continue;
     if (res.scripts) for (const sw of res.scripts) scanScriptWords([sw], depth, out);
     for (const v of killViolations(res)) out.push(v);
-    for (const v of gitViolations(res, cmds[i].words)) out.push(v);
+    for (const v of gitViolations(res, nth(cmds, i).words)) out.push(v);
     if (patternFeed && (res.name === "xargs" || res.name === "parallel") && res.args.some((a) => !a.expands && baseName(a.text) === "kill")) {
       out.push({ kind: "kill-pattern", command: "kill" });
     }
     if (selectsForXargs(res)) patternFeed = true;
+    const scriptWord = res.name === "script" ? scriptCommand(res.args) : null;
     let handled = true;
     if (res.name === "rig") {
       const top = topLevel(res.args);
       if (top) for (const v of rigViolations(top)) out.push(v);
-      if (isMessageRig(res)) message = top.name;
+      if (top && isMessageRig(res)) message = top.name;
     } else if (SHELLS.has(res.name)) {
       const ci = res.args.findIndex((a) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a.text));
       if (ci >= 0) {
         const script = res.args.slice(ci + 1).find((a) => !a.text.startsWith("-"));
         if (script) { outerExpansion([script], depth, out); scan(script.text, depth + 1, out); }
       } else if (STDIN_SHELLS.has(res.name) && (res.args.every((a) => a.text.startsWith("-")) || res.args.some((a) => a.text === "-s" || a.text === "/dev/stdin"))) {
-        scanStdinScript(cmds[i], depth, out);        // bash <<'EOF' ... EOF / bash <<< '...' / bash /dev/stdin: the text is the script
+        scanStdinScript(nth(cmds, i), depth, out);        // bash <<'EOF' ... EOF / bash <<< '...' / bash /dev/stdin: the text is the script
         producers(i);
       } else handled = false;
     } else if (res.name === "eval") {
       scanScriptWords(res.args, depth, out);
     } else if (res.name === "watch") {
       let k = 0;                                      // watch joins its words and runs them with sh -c
-      while (k < res.args.length && res.args[k].text.startsWith("-")) k += (res.args[k].text === "-n" || res.args[k].text === "--interval") ? 2 : 1;
+      while (k < res.args.length && nth(res.args, k).text.startsWith("-")) k += (nth(res.args, k).text === "-n" || nth(res.args, k).text === "--interval") ? 2 : 1;
       if (k < res.args.length) scanScriptWords(res.args.slice(k), depth, out);
-    } else if (res.name === "script" && scriptCommand(res.args)) {
-      scanScriptWords([scriptCommand(res.args)], depth, out);   // util-linux script -c "<script>", -qc, -c"<script>", --command[=]"<script>" (OF-264)
+    } else if (scriptWord) {
+      scanScriptWords([scriptWord], depth, out);   // util-linux script -c "<script>", -qc, -c"<script>", --command[=]"<script>" (OF-264)
     } else if ((res.name === "source" || res.name === ".") && res.args.some((a) => a.text === "/dev/stdin")) {
-      scanStdinScript(cmds[i], depth, out);                // source /dev/stdin: the pipe or here-document is the script
+      scanStdinScript(nth(cmds, i), depth, out);                // source /dev/stdin: the pipe or here-document is the script
       producers(i);
     } else if (res.name === "ssh") {
       let k = 0;
-      while (k < res.args.length && res.args[k].text.startsWith("-")) k += SSH_VALUED.has(res.args[k].text) ? 2 : 1;
+      while (k < res.args.length && nth(res.args, k).text.startsWith("-")) k += SSH_VALUED.has(nth(res.args, k).text) ? 2 : 1;
       const remote = res.args.slice(k + 1);                 // after the host
       // ssh host sh / ssh host bash -s: the remote command is a bare shell, which reads its script from the stdin ssh forwards
-      const bareShell = remote.length > 0 && STDIN_SHELLS.has(baseName(remote[0].text)) && remote.slice(1).every((a) => a.text.startsWith("-"));
+      const bareShell = remote.length > 0 && STDIN_SHELLS.has(baseName(nth(remote, 0).text)) && remote.slice(1).every((a) => a.text.startsWith("-"));
       if (remote.length && !bareShell) scanScriptWords(remote, depth, out);
-      else { scanStdinScript(cmds[i], depth, out); producers(i); }   // ssh host <<'EOF' ... EOF, printf ... | ssh host [sh]
+      else { scanStdinScript(nth(cmds, i), depth, out); producers(i); }   // ssh host <<'EOF' ... EOF, printf ... | ssh host [sh]
     } else handled = false;
     if (!handled && !NON_RUNNERS.has(res.name) && !KILLERS.has(res.name)) {
       // a runner this guard does not model that runs a kill among its arguments (xargs pkill -f, find -exec pkill, docker exec c pkill -f)
       const kj = res.args.findIndex((a) => !a.expands && KILLERS.has(baseName(a.text)));
-      if (kj >= 0) for (const v of killViolations({ name: baseName(res.args[kj].text), args: res.args.slice(kj + 1) })) out.push(v);
+      if (kj >= 0) for (const v of killViolations({ name: baseName(nth(res.args, kj).text), args: res.args.slice(kj + 1) })) out.push(v);
     }
     if (!handled && !NON_RUNNERS.has(res.name) && baseName(res.name) !== "git") {
       // a runner this guard does not model that runs git among its arguments (xargs git worktree add, find -exec git checkout)
@@ -1073,7 +1323,7 @@ function scanPipeline(cmds, resolved, from, to, depth, out) {
   // The text of the message can also arrive on stdin: here-documents, here-strings and echo/printf
   // producers in the same pipeline as a message command.
   for (let i = from; i < to; i++) {
-    const c = cmds[i];
+    const c = nth(cmds, i);
     for (const h of c.heredocs) if ((!h.quoted || h.body.includes(OUTER_SUB)) && bodyExpands(h.body)) out.push({ kind: "heredoc", command: message });
     for (const w of c.hereStrings) if (w.expands) out.push({ kind: "here-string", command: message });
     const res = resolved[i];
@@ -1092,7 +1342,10 @@ const RIG_TAIL = "(?:[\\w./-]*/)?rig\\s+(?:-\\S+\\s+)*(" + GUARDED_ALT + ")\\b";
 // merely mentions `rig send` is not a script.
 const SCRIPT_START_RE = new RegExp("(?:^|[;&|(])\\s*" + RIG_TAIL);
 
-/** A private-use character the command does not contain; a ParseError when it holds all 6400 of them. */
+/**
+ * A private-use character the command does not contain; a ParseError when it holds all 6400 of them.
+ * @param {string} src
+ */
 function pickMarker(src) {
   const used = new Set();
   for (const m of src.matchAll(/[\uE000-\uF8FF]/g)) used.add(m[0]);
@@ -1105,9 +1358,15 @@ const KILL_FALLBACK_RE = /(?:^|[^\w./-])(?:pkill|killall)(?![\w-])|(?:^|[^\w./-]
 // subcommand. Refused (when the parse fails) unless the text carries core.hooksPath=/dev/null.
 const GIT_FALLBACK_RE = /(?:^|[^\w./-])git(?![\w-])[\s\S]*?(?:^|[^\w./-])(?:clone|checkout|switch|pull|merge|rebase|commit|am|cherry-pick|revert|push|worktree|submodule)(?![\w-])/;
 
-/** check(command[, { budgetMs, clock }]) -> { block, violations, reason }. Never throws. clock() returns milliseconds (default Date.now). */
+/**
+ * check(command[, { budgetMs, clock }]) -> { block, violations, reason }. Never throws. clock() returns milliseconds (default Date.now).
+ * @param {unknown} command
+ * @param {CheckOptions} [options]
+ * @returns {Verdict}
+ */
 function check(command, options) {
   if (typeof command !== "string" || command.length === 0) return { block: false, violations: [], reason: "" };
+  /** @type {Violation[]} */
   let violations = [];
   try {
     if (command.length > MAX_LEN) throw new ParseError("command too long");
@@ -1142,15 +1401,18 @@ function check(command, options) {
 
 const KILL_KINDS = new Set(["pkill-f", "pkill", "killall", "kill-group", "kill-pattern", "unparseable-kill"]);
 
+/** @param {string} kind */
 function killRefusal(kind) {
-  const why = {
+  /** @type {Record<string, string>} */
+  const whys = {
     "pkill-f": "`pkill -f` matches its pattern against every process's full command line, so it also stops other seats' processes whose command lines contain the same text",
     pkill: "`pkill` selects by name pattern or by owner, so it stops every matching process on this host, not only the one you started",
     killall: "`killall` stops every process with that name on this host, not the one you started",
     "kill-group": "a negative pid, -1 or 0 signals a whole process group, or every process you own, not one process",
     "kill-pattern": "the pids come from a pattern match (pgrep or pidof), which is `pkill` by another spelling",
     "unparseable-kill": "the guard could not analyse this command, and it names pkill or killall, or a kill aimed at a process group",
-  }[kind];
+  };
+  const why = whys[kind];
   return [
     "rig-body-guard BLOCKED this command before it ran. Nothing was executed.",
     `Why: ${why}. Every seat on this host runs as the same user, so a kill by name or pattern reaches the other seats too (2026-11-17: a \`pkill -f\` stopped four other seats' test runs).`,
@@ -1158,6 +1420,7 @@ function killRefusal(kind) {
   ].join("\n");
 }
 
+/** @param {string | null} command */
 function gitRefusal(command) {
   const sub = command && command.startsWith("git ") ? command.slice(4) : "<subcommand>";
   const what = command || "a git command";
@@ -1168,19 +1431,22 @@ function gitRefusal(command) {
   ].join("\n");
 }
 
+/** @param {Violation[]} violations */
 function refusal(violations) {
-  const first = violations[0];
+  const first = nth(violations, 0);
   if (KILL_KINDS.has(first.kind)) return killRefusal(first.kind);
   if (first.kind === "git-hooks") return gitRefusal(first.command);
   const cmd = first.command ? `rig ${first.command}` : "a rig command";
   const spec = first.command && MESSAGE_COMMANDS[first.command];
-  const why = {
+  /** @type {Record<string, string>} */
+  const whys = {
     substitution: `this command puts a command substitution (backticks or $(...)) inside double quotes, or unquoted, in the text of ${cmd}`,
     heredoc: `this command feeds ${cmd} from an UNQUOTED here-document (<<EOF) whose body contains a command substitution (backticks or $(...))`,
     "here-string": `this command feeds ${cmd} from a here-string (<<<) holding a command substitution (backticks or $(...))`,
     "pipe-producer": `this command pipes echo/printf with a command substitution (backticks or $(...)) in its text into ${cmd}`,
     unparseable: `the guard could not analyse this command (an unterminated quote or $( , nesting deeper than it reads, a very large command, or too much work) and it contains a command substitution (backticks or $(...)): rewrite it without command substitutions, or put the text in a file and send it with --file`,
-  }[first.kind];
+  };
+  const why = whys[first.kind];
   const lines = [
     "rig-body-guard BLOCKED this command before it ran. Nothing was executed.",
     `Why: ${why}. The shell runs a command substitution BEFORE rig starts, so it would execute on this host and its output would replace your text (a double-quoted message once ran \`rig down\`, another ran an unbounded test run in a repository).`,
@@ -1217,20 +1483,23 @@ function refusal(violations) {
 
 const DETACHERS = new Set(["nohup", "disown", "setsid"]);
 
-/** True when the simple command runs nohup, disown or setsid: its command word, or the program a wrapper (nice, env, sudo, ...) runs. */
+/**
+ * True when the simple command runs nohup, disown or setsid: its command word, or the program a wrapper (nice, env, sudo, ...) runs.
+ * @param {Word[]} words
+ */
 function runsDetacher(words) {
   let k = 0;
-  while (k < words.length && !words[k].quoted && (ASSIGN_RE.test(words[k].text) || KEYWORDS.has(words[k].text))) k++;
+  while (k < words.length && !nth(words, k).quoted && (ASSIGN_RE.test(nth(words, k).text) || KEYWORDS.has(nth(words, k).text))) k++;
   for (let guard = 0; guard < 16 && k < words.length; guard++) {
-    if (words[k].expands || words[k].param) return false;
-    const name = baseName(words[k].text);
+    if (nth(words, k).expands || nth(words, k).param) return false;
+    const name = baseName(nth(words, k).text);
     if (DETACHERS.has(name)) return true;
     const w = WRAPPERS[name];
     if (!w) return false;
     k++;
     let skip = w[1];
     while (k < words.length) {
-      const t = words[k].text;
+      const t = nth(words, k).text;
       if (t === "--") { k++; break; }
       if (t.startsWith("-") && t.length > 1) { k += w[0].has(t) ? 2 : 1; continue; }
       if (name === "env" && ASSIGN_RE.test(t)) { k++; continue; }
@@ -1241,14 +1510,22 @@ function runsDetacher(words) {
   return false;
 }
 
-/** The first non-assignment, non-keyword word of a simple command, or "". */
+/**
+ * The first non-assignment, non-keyword word of a simple command, or "".
+ * @param {Word[]} words
+ */
 function firstWord(words) {
   let k = 0;
-  while (k < words.length && !words[k].quoted && (ASSIGN_RE.test(words[k].text) || KEYWORDS.has(words[k].text))) k++;
-  return k < words.length ? words[k].text : "";
+  while (k < words.length && !nth(words, k).quoted && (ASSIGN_RE.test(nth(words, k).text) || KEYWORDS.has(nth(words, k).text))) k++;
+  return k < words.length ? nth(words, k).text : "";
 }
 
-/** checkBackground(command[, { budgetMs, clock }]) -> { block, kind, reason }. kind is "ampersand" or "detach". Never throws; fails open. */
+/**
+ * checkBackground(command[, { budgetMs, clock }]) -> { block, kind, reason }. kind is "ampersand" or "detach". Never throws; fails open.
+ * @param {unknown} command
+ * @param {CheckOptions} [options]
+ * @returns {{ block: boolean, kind: "ampersand" | "detach" | null, reason: string }}
+ */
 function checkBackground(command, options) {
   const allow = { block: false, kind: null, reason: "" };
   if (typeof command !== "string" || command.length === 0 || command.length > MAX_LEN) return allow;
@@ -1273,15 +1550,16 @@ function checkBackground(command, options) {
   // `((` is arithmetic (`(( a & b ))`), which the lexer reads as two subshells: ambiguous, allow. `$((` is read inside a word and is fine.
   if (/(?:^|[^$])\(\(/.test(command)) return allow;
   for (let i = 0; i <= last; i++) {
-    const c = cmds[i];
+    const c = nth(cmds, i);
     if (c.sep !== "&") continue;
     const texts = c.words.map((w) => (w.quoted ? "" : w.text));
     if (texts.lastIndexOf("[[") > texts.lastIndexOf("]]")) return allow;   // `&` inside [[ ... ]]: not a job
   }
-  for (let i = last + 1; i < cmds.length; i++) if (baseName(firstWord(cmds[i].words)) === "wait") return allow;
+  for (let i = last + 1; i < cmds.length; i++) if (baseName(firstWord(nth(cmds, i).words)) === "wait") return allow;
   return { block: true, kind: "ampersand", reason: backgroundRefusal("ampersand") };
 }
 
+/** @param {"ampersand" | "detach"} kind */
 function backgroundRefusal(kind) {
   const what = kind === "detach"
     ? "it uses nohup, disown or setsid to detach a job"
@@ -1327,9 +1605,16 @@ function backgroundRefusal(kind) {
 // Code the parser cannot parse is refused (fail closed). A name assembled at run time (globalThis["Func" + "tion"] — and globalThis itself is
 // now refused, so this needs a non-global handle) is the documented residual.
 
-const loadAstGuard = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : module.require(spec));
+// Node gives every CommonJS file module.require; the type TypeScript gives module in JavaScript leaves it out, so the call is narrowed.
+/** @param {string} spec */
+const loadAstGuard = (spec) => (typeof process.getBuiltinModule === "function" ? process.getBuiltinModule("node:module").createRequire(__filename)(spec) : "require" in module && typeof module.require === "function" ? module.require(spec) : undefined);
+/** @type {{ checkAstCode: (code: unknown, options: { mode: "repl" | "code_exec", maxBytes?: number, checkStringLiteral: (literal: string) => Verdict }) => { block: boolean, violations: unknown[], reason: string } }} */
 const astGuard = loadAstGuard("./code-mode-ast-guard.cjs");
 
+/**
+ * @param {unknown} code
+ * @param {CheckOptions} [options]
+ */
 function checkReplCode(code, options) {
   if (typeof code !== "string" || code.length === 0) return { block: false, violations: [], reason: "" };
   const budget = options && typeof options.budgetMs === "number" ? options.budgetMs : DEFAULT_BUDGET_MS;
@@ -1342,6 +1627,10 @@ function checkReplCode(code, options) {
   });
 }
 
+/**
+ * @param {unknown} code
+ * @param {CheckOptions} [options]
+ */
 function checkCodeModeExec(code, options) {
   const budget = options && typeof options.budgetMs === "number" ? options.budgetMs : DEFAULT_BUDGET_MS;
   const maxBytes = options && typeof options.maxBytes === "number" ? options.maxBytes : undefined;
@@ -1355,6 +1644,7 @@ function checkCodeModeExec(code, options) {
   });
 }
 
+/** @param {string} rawInput */
 function hookDecision(rawInput) {
   let event;
   try { event = JSON.parse(rawInput); } catch { return { output: null, note: "rig-body-guard: hook input is not JSON; allowed" }; }

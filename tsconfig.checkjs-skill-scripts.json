@@ -16,6 +16,12 @@
   "files": [
     "packages/cli/scripts/check-abi.mjs",
     "packages/cli/test/helpers/guided-refusal-worker.mjs",
+    "packages/daemon/assets/agy-pre-tool-use-guard.mjs",
+    "packages/daemon/assets/claude-team-permissions.cjs",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/ask-in-modal-guard.cjs",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/question-wait.cjs",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/rig-body-guard.cjs",
+    "packages/daemon/assets/plugins/openrig-core/pi/rig-body-guard.cjs",
     "packages/daemon/assets/plugins/openrig-core/skills/claude-compaction-restore/scripts/precompact-hook.mjs",
     "packages/daemon/assets/plugins/openrig-core/skills/claude-compaction-restore/scripts/restore-from-jsonl.mjs",
     "packages/daemon/assets/plugins/openrig-core/skills/loading-addressable-markdown/scripts/resolve-markdown.mjs",

@@ -3,13 +3,26 @@
 // Session-only Claude PreToolUse helper. The launcher supplies the kernel or team
 // lists; this file never reads or writes a person's permission settings.
 // This is command convenience, not containment (test runners can execute code).
+// TypeScript leaves module.require out of the type of module in JavaScript, so it is checked here once.
+if (!("require" in module) || typeof module.require !== "function") throw new Error("module.require is not available");
+/** @type {typeof import("node:path")} */
 const { basename, isAbsolute } = module.require("node:path");
 
+/** @typedef {{ value: string, literal: boolean, assignment?: boolean }} Token */
+/** @typedef {{ ask: string[], allow: string[] }} Policy */
+
+/**
+ * @param {string} text
+ * @param {boolean} [keepDouble]
+ * @param {string} [initial]
+ * @param {number} [arithmetic]
+ */
 function scanQuotes(text, keepDouble = false, initial = "", arithmetic = 0) {
   let out = "", state = initial, start = 0, arithmeticStart = 0, wordStarted = Boolean(initial);
+  /** @type {[start: number, end: number][]} */
   const spans = [];
   for (let i = 0; i < text.length; i++) {
-    const c = text[i];
+    const c = text.charAt(i);
     if (state === "'") { if (c === "'") { state = ""; spans.push([start, i]); out += "'"; } continue; }
     if (state === '"') {
       if (c === "\\") { if (keepDouble) out += c + (text[i + 1] || ""); i++; continue; }
@@ -46,15 +59,18 @@ function scanQuotes(text, keepDouble = false, initial = "", arithmetic = 0) {
 // an unquoted delimiter's body still expands substitutions, so it is returned for substitution checks only.
 // Only operators outside quotes, comments and arithmetic can start a heredoc.
 // A missing closing delimiter leaves the remaining text in place for conservative ask detection.
+/** @param {string} cmd */
 function splitHeredocs(cmd) {
   const lines = cmd.split("\n");
+  /** @type {string[]} */
   const main = [];
+  /** @type {string[]} */
   const expanding = [];
   // Quote state carries across lines: a double-quoted commit message can span several lines, and a `<<` after its
   // closing quote is still an operator. Heredoc bodies are skipped, so they never change the state.
   let carry = "", arithmetic = 0;
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    const line = lines[i] ?? "";
     main.push(line);
     const scanned = scanQuotes(line, false, carry, arithmetic);
     const { spans } = scanned;
@@ -78,6 +94,7 @@ function splitHeredocs(cmd) {
 }
 
 // Bodies of $( ... ) (balanced) and `...`; the text must already have single-quoted strings removed.
+/** @param {string} text */
 function substitutions(text) {
   const out = [];
   const t = text.replace(/\\[`$]/g, "");
@@ -99,16 +116,23 @@ function substitutions(text) {
 
 // Decode literal shell words without executing anything. Keep command boundaries
 // for lifecycle asks, but never allow an entire compound/expanding command.
+/**
+ * @param {string} command
+ * @param {boolean} [comments]
+ */
 function words(command, comments = true) {
+  /** @type {Token[][]} */
   const commands = [];
-  let tokens = [], word = "", started = false, literal = true, quote = "", simple = true, rawWord = "";
+  /** @type {Token[]} */
+  let tokens = [];
+  let word = "", started = false, literal = true, quote = "", simple = true, rawWord = "";
   const flush = () => {
     if (started) tokens.push({ value: word, literal, assignment: /^[A-Za-z_][A-Za-z0-9_]*=/.test(rawWord) });
     word = ""; rawWord = ""; started = false; literal = true;
   };
   const boundary = () => { flush(); if (tokens.length) commands.push(tokens); tokens = []; };
   for (let i = 0; i < command.length; i++) {
-    const c = command[i];
+    const c = command.charAt(i);
     if (quote || !/\s/.test(c)) rawWord += c;
     if (quote === "'") {
       if (c === "'") quote = ""; else word += c;
@@ -137,10 +161,16 @@ function words(command, comments = true) {
   return { commands, simple: simple && commands.length === 1 };
 }
 
+/**
+ * @param {Token[]} tokens
+ * @param {boolean} [forAllow]
+ * @returns {Token[]}
+ */
 function normalize(tokens, forAllow = false) {
   const result = [...tokens];
   while (result.length) {
     const first = result[0];
+    if (!first) break;
     if (first.assignment) {
       // These can change the executable or inject startup code. Ask detection
       // still looks through them; an allowance leaves them to native checks.
@@ -150,7 +180,7 @@ function normalize(tokens, forAllow = false) {
     else if (first.literal && ["env", "command", "exec"].includes(basename(first.value))) {
       if (forAllow && first.value.includes("/") && !isAbsolute(first.value)) return [];
       // command -v/-V inspects an executable rather than wrapping its execution.
-      if (basename(first.value) === "command" && ["-v", "-V"].includes(result[1]?.value)) break;
+      if (basename(first.value) === "command" && ["-v", "-V"].includes(result[1]?.value ?? "")) break;
       result.shift();
       if (result[0]?.value === "--") result.shift();
       // Other wrapper options (including sudo) stay with native checks.
@@ -175,25 +205,34 @@ function normalize(tokens, forAllow = false) {
   return result;
 }
 
+/**
+ * @param {Token[]} tokens
+ * @param {string[]} prefix
+ */
 function prefixEnd(tokens, prefix) {
   let i = 0;
   for (const part of prefix) {
     // Commander accepts separators before a subcommand, including at root.
     // A separator AFTER the lifecycle prefix still terminates help options.
-    while (prefix[0] === "rig" && i > 0 && tokens[i]?.literal && tokens[i].value === "--") i++;
-    if (!tokens[i]?.literal || tokens[i].value !== part) return undefined;
+    while (prefix[0] === "rig" && i > 0 && tokens[i]?.literal && tokens[i]?.value === "--") i++;
+    if (!tokens[i]?.literal || tokens[i]?.value !== part) return undefined;
     i++;
   }
   return i;
 }
 
+/** @param {string[]} rules */
 function prefixes(rules) {
   return rules.flatMap(rule => {
     const match = /^Bash\((.+):\*\)$/.exec(rule);
-    return match ? [match[1].split(" ")] : [];
+    return match?.[1] ? [match[1].split(" ")] : [];
   });
 }
 
+/**
+ * @param {Token[]} tokens
+ * @param {number} prefixLength
+ */
 function helpOnly(tokens, prefixLength) {
   // A separator before a subcommand also makes its remaining words operands.
   // For example, the CLI dispatches `rig -- down --help` on a rig named --help.
@@ -206,6 +245,12 @@ function helpOnly(tokens, prefixLength) {
     && args.slice(0, help).every(t => !t.value.startsWith("-"));
 }
 
+/**
+ * @param {string} command
+ * @param {Policy} policy
+ * @param {number} [depth]
+ * @returns {"ask" | "allow" | undefined}
+ */
 function decide(command, policy, depth = 0) {
   if (depth > 4) return undefined;
   const { main, expanding } = splitHeredocs(command);
@@ -227,7 +272,8 @@ function decide(command, policy, depth = 0) {
     // second shell grammar for wrappers/control flow. Unquoted prose may ask;
     // quoted messages remain single words, and literal heredoc bodies are gone.
     for (let i = 0; i < command.length; i++) {
-      if (!command[i].literal || !askExecutables.has(basename(command[i].value))) continue;
+      const word = command[i];
+      if (!word?.literal || !askExecutables.has(basename(word.value))) continue;
       const tokens = normalize(command.slice(i));
       for (const prefix of asks) {
         const end = prefixEnd(tokens, prefix);
@@ -249,7 +295,7 @@ if (require.main === module) {
     try {
       const input = JSON.parse(raw);
       if (input.tool_name !== "Bash" || typeof input.tool_input?.command !== "string") return;
-      const policy = JSON.parse(Buffer.from(process.argv[2], "base64").toString("utf8"));
+      const policy = JSON.parse(Buffer.from(process.argv[2] ?? "", "base64").toString("utf8"));
       const decision = decide(input.tool_input.command, policy);
       if (decision) process.stdout.write(JSON.stringify({ hookSpecificOutput: {
         hookEventName: "PreToolUse", permissionDecision: decision,
