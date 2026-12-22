@@ -276,6 +276,7 @@ test("Plain B keeps guard enforcement out of root test:repo while fixture tests 
   assert.doesNotMatch(command, /node scripts\/check-internal-leak-guard\.mjs/);
 });
 
+/** @param {(repo: string, rules: string) => void} run */
 function withRepo(run) {
   const root = mkdtempSync(join(tmpdir(), "openrig-guard-red-"));
   const repo = join(root, "repo");
@@ -300,6 +301,11 @@ function requireGuard() {
   );
 }
 
+/**
+ * @param {string} repo
+ * @param {string} rules
+ * @param {...string} args
+ */
 function runGuard(repo, rules, ...args) {
   return spawnSync(
     process.execPath,
@@ -308,10 +314,19 @@ function runGuard(repo, rules, ...args) {
   );
 }
 
+/**
+ * @param {string} repo
+ * @param {...string} args
+ * @returns {string}
+ */
 function git(repo, ...args) {
   return execFileSync("git", args, { env: { ...hermeticGitEnv() }, cwd: repo, encoding: "utf8" });
 }
 
+/**
+ * @param {string} path
+ * @param {string} content
+ */
 function write(path, content) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);

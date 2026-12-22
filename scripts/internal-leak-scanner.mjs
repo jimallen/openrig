@@ -1,6 +1,30 @@
 export const INTERNAL_LEAK_REMEDY =
   "Move the detail to an internal sidecar, fence it, genericize it, or keep the whole file host-only.";
 
+/**
+ * @typedef {object} LeakRules
+ * @property {readonly string[]} [path_prefixes]
+ * @property {readonly string[]} [seat_and_rig_patterns]
+ * @property {readonly string[]} [host_patterns]
+ * @property {readonly string[]} [charged_terms]
+ * @property {readonly string[]} [internal_path_globs]
+ * @property {readonly string[]} [allowed_context_substrings]
+ * @property {readonly string[]} [allowed_context_lines]
+ */
+
+/**
+ * @typedef {object} LeakFinding
+ * @property {string} file
+ * @property {string} token
+ * @property {number} line
+ * @property {string} remedy
+ * @property {"path" | "content"} kind
+ */
+
+/**
+ * @param {{ path: string, bytes: Uint8Array, rules: LeakRules }} input
+ * @returns {LeakFinding[]}
+ */
 export function scanInternalLeaks({ path, bytes, rules }) {
   const normalizedPath = path.replaceAll("\\", "/");
   const pathRule = (rules.internal_path_globs ?? []).find((glob) =>
@@ -26,6 +50,7 @@ export function scanInternalLeaks({ path, bytes, rules }) {
   ];
   const allowed = rules.allowed_context_substrings ?? [];
   const allowedLines = new Set(rules.allowed_context_lines ?? []);
+  /** @type {LeakFinding[]} */
   const findings = [];
   const lines = Buffer.from(bytes).toString("utf8").split("\n");
 
@@ -52,6 +77,10 @@ export function scanInternalLeaks({ path, bytes, rules }) {
   return findings;
 }
 
+/**
+ * @param {readonly LeakFinding[]} findings
+ * @returns {string}
+ */
 export function buildInternalLeakMessage(findings) {
   return [
     "Internal content leak detected:",
@@ -62,6 +91,11 @@ export function buildInternalLeakMessage(findings) {
   ].join("\n");
 }
 
+/**
+ * @param {string} path
+ * @param {string} glob
+ * @returns {boolean}
+ */
 function matchesInternalPath(path, glob) {
   const parts = path.split("/");
   if (glob === "*.internal.*") {

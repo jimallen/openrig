@@ -82,6 +82,13 @@
     "scripts/w0jx7-r168-fs-eval-pin.test.mjs",
     "scripts/w0jx7-r169-vi-loader-pin.test.mjs",
     "scripts/w0jx7-r173-vi-template-failclosed-pin.test.mjs",
-    "scripts/w0jx7-reach-only-default.test.mjs"
+    "scripts/w0jx7-reach-only-default.test.mjs",
+    "scripts/internal-leak-scanner.mjs",
+    "scripts/internal-leak-scanner.test.mjs",
+    "scripts/check-internal-leak-guard.mjs",
+    "scripts/check-internal-leak-guard.test.mjs",
+    "scripts/mirror-skills.mjs",
+    "scripts/mirror-skills.test.mjs",
+    "scripts/vitest-sync-mirrors.mjs"
   ]
 }

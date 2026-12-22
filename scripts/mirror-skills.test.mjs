@@ -153,9 +153,10 @@ test("excluded patterns are absent in the mirror target", () => {
   // .DS_Store / *.local.md. The rsync exclusions should keep these
   // absent; this catches the case where the script was bypassed and
   // someone hand-copied content into _canonical/.
+  /** @type {string[]} */
   const offenders = [];
   walk(TARGET_DIR, (path) => {
-    const base = path.split("/").pop();
+    const base = path.split("/").pop() ?? "";
     if (base === "feedback.md") offenders.push(path);
     if (base === ".DS_Store") offenders.push(path);
     if (/\.local\.md$/.test(base)) offenders.push(path);
@@ -418,6 +419,7 @@ test("stagePublicSkills aborts an unmatched internal fence with file and line", 
         rules: fixtureRules(),
       }),
       (error) => {
+        assert.ok(error instanceof Error);
         assert.match(error.message, /public-skill\/SKILL\.md/);
         assert.match(error.message, /line 3/i);
         assert.match(error.message, /unbalanced|unmatched/i);
@@ -495,6 +497,7 @@ test("stagePublicSkills rejects an unmatched fence in non-SKILL Markdown with fi
         rules: fixtureRules(),
       }),
       (error) => {
+        assert.ok(error instanceof Error);
         assert.match(error.message, /alpha\/references\/guide\.mdx/);
         assert.match(error.message, /line 3/i);
         assert.match(error.message, /unbalanced|unmatched/i);
@@ -527,6 +530,7 @@ test("stagePublicSkills rejects canon file symlinks before reading or staging ou
         rules: fixtureRules(),
       }),
       (error) => {
+        assert.ok(error instanceof Error);
         assert.match(error.message, /symlink/i);
         assert.match(error.message, /alpha\/references\/linked\.txt/);
         return true;
@@ -562,6 +566,7 @@ test("stagePublicSkills rejects canon directory symlinks before recursion or sta
         rules: fixtureRules(),
       }),
       (error) => {
+        assert.ok(error instanceof Error);
         assert.match(error.message, /symlink/i);
         assert.match(error.message, /alpha\/references\/linked-directory/);
         return true;
@@ -711,7 +716,7 @@ test("checkGeneratedEdges detects layout and digest drift without invoking the l
       },
     };
     let scannerCalls = 0;
-    const clean = await mirror.checkGeneratedEdges({
+    const checkInputs = {
       repoRoot: root,
       layout,
       digests,
@@ -719,7 +724,8 @@ test("checkGeneratedEdges detects layout and digest drift without invoking the l
         scannerCalls += 1;
         throw new Error("provisional scanner must not run from mirror --check");
       },
-    });
+    };
+    const clean = await mirror.checkGeneratedEdges(checkInputs);
     assert.deepEqual(clean, { stale: false, changes: [] });
     assert.equal(scannerCalls, 0);
 
@@ -820,6 +826,7 @@ test("checkGeneratedEdges — external-canon-pending allowlist: named-missing to
 
     const pending = new Set(["oversight-team"]);
     const res = await mirror.checkGeneratedEdges({ repoRoot: root, layout, digests, externalCanonPending: pending });
+    /** @param {{ path: string, reason: string }} c */
     const tag = (c) => `${c.path}:${c.reason}`;
     assert.ok(
       !res.changes.some((c) => c.path === "oversight-team" && c.reason === "layout-missing"),
@@ -1016,7 +1023,7 @@ test("authoring regeneration reports and repairs permission-only drift on all th
       const before = checkModeAbsolute(expected, target);
       assert.equal(before.stale, true);
       assert.equal(before.changes.length, 1);
-      assert.match(before.changes[0], /^\.f...p(?:...|.....) scripts\/run\.sh$/);
+      assert.match(before.changes[0] ?? "", /^\.f...p(?:...|.....) scripts\/run\.sh$/);
     }
 
     const result = await mirror.regeneratePublicSkills({
@@ -1069,6 +1076,7 @@ test("default apply refreshes controls after regeneration and enumerates every d
     "authoringApplyMode must be exported",
   );
 
+  /** @type {string[]} */
   const order = [];
   const result = await mirror.authoringApplyMode({
     generateControlPlaneJson: async () => {
@@ -1076,10 +1084,16 @@ test("default apply refreshes controls after regeneration and enumerates every d
     },
     readAuthoringInputs: () => {
       order.push("read");
-      return { fixture: true };
+      return {
+        canonRoot: "fixture-canon",
+        repoRoot: "fixture-repo",
+        membership: membershipFixture(),
+        rules: fixtureRules(),
+        layout: {},
+      };
     },
     regeneratePublicSkills: async (inputs) => {
-      order.push(`regenerate:${inputs.fixture}`);
+      order.push(`regenerate:${inputs.repoRoot}`);
       return {
         changes: [
           { edge: "canonical", path: "core/alpha/SKILL.md", reason: "write" },
@@ -1092,12 +1106,13 @@ test("default apply refreshes controls after regeneration and enumerates every d
   assert.deepEqual(order, [
     "generate",
     "read",
-    "regenerate:true",
+    "regenerate:fixture-repo",
     "generate",
   ]);
   assert.equal(result.changes.length, 3);
 
   let defaultApplyCalls = 0;
+  /** @type {string[]} */
   const messages = [];
   await mirror.main([], {
     authoringApplyMode: async () => {
@@ -1122,7 +1137,7 @@ test("mirror main --check uses layout/digests and never activates the provisiona
   let checkCalls = 0;
   let scannerCalls = 0;
 
-  await mirror.main(["--check"], {
+  const dependencies = {
     checkMode: () => ({ stale: false, changes: [] }),
     checkGeneratedEdges: async () => {
       checkCalls += 1;
@@ -1132,7 +1147,8 @@ test("mirror main --check uses layout/digests and never activates the provisiona
       scannerCalls += 1;
       throw new Error("Plain B forbids scanner activation from mirror main");
     },
-  });
+  };
+  await mirror.main(["--check"], dependencies);
 
   assert.equal(checkCalls, 1, "main --check must call the layout/digest verifier");
   assert.equal(scannerCalls, 0, "main --check must not call the provisional scanner");
@@ -1141,6 +1157,7 @@ test("mirror main --check uses layout/digests and never activates the provisiona
 test("permission-drift detection is itemization-width portable: rsync 3.x and openrsync forms both detect, non-permission forms never do", () => {
   // rsync 3.x emits an 11-char itemization field, openrsync a 9-char one; the
   // parser keys on `.f` + `p` at index 5 and must be indifferent to the width.
+  /** @param {string[]} lines */
   const drive = (lines) =>
     checkModeAbsolute("/source", "/target", () => lines.join("\n") + "\n");
 
@@ -1163,6 +1180,7 @@ test("permission-drift detection is itemization-width portable: rsync 3.x and op
 });
 
 test("checkModeAbsolute retains its one-source/one-target checksum contract", () => {
+  /** @type {{ command: string, args: readonly string[] }[]} */
   const calls = [];
   const result = checkModeAbsolute("/source", "/target", (command, args) => {
     calls.push({ command, args });
@@ -1171,15 +1189,18 @@ test("checkModeAbsolute retains its one-source/one-target checksum contract", ()
 
   assert.equal(result.stale, false);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].command, "rsync");
-  assert.ok(calls[0].args.includes("-n"));
-  assert.ok(calls[0].args.includes("--checksum"));
-  assert.equal(calls[0].args.at(-2), "/source/");
-  assert.equal(calls[0].args.at(-1), "/target/");
+  const call = calls[0];
+  assert.ok(call);
+  assert.equal(call.command, "rsync");
+  assert.ok(call.args.includes("-n"));
+  assert.ok(call.args.includes("--checksum"));
+  assert.equal(call.args.at(-2), "/source/");
+  assert.equal(call.args.at(-1), "/target/");
 });
 
 // --- helpers (test-only) ---
 
+/** @returns {import("./mirror-skills.mjs").PublicSkillRules} */
 function fixtureRules() {
   return {
     path_prefixes: ["openrig-work/"],
@@ -1205,6 +1226,10 @@ function fixtureRules() {
   };
 }
 
+/**
+ * @param {{ clean?: string[] }} [options]
+ * @returns {import("./mirror-skills.mjs").Membership}
+ */
 function membershipFixture({ clean = [] } = {}) {
   return {
     version: 0,
@@ -1220,12 +1245,21 @@ function membershipFixture({ clean = [] } = {}) {
   };
 }
 
+/**
+ * @param {string} path
+ * @param {string} content
+ */
 function write(path, content) {
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, content);
 }
 
+/**
+ * @param {string} root
+ * @returns {Record<string, Buffer>}
+ */
 function snapshotTree(root) {
+  /** @type {Record<string, Buffer>} */
   const result = {};
   walk(root, (path) => {
     result[path.slice(root.length + 1)] = readFileSync(path);
@@ -1233,11 +1267,17 @@ function snapshotTree(root) {
   return result;
 }
 
+/** @param {Uint8Array | string} value */
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
+/**
+ * @param {string} root
+ * @returns {string[]}
+ */
 function walkSkillFiles(root) {
+  /** @type {string[]} */
   const out = [];
   walk(root, (path) => {
     if (path.endsWith("/SKILL.md")) out.push(path);
@@ -1245,6 +1285,10 @@ function walkSkillFiles(root) {
   return out;
 }
 
+/**
+ * @param {string} root
+ * @param {(path: string) => void} visit
+ */
 function walk(root, visit) {
   for (const entry of readdirSync(root)) {
     const path = join(root, entry);
@@ -1254,10 +1298,12 @@ function walk(root, visit) {
   }
 }
 
+/** @param {import("./mirror-skills.mjs").MainDependencies} dependencies */
 async function runMainCheck(dependencies) {
   const mirror = await import("./mirror-skills.mjs");
   const savedExitCode = process.exitCode;
   const savedError = console.error;
+  /** @type {string[]} */
   const errors = [];
   console.error = (message) => errors.push(String(message));
   process.exitCode = undefined;
@@ -1281,8 +1327,8 @@ test("main --check fails when only source-to-mirror drift exists, and prints the
 
   assert.equal(exitCode, 1);
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /core\/x\/SKILL\.md/);
-  assert.match(errors[0], /OPENRIG_SKILL_CANON_ROOT/);
+  assert.match(errors[0] ?? "", /core\/x\/SKILL\.md/);
+  assert.match(errors[0] ?? "", /OPENRIG_SKILL_CANON_ROOT/);
 });
 
 test("main --check fails when only generated-edge drift exists", async () => {
@@ -1296,7 +1342,7 @@ test("main --check fails when only generated-edge drift exists", async () => {
 
   assert.equal(exitCode, 1);
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /spec: core\/x\/SKILL\.md \(digest\)/);
+  assert.match(errors[0] ?? "", /spec: core\/x\/SKILL\.md \(digest\)/);
 });
 
 test("main --check reports both kinds of drift when both exist", async () => {
@@ -1329,6 +1375,7 @@ test("the --check script and checkMode agree on a real tree with a hand edit and
   const repoRoot = join(import.meta.dirname, "..");
   const scratch = mkdtempSync(join(tmpdir(), "mirror-check-agree-"));
   try {
+    /** @param {string} relative */
     const copy = (relative) => {
       mkdirSync(dirname(join(scratch, relative)), { recursive: true });
       execFileSync("cp", ["-R", join(repoRoot, relative), join(scratch, relative)]);
@@ -1349,6 +1396,7 @@ test("the --check script and checkMode agree on a real tree with a hand edit and
         });
         return { status: 0, stderr: "" };
       } catch (error) {
+        if (!(error instanceof Error) || !("status" in error) || !("stderr" in error)) throw error;
         return { status: error.status, stderr: String(error.stderr) };
       }
     };
@@ -1372,6 +1420,7 @@ test("the --check script and checkMode agree on a real tree with a hand edit and
   }
 });
 
+/** @param {string} dir */
 function cleanScratchTree(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const child = join(dir, entry.name);

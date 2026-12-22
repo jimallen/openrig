@@ -64,7 +64,7 @@ test("scanner honors an allowed-context substring on the same line only", async 
   });
 
   assert.equal(findings.length, 1);
-  assert.equal(findings[0].line, 2);
+  assert.equal(findings[0]?.line, 2);
 });
 
 test("scanner finds tokens in NUL-containing bytes and does not crash on clean binary bytes", async () => {
@@ -97,6 +97,10 @@ test("exact-line allowances preserve modified lines, adjacent findings and inter
     path_prefixes: [".openrig/compaction/"],
     allowed_context_lines: [line],
   };
+  /**
+   * @param {string} text
+   * @param {string} [path]
+   */
   const scan = (text, path = "skills/public/SKILL.md") => scanInternalLeaks({
     path, bytes: Buffer.from(text), rules,
   });
@@ -113,7 +117,7 @@ test("exact-line allowances preserve modified lines, adjacent findings and inter
     assert.ok(scan(modified).some(({ token }) => token === ".openrig/compaction/"));
   }
   assert.deepEqual(scan(`${line}\n.openrig/compaction/private.txt\n`).map(({ line }) => line), [2]);
-  assert.equal(scan(line, "skills/internal/SKILL.md")[0].kind, "path");
+  assert.equal(scan(line, "skills/internal/SKILL.md")[0]?.kind, "path");
 });
 
 test("generated rules allow the shipped compaction template and still detect concrete paths", async () => {
@@ -156,9 +160,10 @@ test("scanner returns findings in deterministic path/token/line order", async ()
   );
 });
 
+/** @returns {Promise<typeof import("./internal-leak-scanner.mjs")>} */
 async function loadScanner() {
   const moduleUrl = new URL("./internal-leak-scanner.mjs", import.meta.url);
-  const scanner = await import(moduleUrl).catch(() => null);
+  const scanner = await import(moduleUrl.href).catch(() => null);
   assert.ok(scanner, "scripts/internal-leak-scanner.mjs must exist");
   assert.equal(typeof scanner.scanInternalLeaks, "function");
   assert.equal(typeof scanner.buildInternalLeakMessage, "function");

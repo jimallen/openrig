@@ -24,6 +24,138 @@ import {
   scanInternalLeaks,
 } from "./internal-leak-scanner.mjs";
 
+/** @import { ExecFileSyncOptionsWithStringEncoding } from "node:child_process" */
+/** @import { LeakRules } from "./internal-leak-scanner.mjs" */
+
+/**
+ * @typedef {object} SectionFence
+ * @property {string} [begin]
+ * @property {string} [end]
+ */
+
+/**
+ * @typedef {LeakRules & {
+ *   section_fence?: SectionFence,
+ *   frontmatter_drop_keys?: readonly string[],
+ * }} PublicSkillRules
+ */
+
+/**
+ * @typedef {object} Membership
+ * @property {number} [version]
+ * @property {Readonly<Record<string, readonly string[]>>} [product_public]
+ * @property {Readonly<Record<string, readonly string[]>>} [not_public]
+ * @property {readonly string[]} [pending_author_public]
+ * @property {readonly string[]} [vendored_ship_with_provenance]
+ */
+
+/**
+ * @typedef {object} EdgeConfig
+ * @property {string} path
+ * @property {"categorized" | "mirror-of-spec" | "flat"} layout
+ */
+
+/**
+ * @typedef {object} SkillLayout
+ * @property {readonly string[]} edges
+ * @property {string | null} [category]
+ */
+
+/**
+ * @typedef {object} Layout
+ * @property {Readonly<Record<string, EdgeConfig>>} edges
+ * @property {Readonly<Record<string, SkillLayout>>} skills
+ */
+
+/**
+ * @typedef {object} Digests
+ * @property {Readonly<Record<string, Readonly<Record<string, string>>>>} edges
+ */
+
+/**
+ * @typedef {object} MirrorCheck
+ * @property {boolean} stale
+ * @property {string[]} changes
+ * @property {string} output
+ */
+
+/**
+ * @typedef {object} GeneratedEdgeChange
+ * @property {string} edge
+ * @property {string} path
+ * @property {string} reason
+ */
+
+/**
+ * @typedef {object} GeneratedEdgeCheck
+ * @property {boolean} stale
+ * @property {GeneratedEdgeChange[]} changes
+ */
+
+/**
+ * @typedef {object} GeneratedEdgeInputs
+ * @property {string} [repoRoot]
+ * @property {unknown} [layout]
+ * @property {unknown} [digests]
+ * @property {ReadonlySet<string>} [externalCanonPending]
+ */
+
+/**
+ * @typedef {(
+ *   file: string,
+ *   args: readonly string[],
+ *   options: ExecFileSyncOptionsWithStringEncoding,
+ * ) => string} RsyncExec
+ */
+
+/**
+ * @typedef {object} RegenerateInputs
+ * @property {string} canonRoot
+ * @property {string} repoRoot
+ * @property {Membership} membership
+ * @property {PublicSkillRules} rules
+ * @property {unknown} layout
+ * @property {RsyncExec} [exec]
+ */
+
+/**
+ * @typedef {object} RegenerateResult
+ * @property {GeneratedEdgeChange[]} changes
+ */
+
+/**
+ * @typedef {object} AuthoringDependencies
+ * @property {() => unknown} [generateControlPlaneJson]
+ * @property {() => RegenerateInputs} [readAuthoringInputs]
+ * @property {(inputs: RegenerateInputs) => Promise<RegenerateResult>} [regeneratePublicSkills]
+ */
+
+/**
+ * @typedef {object} MainDependencies
+ * @property {(repoRoot: string) => unknown} [syncMirrors]
+ * @property {string} [repoRoot]
+ * @property {() => Pick<MirrorCheck, "stale" | "changes">} [checkMode]
+ * @property {(inputs: GeneratedEdgeInputs) => Promise<GeneratedEdgeCheck>} [checkGeneratedEdges]
+ * @property {GeneratedEdgeInputs} [checkInputs]
+ * @property {() => Promise<RegenerateResult>} [authoringApplyMode]
+ * @property {(message: string) => void} [log]
+ */
+
+/**
+ * @typedef {object} MirrorPlan
+ * @property {string} cleanTarget
+ * @property {string} boundaryReal
+ * @property {string[]} existingTargetFiles
+ * @property {Map<string, string>} expected
+ */
+
+/**
+ * @typedef {object} FrontmatterEntry
+ * @property {number} indent
+ * @property {string} key
+ * @property {string} value
+ */
+
 // Mirror canonical skills from packages/daemon/specs/agents/shared/skills/
 // to <repo-root>/skills/_canonical/, and the global rigs skill from
 // skills/rigs/ to packages/daemon/assets/skills/rigs/ at build time.
@@ -43,6 +175,10 @@ export const EXCLUDES = [
   "*.local.md",
 ];
 
+/**
+ * @param {{ dryRun: boolean }} options
+ * @returns {string[]}
+ */
 function rsyncArgs({ dryRun }) {
   // --checksum compares file contents via hash instead of mtime+size.
   // Used in --check (dry-run) mode so the drift-detect is content-stable
@@ -74,6 +210,10 @@ function rsyncArgs({ dryRun }) {
 // leading line means the bytes match even if mtime drifts (e.g., after
 // `git checkout` or `cp`); permission is the one metadata field the public
 // mirror must preserve, while mtime-only drift stays ignored.
+/**
+ * @param {string} output
+ * @returns {string[]}
+ */
 export function parseChanges(output) {
   const lines = output.split("\n").filter(Boolean);
   return [
@@ -88,6 +228,10 @@ export function parseChanges(output) {
   ];
 }
 
+/**
+ * @param {readonly string[]} changes
+ * @returns {string}
+ */
 export function buildStaleMessage(changes) {
   return [
     `Skills mirror is stale at ${TARGET_DIR}: it differs from its source ${SOURCE_DIR}.`,
@@ -102,6 +246,11 @@ export function buildStaleMessage(changes) {
   ].join("\n");
 }
 
+/**
+ * @param {{ dryRun: boolean }} options
+ * @param {RsyncExec} [exec]
+ * @returns {string}
+ */
 function runRsync({ dryRun }, exec = execFileSync) {
   return exec("rsync", rsyncArgs({ dryRun }), {
     encoding: "utf8",
@@ -115,6 +264,10 @@ function ensureTargetExists() {
   }
 }
 
+/**
+ * @param {RsyncExec} [exec]
+ * @returns {MirrorCheck}
+ */
 export function checkMode(exec = execFileSync) {
   ensureTargetExists();
   const output = runRsync({ dryRun: true }, exec);
@@ -122,6 +275,12 @@ export function checkMode(exec = execFileSync) {
   return { stale: changes.length > 0, changes, output };
 }
 
+/**
+ * @param {string} sourceDir
+ * @param {string} targetDir
+ * @param {RsyncExec} [exec]
+ * @returns {MirrorCheck}
+ */
 export function checkModeAbsolute(sourceDir, targetDir, exec = execFileSync) {
   const output = exec(
     "rsync",
@@ -148,6 +307,10 @@ export const SHIP_CATEGORIES = [
   "restored_role_pm_selected",
 ];
 
+/**
+ * @param {Membership | undefined} membership
+ * @returns {string[]}
+ */
 export function shipSetFromMembership(membership) {
   const productPublic = membership?.product_public ?? {};
   const excluded = new Set([
@@ -163,6 +326,15 @@ export function shipSetFromMembership(membership) {
     .sort();
 }
 
+/**
+ * @param {{
+ *   canonRoot: string,
+ *   stagingRoot: string,
+ *   membership: Membership | undefined,
+ *   rules: PublicSkillRules,
+ * }} input
+ * @returns {Promise<void>}
+ */
 export async function stagePublicSkills({
   canonRoot,
   stagingRoot,
@@ -224,16 +396,24 @@ export async function stagePublicSkills({
 // P6(A) chain gate. Layout = authority, disk = reality; the digest regen touches only reality.
 // (Currently empty: oversight-team and retiring-and-inheriting-a-seat landed via the 2026-08-24
 // mirror-apply, so their exemptions self-destructed.)
+/** @type {ReadonlySet<string>} */
 const EXTERNAL_CANON_PENDING = new Set([]);
 
+/**
+ * @param {GeneratedEdgeInputs} inputs
+ * @returns {Promise<GeneratedEdgeCheck>}
+ */
 export async function checkGeneratedEdges({
   repoRoot = process.cwd(),
   layout,
   digests,
   externalCanonPending = EXTERNAL_CANON_PENDING,
 }) {
-  validateGeneratedControls(layout, digests);
+  validateAuthoringLayout(layout);
+  validateDigestControl(layout, digests);
+  /** @type {GeneratedEdgeChange[]} */
   const changes = [];
+  /** @type {Set<string | undefined>} */
   const onDiskSkills = new Set();
 
   for (const [edge, edgeConfig] of Object.entries(layout.edges).sort()) {
@@ -260,21 +440,26 @@ export async function checkGeneratedEdges({
       }
     }
 
+    /**
+     * @param {string} path
+     * @returns {[string | undefined, { path: string, category: string | null | undefined }]}
+     */
+    const toActualSkill = (path) => {
+      const rel = relative(edgeRoot, path).replaceAll("\\", "/");
+      const parts = rel.split("/");
+      const flat = edgeConfig.layout === "flat";
+      return [
+        flat ? parts[0] : parts.at(-2),
+        { path: rel, category: flat ? null : parts[0] },
+      ];
+    };
     const actualSkills = new Map(
       edgeFiles
         .filter((path) => basename(path) === "SKILL.md")
-        .map((path) => {
-          const rel = relative(edgeRoot, path).replaceAll("\\", "/");
-          const parts = rel.split("/");
-          const flat = edgeConfig.layout === "flat";
-          return [
-            flat ? parts[0] : parts.at(-2),
-            { path: rel, category: flat ? null : parts[0] },
-          ];
-        }),
+        .map(toActualSkill),
     );
     for (const [skill, actualEntry] of actualSkills) {
-      const expectedEntry = layout.skills?.[skill];
+      const expectedEntry = skill === undefined ? undefined : layout.skills[skill];
       if (!expectedEntry?.edges?.includes(edge)) {
         changes.push({
           edge,
@@ -294,7 +479,7 @@ export async function checkGeneratedEdges({
     }
     for (const skill of actualSkills.keys()) onDiskSkills.add(skill);
     for (const [skill, expectedEntry] of Object.entries(
-      layout.skills ?? {},
+      layout.skills,
     ).sort()) {
       if (expectedEntry.edges.includes(edge) && !actualSkills.has(skill)) {
         // Tolerate ONLY the named external-canon-pending skills; every other layout-demanded file
@@ -321,6 +506,10 @@ export async function checkGeneratedEdges({
   return { stale: changes.length > 0, changes };
 }
 
+/**
+ * @param {RegenerateInputs} inputs
+ * @returns {Promise<RegenerateResult>}
+ */
 export async function regeneratePublicSkills({
   canonRoot,
   repoRoot,
@@ -350,6 +539,7 @@ export async function regeneratePublicSkills({
       rules,
     });
 
+    /** @type {GeneratedEdgeChange[]} */
     const changes = [];
     for (const [edge, edgeConfig] of Object.entries(layout.edges).sort()) {
       const projectedRoot = join(temporaryRoot, `edge-${edge}`);
@@ -357,6 +547,9 @@ export async function regeneratePublicSkills({
 
       for (const skill of shipping) {
         const skillLayout = layout.skills[skill];
+        if (skillLayout === undefined) {
+          throw new Error(`Missing shipping skill in edge layout: ${skill}`);
+        }
         if (!skillLayout.edges.includes(edge)) continue;
         const category =
           edgeConfig.layout === "flat" ? null : skillLayout.category;
@@ -390,6 +583,10 @@ export async function regeneratePublicSkills({
   }
 }
 
+/**
+ * @param {AuthoringDependencies} [dependencies]
+ * @returns {Promise<RegenerateResult>}
+ */
 export async function authoringApplyMode({
   generateControlPlaneJson = defaultGenerateControlPlaneJson,
   readAuthoringInputs = defaultReadAuthoringInputs,
@@ -404,15 +601,28 @@ export async function authoringApplyMode({
   return result;
 }
 
+/**
+ * @param {RsyncExec} [exec]
+ * @returns {string}
+ */
 export function applyMode(exec = execFileSync) {
   ensureTargetExists();
   return runRsync({ dryRun: false }, exec);
 }
 
+/**
+ * @param {string} p
+ * @returns {string}
+ */
 function stripTrailingSlashes(p) {
   return p.length > 1 ? p.replace(/\/+$/, "") : p;
 }
 
+/**
+ * @param {string} dirPath
+ * @param {string} label
+ * @returns {void}
+ */
 function assertRealDirectory(dirPath, label) {
   const clean = stripTrailingSlashes(dirPath);
   const stat = lstatSync(clean, { throwIfNoEntry: false });
@@ -421,6 +631,11 @@ function assertRealDirectory(dirPath, label) {
   }
 }
 
+/**
+ * @param {string} boundaryRoot
+ * @param {string} targetPath
+ * @returns {void}
+ */
 function assertNoSymlinkSegments(boundaryRoot, targetPath) {
   const cleanBoundary = resolve(stripTrailingSlashes(boundaryRoot));
   const cleanTarget = resolve(stripTrailingSlashes(targetPath));
@@ -441,6 +656,11 @@ function assertNoSymlinkSegments(boundaryRoot, targetPath) {
   }
 }
 
+/**
+ * @param {string} realRoot
+ * @param {string} candidateDir
+ * @returns {void}
+ */
 function assertInsideRealRoot(realRoot, candidateDir) {
   const realCandidate = realpathSync(candidateDir);
   if (realCandidate !== realRoot && !realCandidate.startsWith(`${realRoot}${sep}`)) {
@@ -448,6 +668,11 @@ function assertInsideRealRoot(realRoot, candidateDir) {
   }
 }
 
+/**
+ * @param {string} cleanBoundary
+ * @param {string} cleanTarget
+ * @returns {string}
+ */
 function deepestExistingAncestor(cleanBoundary, cleanTarget) {
   let cur = cleanTarget;
   while (cur !== cleanBoundary) {
@@ -459,6 +684,12 @@ function deepestExistingAncestor(cleanBoundary, cleanTarget) {
   return cleanBoundary;
 }
 
+/**
+ * @param {string} sourceDir
+ * @param {string} targetDir
+ * @param {string} boundaryRoot
+ * @returns {MirrorPlan}
+ */
 function prepareMirrorPlan(sourceDir, targetDir, boundaryRoot) {
   const cleanSource = resolve(stripTrailingSlashes(sourceDir));
   const cleanBoundary = resolve(stripTrailingSlashes(boundaryRoot));
@@ -471,6 +702,7 @@ function prepareMirrorPlan(sourceDir, targetDir, boundaryRoot) {
   assertInsideRealRoot(boundaryReal, deepestExistingAncestor(cleanBoundary, cleanTarget));
   const existingTargetFiles = lstatSync(cleanTarget, { throwIfNoEntry: false }) ? walkFiles(cleanTarget) : [];
 
+  /** @type {Map<string, string>} */
   const expected = new Map();
   for (const srcPath of sourceFiles) {
     const rel = relative(cleanSource, srcPath).replaceAll("\\", "/");
@@ -479,6 +711,13 @@ function prepareMirrorPlan(sourceDir, targetDir, boundaryRoot) {
   return { cleanTarget, boundaryReal, existingTargetFiles, expected };
 }
 
+/**
+ * @param {string} srcPath
+ * @param {string} dstPath
+ * @param {string} cleanTarget
+ * @param {string} targetReal
+ * @returns {boolean}
+ */
 function syncFileIfChanged(srcPath, dstPath, cleanTarget, targetReal) {
   assertNoSymlinkSegments(cleanTarget, dirname(dstPath));
   const dstEntry = lstatSync(dstPath, { throwIfNoEntry: false });
@@ -497,6 +736,10 @@ function syncFileIfChanged(srcPath, dstPath, cleanTarget, targetReal) {
   return true;
 }
 
+/**
+ * @param {MirrorPlan} plan
+ * @returns {{ copied: number, removed: number }}
+ */
 function applyMirrorPlan({ cleanTarget, boundaryReal, existingTargetFiles, expected }) {
   if (!existsSync(cleanTarget)) mkdirSync(cleanTarget, { recursive: true });
   const targetReal = realpathSync(cleanTarget);
@@ -520,6 +763,12 @@ function applyMirrorPlan({ cleanTarget, boundaryReal, existingTargetFiles, expec
   return { copied, removed };
 }
 
+/**
+ * @param {string} sourceDir
+ * @param {string} targetDir
+ * @param {string} [boundaryRoot]
+ * @returns {{ copied: number, removed: number }}
+ */
 export function syncMirrorPair(
   sourceDir,
   targetDir,
@@ -528,6 +777,10 @@ export function syncMirrorPair(
   return applyMirrorPlan(prepareMirrorPlan(sourceDir, targetDir, boundaryRoot));
 }
 
+/**
+ * @param {string} rootDir
+ * @returns {void}
+ */
 function pruneEmptySubdirs(rootDir) {
   const entries = readdirSync(rootDir, { withFileTypes: true });
   for (const entry of entries) {
@@ -540,6 +793,9 @@ function pruneEmptySubdirs(rootDir) {
   }
 }
 
+/**
+ * @param {string} [repoRoot]
+ */
 export function syncMirrors(repoRoot = REPO_ROOT) {
   // Validate BOTH mirror pairs completely BEFORE any disk write or mkdir so a
   // symlink or boundary failure in the second pair never leaves a partial first mirror.
@@ -563,6 +819,11 @@ export function syncMirrors(repoRoot = REPO_ROOT) {
   };
 }
 
+/**
+ * @param {readonly string[]} [argv]
+ * @param {MainDependencies} [dependencies]
+ * @returns {Promise<void>}
+ */
 export async function main(argv = process.argv.slice(2), dependencies = {}) {
   const isSync = argv.includes("--sync");
   if (isSync) {
@@ -611,10 +872,12 @@ export async function main(argv = process.argv.slice(2), dependencies = {}) {
   }
 }
 
-if (import.meta.url === `file://${resolve(process.argv[1])}`) {
+const entryPoint = process.argv[1];
+if (entryPoint !== undefined && import.meta.url === `file://${resolve(entryPoint)}`) {
   await main();
 }
 
+/** @returns {GeneratedEdgeInputs} */
 function readGeneratedCheckInputs() {
   const repoRoot = process.cwd();
   return {
@@ -624,10 +887,16 @@ function readGeneratedCheckInputs() {
   };
 }
 
+/**
+ * @template T
+ * @param {string} path
+ * @returns {T}
+ */
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
+/** @returns {void} */
 function defaultGenerateControlPlaneJson() {
   const repoRoot = process.cwd();
   // Membership, rules and layout come from the product JSON. Only skill content
@@ -645,9 +914,10 @@ function defaultGenerateControlPlaneJson() {
   );
 }
 
+/** @returns {RegenerateInputs} */
 function defaultReadAuthoringInputs() {
   const repoRoot = process.cwd();
-  const canonRoot = process.env.OPENRIG_SKILL_CANON_ROOT;
+  const canonRoot = process.env["OPENRIG_SKILL_CANON_ROOT"];
   if (!canonRoot) {
     throw new Error(
       "The mirror apply requires OPENRIG_SKILL_CANON_ROOT — set it to the skill-canon root to run the real apply. This is an explicit-path authoring guard (the apply reads the canon from that path), not an authorization gate.",
@@ -666,6 +936,10 @@ function defaultReadAuthoringInputs() {
   };
 }
 
+/**
+ * @param {readonly GeneratedEdgeChange[]} changes
+ * @returns {string}
+ */
 function buildGeneratedStaleMessage(changes) {
   return [
     "Generated skill edges are stale. Regenerate the control-plane manifests.",
@@ -675,6 +949,12 @@ function buildGeneratedStaleMessage(changes) {
   ].join("\n");
 }
 
+/**
+ * @param {string} content
+ * @param {string} path
+ * @param {PublicSkillRules} rules
+ * @returns {string}
+ */
 function stripPublicSkill(content, path, rules) {
   const withoutFences = stripInternalFences(content, path, rules.section_fence);
   const lines = withoutFences.split("\n");
@@ -689,19 +969,27 @@ function stripPublicSkill(content, path, rules) {
   return ["---", ...kept, "---", ...lines.slice(end + 1)].join("\n");
 }
 
+/**
+ * @param {readonly string[]} lines
+ * @param {number} indent
+ * @param {PublicSkillRules} rules
+ * @returns {string[]}
+ */
 function sanitizeFrontmatterEntries(lines, indent, rules) {
+  /** @type {string[]} */
   const kept = [];
   for (let index = 0; index < lines.length; ) {
-    const match = frontmatterEntry(lines[index]);
+    const current = lines[index] ?? "";
+    const match = frontmatterEntry(current);
     if (!match || match.indent !== indent) {
-      kept.push(lines[index]);
+      kept.push(current);
       index += 1;
       continue;
     }
 
     let next = index + 1;
     while (next < lines.length) {
-      const candidate = frontmatterEntry(lines[next]);
+      const candidate = frontmatterEntry(lines[next] ?? "");
       if (candidate && candidate.indent <= indent) break;
       next += 1;
     }
@@ -718,10 +1006,10 @@ function sanitizeFrontmatterEntries(lines, indent, rules) {
     if (match.value === "" && childIndent !== null) {
       const sanitized = sanitizeFrontmatterEntries(children, childIndent, rules);
       if (sanitized.some((line) => line.trim() !== "")) {
-        kept.push(lines[index], ...sanitized);
+        kept.push(current, ...sanitized);
       }
     } else {
-      const entry = [lines[index], ...children];
+      const entry = [current, ...children];
       if (!containsInternalValue(entry.join("\n"), rules)) kept.push(...entry);
     }
     index = next;
@@ -729,13 +1017,21 @@ function sanitizeFrontmatterEntries(lines, indent, rules) {
   return kept;
 }
 
+/**
+ * @param {string} line
+ * @returns {FrontmatterEntry | null}
+ */
 function frontmatterEntry(line) {
   const match = /^(\s*)([A-Za-z0-9_-]+):(?:\s*(.*))?$/.exec(line);
   return match
-    ? { indent: match[1].length, key: match[2], value: match[3] ?? "" }
+    ? { indent: (match[1] ?? "").length, key: match[2] ?? "", value: match[3] ?? "" }
     : null;
 }
 
+/**
+ * @param {readonly string[]} lines
+ * @returns {number | null}
+ */
 function firstEntryIndent(lines) {
   for (const line of lines) {
     const entry = frontmatterEntry(line);
@@ -744,10 +1040,17 @@ function firstEntryIndent(lines) {
   return null;
 }
 
+/**
+ * @param {string} content
+ * @param {string} path
+ * @param {SectionFence | undefined} fence
+ * @returns {string}
+ */
 function stripInternalFences(content, path, fence) {
   if (!fence?.begin || !fence?.end) return content;
 
   const lines = content.split("\n");
+  /** @type {string[]} */
   const kept = [];
   let openedAt = null;
   for (const [index, line] of lines.entries()) {
@@ -773,6 +1076,11 @@ function stripInternalFences(content, path, fence) {
   return kept.join("\n");
 }
 
+/**
+ * @param {string} value
+ * @param {PublicSkillRules} rules
+ * @returns {boolean}
+ */
 function containsInternalValue(value, rules) {
   const lower = value.toLowerCase();
   return [
@@ -783,6 +1091,11 @@ function containsInternalValue(value, rules) {
   ].some((token) => lower.includes(token.toLowerCase()));
 }
 
+/**
+ * @param {string} path
+ * @param {PublicSkillRules} rules
+ * @returns {boolean}
+ */
 function isInternalPath(path, rules) {
   const normalized = path.replaceAll("\\", "/");
   const parts = normalized.split("/");
@@ -800,6 +1113,10 @@ function isInternalPath(path, rules) {
   });
 }
 
+/**
+ * @param {string} path
+ * @returns {boolean}
+ */
 function isExcludedPath(path) {
   const normalized = path.replaceAll("\\", "/");
   const parts = normalized.split("/");
@@ -808,11 +1125,15 @@ function isExcludedPath(path) {
     if (pattern === "feedback.md") return file === pattern;
     if (pattern === "evals/") return parts.includes("evals");
     if (pattern === ".DS_Store") return file === pattern;
-    if (pattern === "*.local.md") return file.endsWith(".local.md");
+    if (pattern === "*.local.md") return file?.endsWith(".local.md") === true;
     return false;
   });
 }
 
+/**
+ * @param {string} root
+ * @returns {string[]}
+ */
 function walkFiles(root) {
   const stat = lstatSync(root, { throwIfNoEntry: false });
   if (!stat) return [];
@@ -828,6 +1149,11 @@ function walkFiles(root) {
     .flatMap((entry) => walkFiles(join(root, entry)));
 }
 
+/**
+ * @param {string} sourceRoot
+ * @param {string} targetRoot
+ * @returns {void}
+ */
 function copyTree(sourceRoot, targetRoot) {
   for (const sourcePath of walkFiles(sourceRoot)) {
     const targetPath = join(targetRoot, relative(sourceRoot, sourcePath));
@@ -836,6 +1162,12 @@ function copyTree(sourceRoot, targetRoot) {
   }
 }
 
+/**
+ * @param {string} sourceRoot
+ * @param {string} targetRoot
+ * @param {RsyncExec} exec
+ * @returns {string}
+ */
 function runRsyncAbsolute(sourceRoot, targetRoot, exec) {
   return exec(
     "rsync",
@@ -851,6 +1183,10 @@ function runRsyncAbsolute(sourceRoot, targetRoot, exec) {
   );
 }
 
+/**
+ * @param {{ sourceDir: string, targetDir: string, dryRun: boolean }} options
+ * @returns {string[]}
+ */
 function rsyncAbsoluteArgs({ sourceDir, targetDir, dryRun }) {
   return [
     "-a",
@@ -865,29 +1201,46 @@ function rsyncAbsoluteArgs({ sourceDir, targetDir, dryRun }) {
   ];
 }
 
+/**
+ * @param {string} line
+ * @returns {string}
+ */
 function rsyncChangePath(line) {
   if (line.startsWith("*deleting ")) return line.slice("*deleting ".length);
   const separator = line.indexOf(" ");
   return separator === -1 ? line : line.slice(separator + 1).trim();
 }
 
-function validateGeneratedControls(layout, digests) {
-  validateAuthoringLayout(layout);
-  if (!isRecord(digests?.edges) || Object.keys(digests.edges).length === 0) {
+/**
+ * @param {Layout} layout
+ * @param {unknown} digests
+ * @returns {asserts digests is Digests}
+ */
+function validateDigestControl(layout, digests) {
+  const digestEdges = isRecord(digests) ? digests["edges"] : undefined;
+  if (!isRecord(digestEdges) || Object.keys(digestEdges).length === 0) {
     throw new Error("Digest control must contain edge inventories");
   }
   for (const edge of Object.keys(layout.edges)) {
-    if (!isRecord(digests.edges[edge])) {
+    if (!isRecord(digestEdges[edge])) {
       throw new Error(`Digest control is missing edge ${edge}`);
     }
   }
 }
 
+/**
+ * @param {unknown} layout
+ * @returns {asserts layout is Layout}
+ */
 function validateAuthoringLayout(layout) {
-  if (!isRecord(layout?.edges) || Object.keys(layout.edges).length === 0) {
+  if (!isRecord(layout)) {
     throw new Error("Layout control must contain edges");
   }
-  const edgeNames = Object.keys(layout.edges).sort();
+  const edges = layout["edges"];
+  if (!isRecord(edges) || Object.keys(edges).length === 0) {
+    throw new Error("Layout control must contain edges");
+  }
+  const edgeNames = Object.keys(edges).sort();
   const requiredEdges = ["canonical", "plugin", "spec"];
   if (
     edgeNames.length !== requiredEdges.length ||
@@ -897,35 +1250,46 @@ function validateAuthoringLayout(layout) {
       "Layout control must contain exactly canonical, plugin, and spec edges",
     );
   }
-  if (!isRecord(layout.skills) || Object.keys(layout.skills).length === 0) {
+  const skills = layout["skills"];
+  if (!isRecord(skills) || Object.keys(skills).length === 0) {
     throw new Error("Layout control must contain skills");
   }
-  for (const [edge, config] of Object.entries(layout.edges)) {
+  for (const [edge, config] of Object.entries(edges)) {
+    const edgePath = isRecord(config) ? config["path"] : undefined;
+    const edgeLayout = isRecord(config) ? config["layout"] : undefined;
     if (
-      !isRecord(config) ||
-      typeof config.path !== "string" ||
-      config.path.length === 0 ||
-      !["categorized", "mirror-of-spec", "flat"].includes(config.layout)
+      typeof edgePath !== "string" ||
+      edgePath.length === 0 ||
+      typeof edgeLayout !== "string" ||
+      !["categorized", "mirror-of-spec", "flat"].includes(edgeLayout)
     ) {
       throw new Error(`Layout control has invalid edge ${edge}`);
     }
   }
-  for (const [skill, config] of Object.entries(layout.skills)) {
+  for (const [skill, config] of Object.entries(skills)) {
+    const skillEdges = isRecord(config) ? config["edges"] : undefined;
     if (
-      !isRecord(config) ||
-      !Array.isArray(config.edges) ||
-      config.edges.length === 0 ||
-      config.edges.some((edge) => !Object.hasOwn(layout.edges, edge))
+      !Array.isArray(skillEdges) ||
+      skillEdges.length === 0 ||
+      skillEdges.some((edge) => !Object.hasOwn(edges, edge))
     ) {
       throw new Error(`Layout control has invalid skill ${skill}`);
     }
   }
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/**
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
