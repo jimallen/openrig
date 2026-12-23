@@ -1,6 +1,6 @@
 import type { MonotonicClock } from "./monotonic-clock.js";
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
-import { MESSAGE_MAX_BYTES, TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type MessageId, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, describeHeld, type HeldMessages, type SeatHistory, formatNonSeatSender, nonSeatEnvelopeLines, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, frameSendArrival, admitReplaceKeySender, type HostDirectory, type RawArrivalOrigin } from "./seat-messaging/ports.js";
+import { MESSAGE_MAX_BYTES, TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessageId, type MessageHandOff, type MessageId, type ReplaceKey, type Supersession, markableIdPart, messageId, type PumpCustody, type SeatMessageUrgency, heldMessagesOf, type HeldMessages, type SeatHistory, formatNonSeatSender, nonSeatEnvelopeLines, isSameMessage, storedIdentityOf, envelopeLabelFromEnveloped, frameSendArrival, admitReplaceKeySender, type HostDirectory, type RawArrivalOrigin } from "./seat-messaging/ports.js";
 import { describeNativeQueuedHead, describeQueuedForSend, queuedListCommand, type NativeQueuedHead } from "./queued-for-send.js";
 import { instantOf, storedInstantOf, type Clock, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
@@ -2176,7 +2176,7 @@ export class SessionTransport {
       let heldMessages: HeldMessages | null = null;
       let nativeQueued: NativeQueuedHead | null = null;
       const nowMs = Date.parse(this.wallClock.now());
-      try { heldMessages = describeHeld(this.outboxPorts.seatMessages.openFor(sessionName), nowMs); } catch { /* best effort, like the posture */ }
+      try { heldMessages = heldMessagesOf(this.outboxPorts.seatMessages, sessionName, nowMs); } catch { /* best effort, like the posture */ }
       try {
         nativeQueued = describeNativeQueuedHead(this.outboxPorts.seatMessages.headOf(sessionName), nowMs);
       } catch { /* best effort, like the posture */ }

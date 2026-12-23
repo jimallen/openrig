@@ -83,6 +83,27 @@ describe("rig seat queued", () => {
     expect(lines.find((l) => l.includes("seat-msg-other"))).not.toContain("endpoint lost");
   });
 
+  it("says once, above the rows, why the head waits, and gives the relaunch command with what it does (workspaces-wdrmu)", async () => {
+    const relaunchCommand = `rig seat launch dev@my-rig --fresh --stop --reason "<why>"`;
+    await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, blocked: "the head is too long to paste and the seat has no working socket. It goes later", relaunchCommand } });
+    expect(out.join("\n").split("\n").slice(0, 5)).toEqual([
+      "dev@my-rig: 2 queued, in delivery order (the first goes next)",
+      "  Blocked: the head is too long to paste and the seat has no working socket. It goes later.",
+      `  Relaunch it: ${relaunchCommand}`,
+      "  That stops the conversation there and starts a blank one, which the waiting messages go to. See what it would do first: add --plan.",
+      expect.stringContaining("seat-msg-1  from lead@my-rig"),
+    ]);
+  });
+
+  it("a listing with a cause and no command prints the cause alone; one with neither prints neither (workspaces-wdrmu)", async () => {
+    await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, blocked: "its terminal is not running. They go when the seat is back" } });
+    expect(out.join("\n")).toContain("  Blocked: its terminal is not running. They go when the seat is back.");
+    expect(out.join("\n")).not.toContain("Relaunch it");
+    out = [];
+    await run(["seat", "queued", "dev@my-rig"], { status: 200, data: LISTING });
+    expect(out.join("\n")).not.toMatch(/Blocked|Relaunch/);
+  });
+
   it("reads the seat's queued rows with one GET and shows each one: id, sender, time, state, attempts and a preview", async () => {
     await run(["seat", "queued", "dev@my-rig"], { status: 200, data: LISTING });
     expect(calls).toEqual([{ method: "GET", path: "/api/seat/queued/dev%40my-rig?limit=100" }]);

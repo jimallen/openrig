@@ -169,7 +169,7 @@ export type { TargetNode } from "./target-node.js";
 // it). A name is here because callers in two or more contexts use it, or because it is a named operation of this context: minting its
 // message ids, and wording the notice that returns messages after a target replacement. A runtime name is re-exported only from a module
 // that does not load this file at runtime, so publishing it opens no load cycle; message-ids.ts and pump-timing.ts exist for that.
-export { describeHeld, formatHeldAge, HELD_NOTICE_AFTER_MS } from "./held-messages.js";
+export { formatHeldAge, HELD_NOTICE_AFTER_MS, heldMessagesOf } from "./held-messages.js";
 export type { HeldMessages } from "./held-messages.js";
 export { handoverTextId, mintMessageId, startupTextId } from "./message-ids.js";
 export { isSameMessage, storedIdentityOf } from "./message-identity.js";

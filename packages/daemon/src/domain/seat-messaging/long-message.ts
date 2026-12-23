@@ -1,6 +1,8 @@
 import { HANDOVER_TEXT_PREFIX, STARTUP_TEXT_PREFIX } from "./message-ids.js";
 import { messageId, type MessageId } from "./ports.js";
 
+export { LONG_INLINE_AFTER_MS } from "./pump-timing.js";
+
 /**
  * A long message on a paste path goes as a short paste, and the seat's gate hook adds its text as `additionalContext`. Real Codex truncates that
  * context past about 10k, keeping the first and last 5000 (measured, d65d5416, on ASCII only), so a longer message goes in numbered parts, each with
@@ -42,10 +44,6 @@ export function partId(id: MessageId, index: number, total: number): MessageId {
 export function messageOfPart(id: MessageId): MessageId {
   return messageId(id.replace(/\.part\d+of\d+$/, ""));
 }
-
-/** workspaces-7w59 (a): how long a Claude message over the paste limit waits for its socket before it goes in inline parts. Long enough for a
- *  socket that is coming back to win (a relaunch takes about a minute), short enough that 21 messages do not wait 15 h behind it. */
-export const LONG_INLINE_AFTER_MS: number = 5 * 60_000;
 
 /** workspaces-7w59 (a): the first line of an inline part, so the agent knows the text it reads is one share of a longer message. */
 export function inlinePartNote(index: number, total: number): string {

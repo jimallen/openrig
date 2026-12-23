@@ -1,5 +1,7 @@
 import { redactTranscriptContent } from "../transcript-redaction.js";
-import { endpointLost } from "./endpoint-lost.js";
+import { shellWord } from "../active-occupant.js";
+import { blockedHead, blockedHeadText } from "./blocked-head.js";
+import { endpointLost, socketNeedsRelaunch } from "./endpoint-lost.js";
 import { mayAccessSeatMessages } from "./redelivery-cancel.js";
 import { messageId } from "./ports.js";
 import { deriveMessageWaitReason, parseMessagePauseReason, type MessageWaitReason } from "./message-wait-reason.js";
@@ -69,6 +71,10 @@ export interface QueuedListing {
   seat: string;
   knownSeat: boolean;
   total: number;
+  /** workspaces-wdrmu: why the head waits and what ends it, when that is someone acting; absent when it is not. */
+  blocked?: string;
+  /** The command that launches the seat again, when only that brings its socket back. It starts a blank conversation. */
+  relaunchCommand?: string;
   /** The policy each preview went through. */
   redaction: "transcript";
   items: QueuedMessage[];
@@ -87,7 +93,11 @@ export function listQueued(reader: QueuedMessageReader, seat: string, limit: num
   const head = headRow
     ? { id: messageId(headRow.id), pauseReason: parseMessagePauseReason(headRow.pauseReason) }
     : null;
+  const blocked = headRow === undefined ? null : blockedHead(headRow);
+  const relaunch = headRow?.pauseReason === "long_no_socket" && socketNeedsRelaunch(headRow.lastRefusal);
   return {
+    ...(blocked === null ? {} : { blocked: blockedHeadText(blocked) }),
+    ...(relaunch ? { relaunchCommand: `rig seat launch ${shellWord(seat)} --fresh --stop --reason "<why>"` } : {}),
     seat, knownSeat: reader.knownSeat(seat), total, redaction: "transcript",
     items: rows.map(({ body, ...row }) => {
       const shown = row.redeliveryOf === null ? body : reader.bodyOf(row.redeliveryOf) ?? body;

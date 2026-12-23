@@ -1101,7 +1101,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const outboxPorts: OutboxPorts = { outbox: outboxHandlerInstance, seatMessages, seatDirectory };
   // OF-278: the questions seats put to the human, and the messages that wait behind them.
   const { SqliteSeatQuestionStore } = await import("./adapters/seat-question-store.js");
-  const { describeHeld } = await import("./domain/seat-messaging/held-messages.js");
+  const { heldMessagesOf } = await import("./domain/seat-messaging/held-messages.js");
   const seatQuestionStore = new SqliteSeatQuestionStore(db);
   // Each consumer registers its own (S4), before the pump starts.
   const messageObligations = new MessageObligations();
@@ -1917,7 +1917,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     codexNativeExecReader,
     clock: systemClock,
   });
-  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatCodeModeDriftHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), systemClock), new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), systemClock), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number, systemClock), codeModeVacuityHealth, ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()), systemClock)], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record), systemClock);
+  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatCodeModeDriftHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), systemClock), new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), systemClock), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number, systemClock), codeModeVacuityHealth, ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => heldMessagesOf(seatMessages, sessionName, now.getTime()), systemClock)], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record), systemClock);
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy, clock: systemClock,
     authority: (record) => healthAuthority(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(healthEvidenceFiles, finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
@@ -1991,7 +1991,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     resolveOccupantGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) =>
       sessionRecords.generationRegisteredOn(nodeId, generation),
-    heldMessages: (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()),
+    heldMessages: (sessionName, now) => heldMessagesOf(seatMessages, sessionName, now.getTime()),
     // OF-286: the model-error flag a Pi or OMP seat's runner publishes (its sidecar), for the `rig ps` marker. Each runtime reads its own state root.
     modelErrorLoop: (sessionName) => piAdapter.modelErrorLoop(sessionName),
     onActivityRecorded: settleQuestionsOnActivity(seatQuestionStore, systemClock),

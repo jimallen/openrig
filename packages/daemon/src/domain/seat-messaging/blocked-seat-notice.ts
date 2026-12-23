@@ -1,4 +1,5 @@
 import type { Clock } from "../time-values.js";
+import { NOTICE_PAUSES } from "./blocked-head.js";
 import { MESSAGE_STUCK_AFTER_MS } from "./message-health.js";
 import type { SeatMessages } from "./message-store.js";
 
@@ -11,9 +12,7 @@ import type { SeatMessages } from "./message-store.js";
  * head is never told twice, across passes here and, through the teller's id, across daemon restarts.
  */
 
-/** Pauses that do not end by themselves: a person, a relaunch or a working socket must come first. `busy`, `guard_held` and a dialog end on
- *  their own (a dialog's own policy answers it), and a draft is a person at that screen. */
-export const NOTICE_PAUSES: ReadonlySet<string> = new Set(["long_no_socket", "agent_absent", "seat_stopped", "screen_unreadable", "far_not_gated"]);
+export { NOTICE_PAUSES };
 
 /** One notice: who is told, about which head. `toHuman` is the local human inbox. */
 export interface BlockedSeatNote {

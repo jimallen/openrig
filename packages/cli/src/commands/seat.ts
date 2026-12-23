@@ -455,6 +455,8 @@ function parseQueuedListingView(raw: unknown): QueuedListingView | null {
     seat: raw["seat"],
     knownSeat: raw["knownSeat"],
     total: raw["total"],
+    ...(typeof raw["blocked"] === "string" ? { blocked: raw["blocked"] } : {}),
+    ...(typeof raw["relaunchCommand"] === "string" ? { relaunchCommand: raw["relaunchCommand"] } : {}),
     ...(typeof raw["redaction"] === "string" ? { redaction: raw["redaction"] } : {}),
     items,
   };

@@ -24,6 +24,14 @@ export function endpointLost(refusal: string | null | undefined): boolean {
   return !!refusal && ENDPOINT_LOST_REFUSALS.has(refusal);
 }
 
+/** The refusal of a live endpoint whose Claude process was not launched with the accept setting. */
+export const LACKS_ACCEPT_SETTING = "seat_lacks_accept_setting";
+
+/** Whether the socket comes back only when OpenRig launches the seat again: the two cases the note below says so for. */
+export function socketNeedsRelaunch(refusal: string | null | undefined): boolean {
+  return endpointLost(refusal) || refusal === LACKS_ACCEPT_SETTING;
+}
+
 /** The refusal as health and a blocked-seat notice name it: ` (socket: <reason>)`, and for a lost endpoint, or a live one that
  *  lacks the accept setting, what that means and what brings the socket back. Empty when no refusal is recorded. */
 export function socketRefusalNote(refusal: string | null | undefined): string {
@@ -31,7 +39,7 @@ export function socketRefusalNote(refusal: string | null | undefined): string {
   const lost = endpointLost(refusal)
     ? "; its endpoint is lost: the Claude process that registered the socket is gone or is not the seat's own, and the socket comes back when OpenRig launches the seat again"
     : "";
-  const accept = refusal === "seat_lacks_accept_setting"
+  const accept = refusal === LACKS_ACCEPT_SETTING
     ? "; its endpoint is live, but the Claude process running there was launched without the accept setting, so the socket refuses it until OpenRig launches the seat again"
     : "";
   return ` (socket: ${refusal})${lost}${accept}`;

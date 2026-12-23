@@ -29,6 +29,9 @@ export interface QueuedListingView {
   seat: string;
   knownSeat: boolean;
   total: number;
+  /** workspaces-wdrmu: the daemon's words for why the head waits and what ends it; absent when nobody has to act, and from an older daemon. */
+  blocked?: string;
+  relaunchCommand?: string;
   redaction?: string;
   items: QueuedItemView[];
 }
@@ -79,6 +82,11 @@ export function formatQueuedListing(view: QueuedListingView, nowMs: number = Dat
       : `${view.seat}: nothing queued.`];
   }
   const lines = [`${view.seat}${unknown}: ${String(view.total)} queued, in delivery order (the first goes next)`];
+  if (view.blocked) lines.push(`  Blocked: ${view.blocked}.`);
+  if (view.relaunchCommand) {
+    lines.push(`  Relaunch it: ${view.relaunchCommand}`);
+    lines.push("  That stops the conversation there and starts a blank one, which the waiting messages go to. See what it would do first: add --plan.");
+  }
   for (const item of items) {
     lines.push(`  ${item.id}  from ${item.sender}  ${item.recordedAt}  ${item.state}, ${String(item.attempts)} attempt(s)${why(item, nowMs)}${label(item)}`);
     lines.push(`    ${item.preview}`);

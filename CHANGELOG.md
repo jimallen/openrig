@@ -10,6 +10,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### `rig ps` and `rig seat queued` say why a seat holds messages (workspaces-wdrmu)
+
+- Symptom: `rig ps` showed only `21 held, oldest 2h40m` for a seat whose Claude process OpenRig had not launched, so nobody looking there saw that the seat needed a relaunch. `rig seat queued` showed the raw code `long_no_socket (socket: seat_lacks_accept_setting)` with no meaning.
+- Now, when the first waiting message is paused until someone acts (no working socket, no agent, a stopped terminal, a picker on screen, a far seat with no gate), the held line in `rig ps` adds the cause in a few words and where to read the rest: `21 held, oldest 2h40m: Claude launched without the accept setting, see rig seat queued <seat>`. The `heldMessages.line` field in `--json` carries it too.
+- `rig seat queued` prints the full cause and what ends it once above the list, in the words `rig health` uses. When only a relaunch brings the socket back, it adds the `rig seat launch` command and says that this starts a blank conversation. `--json` has them as `blocked` and `relaunchCommand`.
+- Not covered: a seat with nothing waiting is still not checked.
+
 ### A Claude seat showing only its prompt suggestion reads idle again (workspaces-i29ry)
 
 - Symptom: after a finished turn, Claude Code shows a grey suggestion in its input line. `rig ps` read it as a typed draft (`needs_input`, `prompt_draft`), so the seat looked like it needed a person, and anything that waits for the seat to be idle kept waiting. Message delivery reads the input line another way and already knew the suggestion.

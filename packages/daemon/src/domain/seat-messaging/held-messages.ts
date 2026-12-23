@@ -1,4 +1,7 @@
 import type { Instant } from "../time-values.js";
+import { shellWord } from "../active-occupant.js";
+import { blockedHead } from "./blocked-head.js";
+import type { SeatMessages, StoredMessage } from "./message-store.js";
 
 // OF-278 — what a person or a sending peer may be told about messages that wait for a seat. On 2026-11-07 seven rig messages sat for
 // 160 to 382 min behind one open question, and nothing said so ("Accepted, not yet received" named only the seat's own state).
@@ -12,7 +15,7 @@ export interface HeldMessages {
   count: number;
   /** When the oldest one was accepted, ISO. */
   oldestAt: string;
-  /** "3 held, oldest 381m" */
+  /** "3 held, oldest 381m", then the cause in a few words and where to read the rest, when the head waits until someone acts (workspaces-wdrmu). */
   line: string;
 }
 
@@ -21,12 +24,24 @@ export function formatHeldAge(ms: number): string {
   return minutes < 120 ? `${String(minutes)}m` : `${String(Math.floor(minutes / 60))}h${String(minutes % 60).padStart(2, "0")}m`;
 }
 
-/** The held reading for a seat's open rows, or null when there is nothing worth saying (none, or only a delivery in flight). */
-export function describeHeld(open: { open: number; oldestAcceptedAt: Instant | null } | null | undefined, nowMs: number): HeldMessages | null {
+/** The held reading for a seat's open rows, or null when there is nothing worth saying (none, or only a delivery in flight). The head is the
+ *  message that goes next: the rest wait behind it, so its pause is why they wait. */
+export function describeHeld(
+  open: { open: number; oldestAcceptedAt: Instant | null } | null | undefined, nowMs: number,
+  waiting: { readonly seat: string; readonly head: Pick<StoredMessage, "pauseReason" | "lastRefusal"> | null } | null = null,
+): HeldMessages | null {
   if (!open || open.open < 1) return null;
   const acceptedMs = open.oldestAcceptedAt === null ? Number.NaN : Date.parse(open.oldestAcceptedAt);
   if (!Number.isFinite(acceptedMs)) return null;
   const ageMs = Math.max(0, nowMs - acceptedMs);
   if (ageMs < HELD_NOTICE_AFTER_MS) return null;
-  return { count: open.open, oldestAt: new Date(acceptedMs).toISOString(), line: `${String(open.open)} held, oldest ${formatHeldAge(ageMs)}` };
+  const blocked = waiting?.head ? blockedHead(waiting.head) : null;
+  const why = waiting === null || blocked === null ? "" : `: ${blocked.short}, see rig seat queued ${shellWord(waiting.seat)}`;
+  return { count: open.open, oldestAt: new Date(acceptedMs).toISOString(), line: `${String(open.open)} held, oldest ${formatHeldAge(ageMs)}${why}` };
+}
+
+/** The held reading of one seat from the store. The head is read only when something is open, so a seat with nothing waiting costs one query. */
+export function heldMessagesOf(store: Pick<SeatMessages, "openFor" | "headOf">, seat: string, nowMs: number): HeldMessages | null {
+  const open = store.openFor(seat);
+  return open === null ? null : describeHeld(open, nowMs, { seat, head: store.headOf(seat) });
 }
