@@ -190,7 +190,7 @@ const OTHER_LANGUAGE_REST: Record<string, string> = {
   "scripts/install.sh": "deletes nothing",
   "scripts/run-merge-gate.sh": "non-recursive rm -f of its own suite-cli.meta and suite-tui.meta files inside --log-dir; deletes no trees",
   "scripts/run-pr-scenarios.sh": "rm -rf only its own CONTEXT=$(mktemp -d); docker rm -f of its own container",
-  "packages/cli/scripts/seat-tasks-bd": "deletes nothing and writes nothing: reads a JSON map and runs `bd list` (a literal command word, read-only) from the mapped folder",
+  "packages/cli/scripts/seat-tasks-bd": "deletes nothing: a launcher whose one statement imports seat-tasks-bd.mjs beside it, which this census reads (scripts/checkjs-census.test.mjs refuses any other code in it)",
   "scripts/smoke-fresh-install.sh": "rm -rf only its own WORK=$(mktemp -d), and rm -f only the one tarball this run packed, by the exact name npm pack printed (a plain name, a regular file, not a link)",
   "scripts/vm-bootstrap/two-daemon-start.sh": "deletes nothing: its rm -rf is text in the printed reset instructions (a heredoc), never run",
 };

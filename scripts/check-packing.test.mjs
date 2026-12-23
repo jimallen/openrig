@@ -183,4 +183,5 @@ test("npm pack of @openrig/cli ships scripts/seat-tasks-bd, executable, with its
   );
   assert.equal(entry.mode & 0o111, 0o111, `scripts/seat-tasks-bd must be packed executable by owner, group and other; mode is ${entry.mode.toString(8)}`);
   assert.match(readFileSync("packages/cli/scripts/seat-tasks-bd", "utf-8"), /^#!\/usr\/bin\/env node\n/, "the packed script must start with the node shebang");
+  assert.ok(files.some((f) => f.path === "scripts/seat-tasks-bd.mjs"), "scripts/seat-tasks-bd.mjs, the program scripts/seat-tasks-bd imports, is missing from npm pack output");
 });

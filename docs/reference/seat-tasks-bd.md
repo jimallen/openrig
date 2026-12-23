@@ -7,7 +7,8 @@ rows, so a seat with none reads **UNKNOWN** ("tracker not configured: queue rows
 
 ## Where it is when installed
 
-The script is `scripts/seat-tasks-bd` inside the installed `@openrig/cli` package, executable and run by `node` through its shebang:
+The script is `scripts/seat-tasks-bd` inside the installed `@openrig/cli` package, executable and run by `node` through its shebang. It only starts `scripts/seat-tasks-bd.mjs` beside it, which holds the program, so point
+`seat_tasks.command` at the installed path (or a symlink to it) and never at a copy of the one file:
 
 ```sh
 SEAT_TASKS_BD="$(npm root -g)/@openrig/cli/scripts/seat-tasks-bd"   # the global install the `rig` on PATH came from
