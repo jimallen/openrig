@@ -36,6 +36,9 @@ export const OPENRIG_CODE_EXEC_TOOL_SPEC: CodeModeMcpToolSpec = {
     'ws.readText(path: string) — read one file; example: await ws.readText("README.md")\n' +
     'ws.listFiles(dir?: string) — list files; example: await ws.listFiles(".")\n' +
     'ws.grep(pattern: string, dir?: string) — search files; example: await ws.grep("needle", ".")\n' +
+    'ws.listFiles gives at most 2000 files and ws.grep at most 500 matches, from files up to 256 KiB. When one stopped at a limit or passed ' +
+    'something over, the result has incompleteReads beside the value: truncated and limit, and what was skipped by reason. ' +
+    'With truncated true, name a smaller directory.\n' +
     'ws.gitRead(args: string[]) — read confined git state; example: await ws.gitRead(["status", "--porcelain"]); it takes one array of string arguments, ' +
     'status needs --porcelain or -s (the long format is not read), and it reads the repository of the seat, ' +
     'or the one a leading -C names: ["-C", "../../.rig-worktrees/<name>", "log", "--oneline"]\n' +

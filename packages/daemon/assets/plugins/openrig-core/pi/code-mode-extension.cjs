@@ -54,7 +54,10 @@ const TOOL_DEFINITION = {
     "(`ws.readText`, `ws.listFiles`, `ws.grep`, `ws.gitRead`, `ws.rigRead`) to inspect multiple files and git/rig state in one turn. " +
     "Paths start at the seat root; a seat in <repository>/.workspaces/<seat> also reads that repository (../../) and its .rig-worktrees " +
     "trees. `ws.gitRead` takes one array of string arguments, for example ['status', '--porcelain'], with an optional leading " +
-    "`-C <repository or tree>`; status needs --porcelain or -s (the long format is not read).",
+    "`-C <repository or tree>`; status needs --porcelain or -s (the long format is not read). " +
+    "`ws.listFiles` gives at most 2000 files and `ws.grep` at most 500 matches, from files up to 256 KiB. When one stopped at a limit or " +
+    "passed something over, the result has incompleteReads beside the value: truncated and limit, and what was skipped by reason. " +
+    "With truncated true, name a smaller directory.",
   parameters: {
     type: "object",
     properties: {

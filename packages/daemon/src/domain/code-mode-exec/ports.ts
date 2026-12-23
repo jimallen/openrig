@@ -23,6 +23,8 @@ export {
   type WorkerSandboxGrant,
 } from "./policy.js";
 
+export { ReadCoverage, type IncompleteRead, type ReadLimit, type SkipReason } from "./read-coverage.js";
+
 export { isAtOrUnder, isRepositoryCopiesDir, isRigWorktreePath, repositoryOfSeatLayout, seatGitCall } from "./seat-repository.js";
 
 export {
@@ -78,6 +80,8 @@ export {
 
 export { codeModeCallEvidence, type CodeModeCallEvidence } from "./call-evidence.js";
 
+import type { IncompleteRead } from "./read-coverage.js";
+
 export interface CodeModeExecRequest {
   readonly code: string;
   readonly workspaceRoot: string;
@@ -87,6 +91,8 @@ export interface CodeModeExecRequest {
 export type CodeModeExecResult =
   | {
       readonly ok: true;
+      /** Listings and searches that stopped at a limit or passed something over, in call order; absent when every one was whole. */
+      readonly incompleteReads?: readonly IncompleteRead[] | undefined;
       readonly value: unknown;
       readonly logs: readonly string[];
       readonly truncated: boolean;

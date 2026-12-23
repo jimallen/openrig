@@ -18,6 +18,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import {
   CODE_MODE_LIMITS,
+  ReadCoverage,
   buildWorkerEnvironmentGrant,
   buildWorkerSandboxGrant,
   capCodeModeExecOutput,
@@ -35,6 +36,7 @@ import {
   type CodeModeExecRequest,
   type CodeModeExecResult,
   type CodeModeExecutorPort,
+  type IncompleteRead,
   type WorkerSandboxGrant,
 } from "../domain/code-mode-exec/ports.js";
 import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
@@ -353,6 +355,8 @@ export function listWorkspaceFilesC4(
   rawRelDir = ".",
   /** Directories (relative to the root) a walk passes over unless it starts there. */
   isLeftOut: (relativeDir: string) => boolean = () => false,
+  /** Told of the limit the walk stopped at and of what it passed over. */
+  coverage: ReadCoverage = new ReadCoverage(),
 ): string[] {
   const startDir = walkSafePathUnderRoot(workspaceRootReal, rawRelDir, true);
   const startStat = fs.lstatSync(startDir);
@@ -361,26 +365,44 @@ export function listWorkspaceFilesC4(
   }
   const results: string[] = [];
   const stack: string[] = [startDir];
-  while (results.length < CODE_MODE_LIMITS.maxListEntries) {
+  // At the limit the walk goes on only until it meets one more file: that file is what makes the listing incomplete.
+  let full = false;
+  while (!full) {
     const current = stack.pop();
     if (current === undefined) break;
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(current, { withFileTypes: true });
     } catch {
+      coverage.skip("unreadable");
       continue;
     }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const ent of entries) {
-      if (results.length >= CODE_MODE_LIMITS.maxListEntries) break;
-      if (isSkippedWorkspaceDir(ent.name) || isSecretPathSegment(ent.name)) continue;
-      if (ent.isSymbolicLink()) continue;
-      const full = path.join(current, ent.name);
-      const check = validateWorkspaceRelativePath(workspaceRootReal, full, path.relative(workspaceRootReal, full));
-      if (!check.ok) continue;
+      if (ent.name === ".git") continue; // repository data, never part of a listing
+      if (ent.isSymbolicLink()) {
+        coverage.skip("symbolic_link");
+        continue;
+      }
+      if (isSkippedWorkspaceDir(ent.name)) {
+        coverage.skip("excluded_directory");
+        continue;
+      }
+      const entryPath = path.join(current, ent.name);
+      const check = validateWorkspaceRelativePath(workspaceRootReal, entryPath, path.relative(workspaceRootReal, entryPath));
+      if (isSecretPathSegment(ent.name) || !check.ok) {
+        coverage.skip("secret_path");
+        continue;
+      }
       if (ent.isDirectory()) {
-        if (!isLeftOut(check.relativePath)) stack.push(full);
+        if (isLeftOut(check.relativePath)) coverage.skip("excluded_directory");
+        else stack.push(entryPath);
       } else if (ent.isFile()) {
+        if (results.length >= CODE_MODE_LIMITS.maxListEntries) {
+          coverage.stoppedAt("files", CODE_MODE_LIMITS.maxListEntries);
+          full = true;
+          break;
+        }
         results.push(check.relativePath);
       }
     }
@@ -399,26 +421,31 @@ export function grepWorkspaceFilesC4(
     darwinAddon?: DarwinHeldDirAddon | null | undefined;
     isLeftOut?: ((relativeDir: string) => boolean) | undefined;
   },
+  coverage: ReadCoverage = new ReadCoverage(),
 ): { file: string; line: number; text: string }[] {
   const patternCheck = validateGrepPattern(pattern);
   if (!patternCheck.ok) {
     throw new Error(patternCheck.reason);
   }
   const re = patternCheck.regex;
-  const files = listWorkspaceFilesC4(workspaceRootReal, rawRelDir, opts?.isLeftOut);
+  const files = listWorkspaceFilesC4(workspaceRootReal, rawRelDir, opts?.isLeftOut, coverage);
   const matches: { file: string; line: number; text: string }[] = [];
   for (const rel of files) {
-    if (matches.length >= CODE_MODE_LIMITS.maxGrepMatches) break;
     let text: string;
     try {
       text = readWorkspaceFileC4(workspaceRootReal, rel, opts);
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("file_too_large")) coverage.skipTooLarge(rel);
+      else coverage.skip("unreadable");
       continue;
     }
     const lines = text.split("\n");
     for (const [idx, line] of lines.entries()) {
-      if (matches.length >= CODE_MODE_LIMITS.maxGrepMatches) break;
       if (re.test(line)) {
+        if (matches.length >= CODE_MODE_LIMITS.maxGrepMatches) {
+          coverage.stoppedAt("matches", CODE_MODE_LIMITS.maxGrepMatches);
+          return matches;
+        }
         matches.push({ file: rel, line: idx + 1, text: line.slice(0, CODE_MODE_LIMITS.maxGrepLineChars) });
       }
     }
@@ -620,6 +647,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
 
       let settled = false;
       let bridgeCalls = 0;
+      const incompleteReads: IncompleteRead[] = [];
       const stderrChunks: Buffer[] = [];
 
       const finish = (result: CodeModeExecResult): void => {
@@ -660,6 +688,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
           if (msg["ok"] === true) {
             finish({
               ok: true,
+              ...(incompleteReads.length > 0 ? { incompleteReads } : {}),
               value: capped.value,
               logs: capped.logs,
               truncated: capped.truncated,
@@ -688,7 +717,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
             return;
           }
           const remainingMs = Math.max(100, deadlineAt - Date.now());
-          void this.handleBridgeRequest(workspaceRootReal, repository, ownedRoots, kind, payload, remainingMs)
+          void this.handleBridgeRequest(workspaceRootReal, repository, ownedRoots, kind, payload, remainingMs, (read) => { incompleteReads.push(read); })
             .then((value) => {
               if (!settled && child.connected) child.send({ type: "bridge_res", id, ok: true, value });
             })
@@ -751,6 +780,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
     kind: unknown,
     payload: Record<string, unknown>,
     remainingMs: number,
+    onIncomplete: (read: IncompleteRead) => void,
   ): Promise<unknown> {
     const c4Opts = { platform: this.platform, readlinkSync: this.readlinkSync, darwinAddon: this.darwinAddon };
     const rootFor = (input: string): { root: string; target: string } => {
@@ -778,7 +808,11 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         const relDir = payload["relDir"];
         if (relDir !== undefined && typeof relDir !== "string") throw new Error("listFiles requires a string directory");
         const { root, target } = rootFor(relDir ?? ".");
-        return listWorkspaceFilesC4(root, target, isLeftOutOf(root)).map((entry) => fromRoot(root, entry));
+        const coverage = new ReadCoverage();
+        const files = listWorkspaceFilesC4(root, target, isLeftOutOf(root), coverage).map((entry) => fromRoot(root, entry));
+        const report = coverage.report("listFiles", relDir ?? ".", files.length, (file) => fromRoot(root, file));
+        if (report !== null) onIncomplete(report);
+        return files;
       }
       case "grep": {
         const pattern = payload["pattern"];
@@ -786,7 +820,11 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         if (typeof pattern !== "string") throw new Error("grep requires a string pattern");
         if (relDir !== undefined && typeof relDir !== "string") throw new Error("grep relDir must be a string");
         const { root, target } = rootFor(relDir ?? ".");
-        return grepWorkspaceFilesC4(root, pattern, target, { ...c4Opts, isLeftOut: isLeftOutOf(root) }).map((hit) => ({ ...hit, file: fromRoot(root, hit.file) }));
+        const coverage = new ReadCoverage();
+        const hits = grepWorkspaceFilesC4(root, pattern, target, { ...c4Opts, isLeftOut: isLeftOutOf(root) }, coverage).map((hit) => ({ ...hit, file: fromRoot(root, hit.file) }));
+        const report = coverage.report("grep", relDir ?? ".", hits.length, (file) => fromRoot(root, file));
+        if (report !== null) onIncomplete(report);
+        return hits;
       }
       case "gitRead": {
         const args = payload["args"];

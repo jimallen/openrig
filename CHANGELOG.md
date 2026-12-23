@@ -10,6 +10,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Code Mode says when a listing or a search is incomplete (workspaces-q7124)
+
+- Symptom: `ws.listFiles` stops at 2000 files and `ws.grep` at 500 matches, and `ws.grep` searches only the files that listing holds and none over 256 KiB. Nothing in the result said so, so a seat reported 2000 files for a folder of 2433 and 5 matches where there were 9, both as complete.
+- Now the `openrig_code_exec` result has `incompleteReads` beside `value` when a listing or a search was cut or passed something over: `truncated`, the `limit` it stopped at, how many entries were skipped by reason (an excluded folder, a secret path, a symbolic link, too large, unreadable), and the first three files that were too large to search. It is there whatever the script returns.
+- `truncated: true` means there is more. A read that only passed something over, such as `node_modules`, says `truncated: false`. A run whose reads were whole has no such field.
+- The lists a script gets, and the limits, are unchanged. Skipped secret paths are counted and never named.
+
 ### `rig ps` and `rig seat queued` say why a seat holds messages (workspaces-wdrmu)
 
 - Symptom: `rig ps` showed only `21 held, oldest 2h40m` for a seat whose Claude process OpenRig had not launched, so nobody looking there saw that the seat needed a relaunch. `rig seat queued` showed the raw code `long_no_socket (socket: seat_lacks_accept_setting)` with no meaning.
