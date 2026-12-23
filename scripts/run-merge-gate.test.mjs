@@ -1,6 +1,6 @@
 import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -892,7 +892,70 @@ test("workspaces-r5ix2 review F1: census fails while a shard is red, even when e
   }
 });
 
-test("workspaces-r5ix2 review F1: a stage killed before it records its exit leaves no exit marker, never an earlier attempt's 0", () => {
+/**
+ * Spawn a stage, wait until the new attempt clears any prior exit marker and writes `expectedLine`
+ * to its log, then SIGKILL its process group and return the exit signal.
+ * @param {string} wt
+ * @param {string} logs
+ * @param {string} stage
+ * @param {string} expectedLine
+ * @param {NodeJS.ProcessEnv} envExtra
+ * @returns {Promise<NodeJS.Signals | null>}
+ */
+async function killStageAfterLog(wt, logs, stage, expectedLine, envExtra) {
+  const exitFile = join(logs, `${stage}.exit`);
+  const logFile = join(logs, `${stage}.log`);
+  const child = spawn("bash", [SCRIPT, "--stage", stage, "--worktree", wt, "--log-dir", logs, "--workers", "6"], {
+    detached: true,
+    stdio: "ignore",
+    env: {
+      PATH: process.env["PATH"] ?? "",
+      HOME: process.env["HOME"] ?? "",
+      ...envExtra,
+    },
+  });
+  /** @type {{ done: boolean; code: number | null; signal: NodeJS.Signals | null }} */
+  const state = { done: false, code: null, signal: null };
+  /** @type {Promise<NodeJS.Signals | null>} */
+  const exitPromise = new Promise((resolveExit, rejectExit) => {
+    child.once("error", rejectExit);
+    child.once("exit", (code, signal) => {
+      state.done = true;
+      state.code = code;
+      state.signal = signal;
+      resolveExit(signal);
+    });
+  });
+  const killGroup = () => {
+    if (child.pid === undefined) return;
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // already exited
+    }
+  };
+  const deadline = Date.now() + 30_000;
+  try {
+    for (;;) {
+      if (state.done) {
+        assert.fail(`stage ${stage} exited before logging ${JSON.stringify(expectedLine)} (code=${String(state.code)}, signal=${String(state.signal)})`);
+      }
+      if (!existsSync(exitFile) && existsSync(logFile) && readFileSync(logFile, "utf8").includes(expectedLine)) {
+        break;
+      }
+      if (Date.now() >= deadline) {
+        assert.fail(`timed out waiting for ${stage}.log to contain ${JSON.stringify(expectedLine)}`);
+      }
+      await new Promise((resolveWait) => { setTimeout(resolveWait, 20); });
+    }
+    killGroup();
+    return await exitPromise;
+  } finally {
+    killGroup();
+  }
+}
+
+test("workspaces-r5ix2 review F1: a stage killed before it records its exit leaves no exit marker, never an earlier attempt's 0", async () => {
   const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-killed-"));
   try {
     const { wt } = makeFixtureRepo(root, ["a-census.test.ts", "b-census.test.ts"]);
@@ -901,13 +964,13 @@ test("workspaces-r5ix2 review F1: a stage killed before it records its exit leav
     daemonStage(wt, logs, "suite-daemon-2", " ✓ test/b-census.test.ts (1 test) 5ms\n");
     assert.equal(runStage(wt, logs, "census").status, 0);
     assert.equal(readFileSync(join(logs, "suite-daemon-1.exit"), "utf8"), "0\n");
-    // the resumed shard is killed as an EDG step timeout kills it: SIGKILL, before the stage writes anything more
-    const killed = spawnSync("bash", [SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", logs, "--workers", "6"], {
-      encoding: "utf8", timeout: 1500, killSignal: "SIGKILL",
+    // the resumed shard is killed as an EDG step timeout kills it: SIGKILL, only after this attempt has logged its census file
+    const attemptLine = " ✓ test/a-census.test.ts (1 test) 6ms";
+    const killedSignal = await killStageAfterLog(wt, logs, "suite-daemon-1", attemptLine, {
       // it has already logged its census file, so only the missing exit marker can fail the census
-      env: { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "", MERGE_GATE_DAEMON_CMD: "printf ' ✓ test/a-census.test.ts (1 test) 5ms\\n'; sleep 4" },
+      MERGE_GATE_DAEMON_CMD: `printf '${attemptLine}\\n'; exec sleep 60`,
     });
-    assert.equal(killed.signal, "SIGKILL");
+    assert.equal(killedSignal, "SIGKILL");
     assert.equal(existsSync(join(logs, "suite-daemon-1.exit")), false);
     assert.match(readFileSync(join(logs, "suite-daemon-1.log"), "utf8"), /test\/a-census\.test\.ts/);
     const census = runStage(wt, logs, "census");
