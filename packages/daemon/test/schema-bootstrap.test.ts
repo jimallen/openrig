@@ -3,6 +3,9 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+// workspaces-0ixxx: imported statically, so vitest transforms the daemon's module graph while it collects this file. Imported inside T9
+// it was transformed inside T9's 20 s budget: 17-19 s of transform under a gate's load (review-347), and the test timed out.
+import { createDaemon } from "../src/startup.js";
 import { must } from "./helpers/must.js";
 
 
@@ -152,7 +155,6 @@ describe("P5-T00: Bootstrap schema", () => {
   // T9: createDaemon applies migration 011
   it("createDaemon applies migration 011 (bootstrap tables + package_installs.bootstrap_id)", async () => {
     db.close();
-    const { createDaemon } = await import("../src/startup.js");
     const { db: daemonDb } = await createDaemon({ dbPath: ":memory:" });
 
     try {
