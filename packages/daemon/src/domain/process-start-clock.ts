@@ -95,6 +95,19 @@ export function sameProcessIdentity(a: ProcessIdentity, b: ProcessIdentity): boo
 }
 
 /**
+ * Whether two readings name one process when either start may be the second `ps` named, because the clock could not date it that once
+ * (`withTrueStartTimes` lets the `ps` start stand). The two seconds then differ by at most CLOCK_START_MAX_AFTER_PS_MS, in whole seconds.
+ * For a reader that looks at live processes again and again. A stored identity is compared with the narrower `sameProcessIdentity`.
+ */
+export function sameProcessWhenClockMayFail(a: { readonly pid: number; readonly startedAt: string }, b: { readonly pid: number; readonly startedAt: string }): boolean {
+  if (a.pid !== b.pid) return false;
+  if (a.startedAt === b.startedAt) return true;
+  const left = instantOfProcessStartStamp(a.startedAt);
+  const right = instantOfProcessStartStamp(b.startedAt);
+  return left !== null && right !== null && Math.abs(left - right) <= Math.floor(CLOCK_START_MAX_AFTER_PS_MS / 1000) * 1000;
+}
+
+/**
  * The same rows with each `startedAt` re-dated by the installed clock where it names the same process, to the second it truly began
  * in (the second the stored stamp names: the re-dated start is never finer than the stamp written from it). Rows the clock cannot
  * date, and every row when no clock is installed or it fails, keep the start `ps` named. Never throws.

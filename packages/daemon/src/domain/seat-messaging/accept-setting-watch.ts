@@ -4,13 +4,15 @@
 // Aggregate: the watch, which holds one verdict per Claude process. Invariants, owned here:
 //   - a process is judged once: its launch arguments cannot change while it lives, so the full argument table is read only when a new process appears;
 //   - only the one Claude in a seat's own pane is judged. A host runs many other processes of that name (stu: 12, 5 of them without the setting);
-//   - nothing is reported on doubt: a pane that shows no single Claude, and arguments that could not be read, are no verdict;
+//   - nothing is reported on doubt: a pane that shows no single Claude, and arguments that could not be read, are no verdict, and a verdict is only of
+//     the process it was made for. A start that shifts by up to 2 s is the same process: on Linux it does when the kernel's clock could not be read;
 //   - a process is reported only when it is still there on the next pass, so a short `claude` command in a launching pane is not;
 //   - nothing is reported while native delivery is off: launches leave the setting out then, and no message would use the socket;
 //   - one notice per (process, destination), here and, through the teller's id, across daemon restarts.
 // It decides nothing about delivery: eligibility (claude-native-inbox.ts) still checks every condition on every attempt.
 
 import type { ClaudeLaunchedProcess } from "../native-process-lineage.js";
+import { sameProcessWhenClockMayFail } from "../process-start-clock.js";
 import type { RigId } from "../rig-id.js";
 import { runTimerTask, type TimerHandle, type TimerPort } from "../timer-edge.js";
 
@@ -57,16 +59,20 @@ export interface AcceptSettingWatchDeps {
 
 export const ACCEPT_SETTING_PASS_MS = 60_000;
 
-const keyOf = (process: ClaudeLaunchedProcess): string => `${String(process.pid)}\0${process.startedAt}`;
+/** One process as it was first seen, and whether it carries the setting. */
+interface Judged {
+  readonly process: ClaudeLaunchedProcess;
+  readonly accepts: boolean;
+}
 
 export class AcceptSettingWatch {
   private readonly deps: AcceptSettingWatchDeps;
-  /** Whether each process now in a seat's pane carries the setting, by identity. */
-  private accepting: ReadonlyMap<string, boolean> = new Map();
-  /** The seats whose process lacks it: which process, and whether an earlier pass saw the same one. */
-  private lacking: ReadonlyMap<string, { readonly key: string; readonly confirmed: boolean }> = new Map();
-  /** (process, destination) pairs already carried. */
-  private readonly told: Set<string> = new Set();
+  /** The verdict on each process now in a seat's pane, by pid. */
+  private judged: ReadonlyMap<number, Judged> = new Map();
+  /** The seats whose process lacks the setting: the verdict, and whether an earlier pass saw the same process. */
+  private lacking: ReadonlyMap<string, { readonly verdict: Judged; readonly confirmed: boolean }> = new Map();
+  /** Whom it told about which process. */
+  private readonly told: { readonly process: ClaudeLaunchedProcess; readonly destination: string }[] = [];
   private timer: TimerHandle | null = null;
   private running = false;
 
@@ -100,41 +106,53 @@ export class AcceptSettingWatch {
       const seats = await this.deps.claudes.inPanes();
       await this.judge(seats);
       const before = this.lacking;
-      const now: Map<string, { key: string; confirmed: boolean }> = new Map();
+      const now: Map<string, { verdict: Judged; confirmed: boolean }> = new Map();
       const confirmed: { claude: SeatClaude; process: ClaudeLaunchedProcess }[] = [];
       for (const claude of seats) {
-        if (claude.process === null) continue;
-        const key = keyOf(claude.process);
-        if (this.accepting.get(key) !== false) continue;
-        const again = before.get(claude.seat)?.key === key;
-        now.set(claude.seat, { key, confirmed: again });
-        if (again) confirmed.push({ claude, process: claude.process });
+        const verdict = claude.process === null ? undefined : this.verdictOn(claude.process);
+        if (verdict?.accepts !== false) continue;
+        const again = before.get(claude.seat)?.verdict === verdict;
+        now.set(claude.seat, { verdict, confirmed: again });
+        if (again) confirmed.push({ claude, process: verdict.process });
       }
       this.lacking = now;
       for (const { claude, process } of confirmed) await this.tell(claude, process);
     } catch (error) {
+      // The panes were not seen, so nothing said of them before still stands.
+      this.lacking = new Map();
       this.deps.log?.(`accept setting: the pass failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       this.running = false;
     }
   }
 
-  /** Judges the processes not seen before, and forgets those that left. */
+  private verdictOn(process: ClaudeLaunchedProcess): Judged | undefined {
+    const verdict = this.judged.get(process.pid);
+    return verdict && sameProcessWhenClockMayFail(verdict.process, process) ? verdict : undefined;
+  }
+
+  /** Judges the processes not seen before, and forgets those that left. One whose arguments cannot be read has no verdict and is asked about again. */
   private async judge(seats: readonly SeatClaude[]): Promise<void> {
-    const kept: Map<string, boolean> = new Map();
+    const kept: Map<number, Judged> = new Map();
     const unseen: ClaudeLaunchedProcess[] = [];
     for (const { process } of seats) {
       if (process === null) continue;
-      const known = this.accepting.get(keyOf(process));
-      if (known === undefined) unseen.push(process);
-      else kept.set(keyOf(process), known);
+      const verdict = this.verdictOn(process);
+      if (verdict) kept.set(process.pid, verdict);
+      else unseen.push(process);
     }
-    this.accepting = kept;
+    this.judged = kept;
     if (unseen.length === 0) return;
-    const launchArguments = await this.deps.claudes.argumentsOf(unseen.map((process) => process.pid));
+    let launchArguments: ReadonlyMap<number, string>;
+    try {
+      launchArguments = await this.deps.claudes.argumentsOf(unseen.map((process) => process.pid));
+    } catch (error) {
+      this.deps.log?.(`accept setting: the arguments of ${String(unseen.length)} new process(es) could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
     for (const process of unseen) {
       const text = launchArguments.get(process.pid);
-      if (text !== undefined) kept.set(keyOf(process), this.deps.accepts(text));
+      if (text !== undefined) kept.set(process.pid, { process, accepts: this.deps.accepts(text) });
     }
   }
 
@@ -143,11 +161,10 @@ export class AcceptSettingWatch {
     // A seat is not told about itself: on stu the seat was the Chief of Staff.
     const destinations = chief === null || chief === claude.seat ? [this.deps.human] : [chief, this.deps.human];
     for (const destination of destinations) {
-      const pair = `${keyOf(process)}\0${destination}`;
-      if (this.told.has(pair)) continue;
+      if (this.told.some((note) => note.destination === destination && sameProcessWhenClockMayFail(note.process, process))) continue;
       try {
         await this.deps.teller.tellLacksSetting({ seat: claude.seat, process, destination, toHuman: destination === this.deps.human });
-        this.told.add(pair);
+        this.told.push({ process, destination });
       } catch (error) {
         this.deps.log?.(`seat ${claude.seat}: telling ${destination} that its Claude lacks the accept setting failed: ${error instanceof Error ? error.message : String(error)}`);
       }
