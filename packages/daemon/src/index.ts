@@ -499,6 +499,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         deps.hostInotifyWatch?.start();
         // workspaces-l6g3 (b) — tell the rig when a seat's conversation moved to a Claude background session.
         deps.backgroundHeldSeatNotifier?.start();
+        // workspaces-9oyay — find a running Claude seat launched without the accept setting before a message is sent to it.
+        deps.acceptSettingWatch?.start();
         // workspaces-q0ygw.3.4 (EDG P3e) — origin-polls-far-daemon observer for cross-host --on-receipt continuations.
         deps.edgCrossHostContinuationObserver?.start();
         startPeriodicSnapshotScheduler(deps);
@@ -587,6 +589,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       ["host-memory-watch", () => deps.hostMemoryWatch?.stop()],
       ["host-inotify-watch", () => deps.hostInotifyWatch?.stop()],
       ["background-held-seat-notice", () => deps.backgroundHeldSeatNotifier?.stop()],
+      ["accept-setting-watch", () => deps.acceptSettingWatch?.stop()],
       ["edg-cross-host-continuation-observer", () => deps.edgCrossHostContinuationObserver?.stop()],
       ["periodic-snapshot", () => deps.periodicSnapshotScheduler?.stop()],
       ["gateway", () => deps.gatewaySubsystem?.stop()],

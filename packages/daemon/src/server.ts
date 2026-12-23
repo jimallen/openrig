@@ -329,6 +329,8 @@ export interface AppDeps {
   hostInotifyWatch?: import("./domain/host-inotify-watch-service.js").HostInotifyWatchService;
   /** workspaces-l6g3 (b): tells the rig's Chief of Staff and the operator when a seat's conversation was moved to a Claude background session (its pane gone, a background session in its folder); index.ts starts it after bind and stops it on shutdown. */
   backgroundHeldSeatNotifier?: import("./domain/background-held-seat-notice.js").BackgroundHeldSeatNotifier;
+  /** workspaces-9oyay: finds a running Claude seat launched without the accept setting before a message is sent to it; index.ts starts it after bind and stops it on shutdown. */
+  acceptSettingWatch?: import("./domain/seat-messaging/accept-setting-watch.js").AcceptSettingWatch;
   psProjectionService: PsProjectionService;
   upRouter: UpCommandRouter;
   teardownOrchestrator: RigTeardownOrchestrator;
@@ -922,6 +924,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("outboxHandler", deps.outboxHandler);
     c.set("seatMessages", seatMessages);
     c.set("queuedMessages", deps.queuedMessages);
+    c.set("acceptSettingWatch", deps.acceptSettingWatch);
     c.set("seatRepresentation", deps.seatRepresentation);
     c.set("seatAdmission", deps.seatAdmission);
     c.set("seatPlacement", deps.seatPlacement);

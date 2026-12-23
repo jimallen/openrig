@@ -150,7 +150,7 @@ seatRoutes.get("/queued/:seat", c => {
     if (result.kind === "none") return c.json({ error: "No open message for this seat and ID" }, 404);
     return c.json({ seat, id, body: result.body, redaction: "transcript" });
   }
-  return c.json(listQueued(queued, seat, limit, systemClock));
+  return c.json(listQueued(queued, seat, limit, systemClock, c.get("acceptSettingWatch")?.lacksSetting(seat) === true));
 });
 
 // workspaces-gy8r: every live seat (or one rig's, ?rig=<name>) with the open task that represents it: represented (with the tasks and their

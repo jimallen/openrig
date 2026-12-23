@@ -116,6 +116,8 @@ interface NodeEntryBase {
   seatPosture?: SeatPostureView;
   /** OF-278 — messages waiting for the seat, when that is a wait worth saying: `line` is "3 held, oldest 381m". */
   heldMessages?: { count: number; oldestAt: string; line: string };
+  /** workspaces-9oyay — a running seat whose Claude was launched without the accept setting, unless `heldMessages.line` already says so. */
+  lacksSetting?: { line: string };
   /** OF-286 — a Pi or OMP seat looping on model errors (3 failed requests within 15 min, kept until a turn completes cleanly). Counts in ATTN and
    *  leads the reason; the seat is still working, so its ACTIVITY and sendability are not changed. */
   modelErrorLoop?: { count: number; total: number; since: string; lastAt: string; lastError: string; gaveUpAt?: string; line: string };
@@ -257,6 +259,7 @@ const ALLOWED_NODE_FIELDS = new Set([
   "agentActivity",
   "seatPosture",
   "heldMessages",
+  "lacksSetting",
   "modelErrorLoop",
   "contextUsage",
   "heldReason",
@@ -313,9 +316,14 @@ export function heldNote(n: Pick<NodeEntry, "heldMessages">): string | null {
   return n.heldMessages?.line ?? null;
 }
 
+/** What a seat's messages meet, whatever the seat is doing: the held count, and a Claude without the accept setting (workspaces-9oyay). */
+function messageNotes(n: Pick<NodeEntry, "heldMessages" | "lacksSetting">): (string | null)[] {
+  return [heldNote(n), n.lacksSetting?.line ?? null];
+}
+
 /** The trailing cell's quiet notes, joined: the posture where it explains a silent seat, then the held count. */
-export function quietNote(n: Pick<NodeEntry, "seatPosture" | "heldMessages">): string | null {
-  const notes = [postureNote(n), heldNote(n)].filter((x): x is string => x !== null);
+export function quietNote(n: Pick<NodeEntry, "seatPosture" | "heldMessages" | "lacksSetting">): string | null {
+  const notes = [postureNote(n), ...messageNotes(n)].filter((x): x is string => x !== null);
   return notes.length > 0 ? notes.join("; ") : null;
 }
 
@@ -808,6 +816,7 @@ export function compactNodeProjection(nodes: NodeEntry[]): Record<string, unknow
     // a token budget (ps-compact.test.ts) and idle / unknown postures are what agentActivity already says. --full and --fields carry it whole.
     if (postureNote(n)) compact["seatPosture"] = n.seatPosture;
     if (heldNote(n)) compact["heldMessages"] = n.heldMessages;
+    if (n.lacksSetting) compact["lacksSetting"] = n.lacksSetting;
     // OF-286 — a seat looping on model errors keeps its ACTIVITY (it is still working); the loop is its own field.
     if (n.modelErrorLoop) compact["modelErrorLoop"] = n.modelErrorLoop;
     // held/attention reason (short) when present.
@@ -1395,7 +1404,7 @@ async function handleNodes(
     for (const n of humanList) {
       // OF-278: a seat that needs input is the seat messages wait behind, so its held count joins the reason instead of being hidden by it.
       const other = missingSessionGuidance(n, adviceRigs) ?? (needsOtherAttention(n) || hasCurrentUsageLimit(n)
-        ? [n.latestError ? truncate(n.latestError, 40) : n.agentActivity?.reason ?? "—", heldNote(n)].filter((x): x is string => x !== null).join("; ")
+        ? [n.latestError ? truncate(n.latestError, 40) : n.agentActivity?.reason ?? "—", ...messageNotes(n)].filter((x): x is string => x !== null).join("; ")
         : n.codeModeDrift?.state === "drifted" ? "code_mode DRIFT" : quietNote(n) ?? "—");
       // OF-286: a seat looping on model errors leads with that line (count, last error, since); what else it carries follows.
       const reason = n.runtimeSupport === "unsupported" ? `unsupported runtime: ${n.runtime ?? "unknown"}` : n.modelErrorLoop && !missingSessionGuidance(n, adviceRigs) ? [n.modelErrorLoop.line, other === "—" ? null : other].filter((x): x is string => x !== null).join("; ") : other;

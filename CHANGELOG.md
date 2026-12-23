@@ -10,6 +10,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A Claude seat launched without the accept setting is found before a message is sent to it (workspaces-9oyay)
+
+- Symptom: OpenRig noticed a running Claude seat without the accept setting only when a long message to it could not go. With nothing waiting, nobody was told. Such a seat takes short messages by paste, but a long one waits 5 minutes and then goes in parts.
+- Now the daemon looks once a minute at the Claude in each running seat's own pane. One that lacks the setting on two looks in a row is shown in `rig ps` (`lacksSetting` in `--json`), whether or not a message waits. `rig seat queued` gives the full text and the relaunch command, also when nothing is queued.
+- The rig's Chief of Staff and the human inbox get one notice per Claude process. A Chief of Staff is not told about its own seat.
+- It reports a seat however it was launched, and nothing while `transport.native_claude` is off. A pane or a process that cannot be read is never reported.
+
 ### Merged trees are no longer kept over copies and build products of a tracked source (workspaces-5k4o4)
 
 - Symptom: `rig worktree gc` kept a merged tree for good as `secret-looking-ignored-file` because of files such as `CredentialSourcePolicy.o`, or copies of `CredentialSourcePolicy.swift` in an ignored build folder. The check went by name only.

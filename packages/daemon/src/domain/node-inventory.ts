@@ -1133,7 +1133,7 @@ export async function attachAgentActivity(
     tmuxAdapter: SessionTransportTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
   host: Pick<HostEnvironment, "hostKind">;
-    activityStore?: (Pick<AgentActivityStore, "getLatestForNode"> & Partial<Pick<AgentActivityStore, "openToolCalls" | "heldMessagesFor" | "modelErrorLoopFor">>) | undefined;
+    activityStore?: (Pick<AgentActivityStore, "getLatestForNode"> & Partial<Pick<AgentActivityStore, "openToolCalls" | "heldMessagesFor" | "lacksSettingFor" | "modelErrorLoopFor">>) | undefined;
     /** 5b82324b — the cached STRUCTURAL pane observation (SeatStructuralActivityService). READ-only
      *  and capture-FREE: lifts structural motion into the ACTIVITY signal on the DEFAULT path so a
      *  live hook-less/stale-hook seat stops rendering as `unknown`. Absent = the pre-5b behavior. */
@@ -1426,8 +1426,9 @@ export async function attachAgentActivity(
       : deps.activityStore?.openToolCalls?.({ sessionName: entry.canonicalSessionName }) ?? [];
     const seatPosture = await refineSeatPosture(deriveSeatPosture(hook, runtime, sampledAt, openCalls), runtime, entry.canonicalSessionName ?? "", deps.seatTerminalStatus, sampledAt);
     const heldMessages = deps.activityStore?.heldMessagesFor?.(entry.canonicalSessionName ?? "", sampledAt) ?? undefined;
+    const lacksSetting = deps.activityStore?.lacksSettingFor?.(entry.canonicalSessionName ?? "", sampledAt) ?? undefined;
     const modelErrorLoop = deps.activityStore?.modelErrorLoopFor?.(entry.canonicalSessionName ?? "", runtime, sampledAt) ?? undefined;
-    return { ...attached, seatPosture, ...(heldMessages ? { heldMessages } : {}), ...(modelErrorLoop ? { modelErrorLoop } : {}) };
+    return { ...attached, seatPosture, ...(heldMessages ? { heldMessages } : {}), ...(lacksSetting ? { lacksSetting } : {}), ...(modelErrorLoop ? { modelErrorLoop } : {}) };
   }));
 }
 

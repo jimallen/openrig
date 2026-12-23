@@ -7,7 +7,9 @@ import { shellWord } from "../active-occupant.js";
 import type { BlockedSeatNote, BlockedSeatTeller } from "./blocked-seat-notice.js";
 import type { RunnerHeldEscalationNote, RunnerHeldEscalationStage, RunnerHeldEscalationTeller } from "./runner-held-escalation.js";
 import { socketRefusalNote } from "./endpoint-lost.js";
-import { blockedSeatFields, returnedMessageFields } from "./sender-notice-fields.js";
+import type { LacksSettingNote, LacksSettingTeller } from "./accept-setting-watch.js";
+import { blockedHeadText, LACKS_SETTING, relaunchCommandOf } from "./blocked-head.js";
+import { blockedSeatFields, oneLine, returnedMessageFields, type SenderNoticeFields } from "./sender-notice-fields.js";
 
 // workspaces-f34: the better-sqlite3-backed DbSeatDirectory (the SeatDirectory port's persistence adapter) moved to
 // src/adapters/sqlite-seat-directory-repository.ts, so this domain module no longer names Database. GuardHeldMessages and QueueSenderReturn stay
@@ -121,10 +123,22 @@ export class QueueRunnerHeldEscalationTeller implements RunnerHeldEscalationTell
 }
 
 /** The blocked-seat notice as a queue item from the daemon: a sender's item wakes it, the human inbox's is read, not woken. */
-export class QueueBlockedSeatTeller implements BlockedSeatTeller {
+export class QueueBlockedSeatTeller implements BlockedSeatTeller, LacksSettingTeller {
   private readonly queue: Pick<QueueRepository, "create">;
   constructor(queue: Pick<QueueRepository, "create">) {
     this.queue = queue;
+  }
+
+  /** workspaces-9oyay: the seat takes no message by socket, whether or not one waits. One item per (process, destination). */
+  async tellLacksSetting(note: LacksSettingNote): Promise<void> {
+    if (!note.toHuman && !hasReturnQueue(note.destination)) return;
+    const process = `Claude process ${String(note.process.pid)}, started ${note.process.startedAt}`;
+    const body = `${note.seat} (${process}): ${blockedHeadText(LACKS_SETTING)}.\nRelaunch it: ${relaunchCommandOf(note.seat)}\n`
+      + `That stops the conversation there and starts a blank one. See what it would do first: add --plan. What waits for it now: rig seat queued ${note.seat}`;
+    await this.file({
+      qitemId: blockedSeatQitemId(`${note.seat}\0${process}`, note.destination), destination: note.destination, toHuman: note.toHuman, body,
+      summary: `${oneLine(note.seat)}: ${LACKS_SETTING.short}`, evidenceRef: `seat-messaging ${process} on ${note.seat}`,
+    });
   }
 
   async tell(note: BlockedSeatNote): Promise<void> {
@@ -132,15 +146,21 @@ export class QueueBlockedSeatTeller implements BlockedSeatTeller {
     const why = `${note.pauseReason}${socketRefusalNote(note.socketRefusal)}`;
     const body = `${String(note.open)} message(s) to ${note.seat} are waiting: its head (${note.headId}, accepted ${note.since}) is paused: ${why}, and the rest wait behind it. `
       + `Nothing is lost: each text stays on its row and goes when the seat can take it. See them with: rig seat queued ${note.seat}`;
+    await this.file({
+      qitemId: blockedSeatQitemId(note.headId, note.destination), destination: note.destination, toHuman: note.toHuman, body,
+      ...blockedSeatFields({ seat: note.seat, open: note.open, why, headId: note.headId }),
+    });
+  }
+
+  private async file(item: SenderNoticeFields & { readonly qitemId: QitemId; readonly destination: string; readonly toHuman: boolean; readonly body: string }): Promise<void> {
     try {
       await this.queue.create({
-        qitemId: blockedSeatQitemId(note.headId, note.destination), sourceSession: "daemon@kernel", destinationSession: note.destination,
-        tags: ["seat-messaging:blocked"], body,
-        ...blockedSeatFields({ seat: note.seat, open: note.open, why, headId: note.headId }),
-        ...(note.toHuman ? { nudge: false } : {}),
+        qitemId: item.qitemId, sourceSession: "daemon@kernel", destinationSession: item.destination,
+        tags: ["seat-messaging:blocked"], body: item.body, summary: item.summary, evidenceRef: item.evidenceRef,
+        ...(item.toHuman ? { nudge: false } : {}),
       });
     } catch (error) {
-      // A sender on a rig this host does not know: the queue refuses before it writes, so a later pass would be refused the same way.
+      // A destination on a rig this host does not know: the queue refuses before it writes, so a later pass would be refused the same way.
       if (error instanceof QueueRepositoryError && error.code === "unknown_destination_rig") return;
       throw error;
     }

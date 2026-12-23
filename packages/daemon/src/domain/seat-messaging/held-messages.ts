@@ -1,6 +1,6 @@
 import type { Instant } from "../time-values.js";
 import { shellWord } from "../active-occupant.js";
-import { blockedHead } from "./blocked-head.js";
+import { blockedHead, LACKS_SETTING } from "./blocked-head.js";
 import type { SeatMessages, StoredMessage } from "./message-store.js";
 
 // OF-278 — what a person or a sending peer may be told about messages that wait for a seat. On 2026-11-07 seven rig messages sat for
@@ -38,6 +38,11 @@ export function describeHeld(
   const blocked = waiting?.head ? blockedHead(waiting.head) : null;
   const why = waiting === null || blocked === null ? "" : `: ${blocked.short}, see rig seat queued ${shellWord(waiting.seat)}`;
   return { count: open.open, oldestAt: new Date(acceptedMs).toISOString(), line: `${String(open.open)} held, oldest ${formatHeldAge(ageMs)}${why}` };
+}
+
+/** What a roster row says of a seat whose Claude lacks the accept setting, or null when the held line beside it already says it. */
+export function lacksSettingNote(seat: string, held: HeldMessages | null): { line: string } | null {
+  return held?.line.includes(LACKS_SETTING.short) ? null : { line: `${LACKS_SETTING.short}, see rig seat queued ${shellWord(seat)}` };
 }
 
 /** The held reading of one seat from the store. The head is read only when something is open, so a seat with nothing waiting costs one query. */

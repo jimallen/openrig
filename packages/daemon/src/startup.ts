@@ -165,6 +165,8 @@ import { piSeatRunner } from "./adapters/runner-seat-files.js";
 import { MessageObligations, NO_SEAT_MESSAGING_PORTS } from "./domain/seat-messaging/pump-ports.js";
 import { GuardHeldMessages, QueueBlockedSeatTeller, QueueRunnerHeldEscalationTeller, QueueSenderReturn } from "./domain/seat-messaging/seat-directory.js";
 import { BlockedSeatNotices } from "./domain/seat-messaging/blocked-seat-notice.js";
+import { AcceptSettingWatch } from "./domain/seat-messaging/accept-setting-watch.js";
+import { SeatClaudeProcesses } from "./adapters/seat-claude-processes.js";
 import { RunnerHeldEscalations } from "./domain/seat-messaging/runner-held-escalation.js";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "./domain/gateway/destination-resolver.js";
 import { DbSeatDirectory } from "./adapters/sqlite-seat-directory-repository.js";
@@ -312,7 +314,7 @@ import { SqliteCompactionStageStore } from "./adapters/sqlite-compaction-stage-s
 import { daemonOutboxIdAuthority, labelForTmuxSend } from "./domain/outbox-handler.js";
 import { MessageStore, OutboxHandler } from "./adapters/sqlite-outbox-entries.js";
 import type { OutboxPorts } from "./domain/outbox-ports.js";
-import { ClaudeNativeInbox } from "./domain/claude-native-inbox.js";
+import { ACCEPT_SETTING_ARGV_FRAGMENT, ClaudeNativeInbox } from "./domain/claude-native-inbox.js";
 import { SqliteNativeEndpoints } from "./adapters/sqlite-native-endpoints.js";
 import { nativeClaudeFlag } from "./domain/provider/claude/native-claude-setting.js";
 import { settingsFileSignature } from "./adapters/node-settings-signature.js";
@@ -805,6 +807,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // (test/process-table-wiring.test.ts proves each production construction names its dependency).
   const processTable = createNodeProcessTable();
   const nativeListProcesses = nativeProcessListerOf(processTable);
+  const listProcessArguments = nativeInboxListerOf(processTable);
   const lenientListProcesses = () => defaultListProcesses(processTable);
   const resolveHomeByPid = homeResolverOf(processTable);
   // 43k2.68: a Codex process's own Codex home (its CODEX_HOME, else its HOME/.codex), for every read of its thread by pid.
@@ -1101,7 +1104,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const outboxPorts: OutboxPorts = { outbox: outboxHandlerInstance, seatMessages, seatDirectory };
   // OF-278: the questions seats put to the human, and the messages that wait behind them.
   const { SqliteSeatQuestionStore } = await import("./adapters/seat-question-store.js");
-  const { heldMessagesOf } = await import("./domain/seat-messaging/held-messages.js");
+  const { heldMessagesOf, lacksSettingNote } = await import("./domain/seat-messaging/held-messages.js");
   const seatQuestionStore = new SqliteSeatQuestionStore(db);
   // Each consumer registers its own (S4), before the pump starts.
   const messageObligations = new MessageObligations();
@@ -1984,6 +1987,21 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OF-278: the questions seats put to the human. The store settles them from the seat's own activity (an AskUserQuestion
   // PostToolUse is an answer; the end of the turn abandons what waited).
   const { SeatQuestionService, activityBackedPorts, queueTeller, settleQuestionsOnActivity } = await import("./domain/seat-question-policy.js");
+  // workspaces-9oyay: a running Claude seat launched without the accept setting is found by looking, not by the first message to it; index.ts starts it
+  // after bind and stops it on shutdown.
+  const acceptSettingWatch = new AcceptSettingWatch({
+    claudes: new SeatClaudeProcesses({
+      inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory), tmux: tmuxAdapter,
+      listProcesses: nativeListProcesses, listArguments: listProcessArguments,
+    }),
+    enabled: nativeClaudeEnabled, accepts: (launchArguments) => launchArguments.includes(ACCEPT_SETTING_ARGV_FRAGMENT),
+    teller: new QueueBlockedSeatTeller(queueRepoInstance), human: LOCAL_HUMAN_INBOX_ADDRESS, timers: nodeTimerPort,
+    chiefOfStaff: (rigId) => {
+      const chief = rigChiefOfStaff(rigTopologyFacts, rigId);
+      return chief.ok ? chief.session : null;
+    },
+    log: (line) => { console.warn("[seat-messaging] " + line); },
+  });
   const agentActivityStore = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
     clock: systemClock,
@@ -1992,6 +2010,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     isRegisteredOccupantGeneration: (nodeId, generation) =>
       sessionRecords.generationRegisteredOn(nodeId, generation),
     heldMessages: (sessionName, now) => heldMessagesOf(seatMessages, sessionName, now.getTime()),
+    lacksSetting: (sessionName, now) => acceptSettingWatch.lacksSetting(sessionName) ? lacksSettingNote(sessionName, heldMessagesOf(seatMessages, sessionName, now.getTime())) : null,
     // OF-286: the model-error flag a Pi or OMP seat's runner publishes (its sidecar), for the `rig ps` marker. Each runtime reads its own state root.
     modelErrorLoop: (sessionName) => piAdapter.modelErrorLoop(sessionName),
     onActivityRecorded: settleQuestionsOnActivity(seatQuestionStore, systemClock),
@@ -2492,7 +2511,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const pane = (await tmuxAdapter.listPanes(session))[0];
       return pane ? tmuxAdapter.getPanePid(pane.id) : null;
     },
-    listProcesses: nativeInboxListerOf(processTable),
+    listProcesses: listProcessArguments,
     socketExists,
     write: (path, lines) => writeSocketLines(path, lines),
     fileIncludes: (path, needle) => transcriptHasPrompt(path, needle) === true,
@@ -2618,6 +2637,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     hostInotifyWatch,
     // workspaces-l6g3 (b): told when a seat's conversation moved to a Claude background session; index.ts starts and stops it.
     backgroundHeldSeatNotifier,
+    acceptSettingWatch,
     // OPR.0.4.4.21 — agentActivity feeds the rig-rollup attention
     // predicate's needs_input signal (synchronous events lookup only).
     psProjectionService: new PsProjectionService({ clock: systemClock, facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore }),

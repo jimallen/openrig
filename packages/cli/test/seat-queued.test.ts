@@ -95,6 +95,11 @@ describe("rig seat queued", () => {
     ]);
   });
 
+  it("a seat with nothing queued still says why messages to it would wait, and the command (workspaces-9oyay)", async () => {
+    await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, total: 0, items: [], blocked: "its Claude cannot be sent to", relaunchCommand: "rig seat launch dev@my-rig" } });
+    expect(out.join("\n").split("\n").slice(0, 3)).toEqual(["dev@my-rig: nothing queued.", "  Blocked: its Claude cannot be sent to.", "  Relaunch it: rig seat launch dev@my-rig"]);
+  });
+
   it("a listing with a cause and no command prints the cause alone; one with neither prints neither (workspaces-wdrmu)", async () => {
     await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, blocked: "its terminal is not running. They go when the seat is back" } });
     expect(out.join("\n")).toContain("  Blocked: its terminal is not running. They go when the seat is back.");

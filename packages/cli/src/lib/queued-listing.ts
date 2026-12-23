@@ -72,6 +72,17 @@ function label(item: QueuedItemView): string {
   return "";
 }
 
+/** Why messages to the seat wait or would wait, and the command that ends it; empty when the daemon says nobody has to act. */
+function blockedLines(view: QueuedListingView): string[] {
+  const lines: string[] = [];
+  if (view.blocked) lines.push(`  Blocked: ${view.blocked}.`);
+  if (view.relaunchCommand) {
+    lines.push(`  Relaunch it: ${view.relaunchCommand}`);
+    lines.push("  That stops the conversation there and starts a blank one, which the waiting messages go to. See what it would do first: add --plan.");
+  }
+  return lines;
+}
+
 export function formatQueuedListing(view: QueuedListingView, nowMs: number = Date.now()): string[] {
   const items = Array.isArray(view.items) ? view.items : [];
   // An empty list from a name this host does not know is not "nothing queued": the name may be wrong, so it says so.
@@ -79,14 +90,10 @@ export function formatQueuedListing(view: QueuedListingView, nowMs: number = Dat
   if (items.length === 0) {
     return [!view.knownSeat
       ? `${view.seat}: seat unknown on this host; no messages are queued under that name. Check the name with rig ps --nodes.`
-      : `${view.seat}: nothing queued.`];
+      : `${view.seat}: nothing queued.`, ...blockedLines(view)];
   }
   const lines = [`${view.seat}${unknown}: ${String(view.total)} queued, in delivery order (the first goes next)`];
-  if (view.blocked) lines.push(`  Blocked: ${view.blocked}.`);
-  if (view.relaunchCommand) {
-    lines.push(`  Relaunch it: ${view.relaunchCommand}`);
-    lines.push("  That stops the conversation there and starts a blank one, which the waiting messages go to. See what it would do first: add --plan.");
-  }
+  lines.push(...blockedLines(view));
   for (const item of items) {
     lines.push(`  ${item.id}  from ${item.sender}  ${item.recordedAt}  ${item.state}, ${String(item.attempts)} attempt(s)${why(item, nowMs)}${label(item)}`);
     lines.push(`    ${item.preview}`);

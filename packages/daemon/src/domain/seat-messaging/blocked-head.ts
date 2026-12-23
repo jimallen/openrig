@@ -5,6 +5,7 @@
 // It decides nothing about delivery. The keys below are the one list of such pauses: `NOTICE_PAUSES` is made from it. `busy`, `guard_held` and a dialog end
 // on their own (a dialog's own policy answers it), and a draft is a person at that screen, so none of them is here.
 
+import { shellWord } from "../active-occupant.js";
 import { endpointLost, LACKS_ACCEPT_SETTING, socketRefusalNote } from "./endpoint-lost.js";
 import { LONG_INLINE_AFTER_MS } from "./pump-timing.js";
 
@@ -20,9 +21,21 @@ export interface BlockedHead {
 /** `at` is " (head <id>)" or empty; `id` is " (<id>)" or empty. */
 type Wording = (head: { readonly at: string; readonly id: string; readonly refusal: string | null }) => BlockedHead;
 
+/** A running Claude without the accept setting, said of the seat and not of a message: nothing need be waiting (workspaces-9oyay). */
+export const LACKS_SETTING: BlockedHead = {
+  short: "Claude launched without the accept setting",
+  cause: "the Claude process running there was launched without the accept setting, so OpenRig cannot use its socket until OpenRig launches the seat again",
+  ends: `Until then a short message is pasted, and a long one waits ${String(LONG_INLINE_AFTER_MS / 60_000)} min and goes in parts`,
+};
+
+/** The command that launches a seat again. It stops the conversation there and starts a blank one. */
+export function relaunchCommandOf(seat: string): string {
+  return `rig seat launch ${shellWord(seat)} --fresh --stop --reason "<why>"`;
+}
+
 const WORDING: ReadonlyMap<string, Wording> = new Map<string, Wording>([
   ["long_no_socket", ({ id, refusal }) => ({
-    short: refusal === LACKS_ACCEPT_SETTING ? "Claude launched without the accept setting" : endpointLost(refusal) ? "Claude endpoint lost" : "long message, no working socket",
+    short: refusal === LACKS_ACCEPT_SETTING ? LACKS_SETTING.short : endpointLost(refusal) ? "Claude endpoint lost" : "long message, no working socket",
     cause: `the head${id} is too long to paste and the seat has no working socket${socketRefusalNote(refusal)}`,
     ends: `It goes by socket if one comes back, else in parts pasted whole after ${String(LONG_INLINE_AFTER_MS / 60_000)} min; its lane waits behind it`,
   })],

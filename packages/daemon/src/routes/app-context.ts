@@ -94,6 +94,7 @@ declare module "hono" {
     outboxHandler: CreateAppDeps["outboxHandler"];
     seatMessages: SeatMessages | undefined;
     queuedMessages: CreateAppDeps["queuedMessages"];
+    acceptSettingWatch: CreateAppDeps["acceptSettingWatch"];
     seatRepresentation: CreateAppDeps["seatRepresentation"];
     seatAdmission: CreateAppDeps["seatAdmission"];
     seatPlacement: CreateAppDeps["seatPlacement"];

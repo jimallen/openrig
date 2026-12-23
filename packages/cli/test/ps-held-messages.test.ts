@@ -50,7 +50,8 @@ function node(logicalId: string, extra: Record<string, unknown> = {}) {
     ...extra,
   };
 }
-const NODES = [node("lab.asked", { heldMessages: HELD, conversationSize: { state: "known", bytes: 42 } }), node("lab.busyheld", { heldMessages: HELD, seatPosture: BUSY, agentActivity: { state: "running", reason: "stale_runtime_hook", evidenceSource: "runtime_hook", sampledAt: "2031-03-04T17:10:00.000Z", evidence: "bash" } }), node("lab.plain", { personaRelease: { state: "unknown", reason: "no launch record" }, conversationSize: { state: "unknown", reason: "not measured" } })];
+const LACKS = { line: "Claude launched without the accept setting, see rig seat queued lab-lacks@q-rig" };
+const NODES = [node("lab.lacks", { lacksSetting: LACKS, agentActivity: { state: "idle", reason: "stop", evidenceSource: "runtime_hook", sampledAt: "2031-03-04T17:10:00.000Z", evidence: null } }), node("lab.lacksheld", { heldMessages: HELD, lacksSetting: LACKS }), node("lab.asked", { heldMessages: HELD, conversationSize: { state: "known", bytes: 42 } }), node("lab.busyheld", { heldMessages: HELD, seatPosture: BUSY, agentActivity: { state: "running", reason: "stale_runtime_hook", evidenceSource: "runtime_hook", sampledAt: "2031-03-04T17:10:00.000Z", evidence: "bash" } }), node("lab.plain", { personaRelease: { state: "unknown", reason: "no launch record" }, conversationSize: { state: "unknown", reason: "not measured" } })];
 
 describe("OF-278: rig ps shows how many messages wait for a seat", () => {
   let server: http.Server; let port: number; let savedSessionName: string | undefined;
@@ -111,6 +112,20 @@ describe("OF-278: rig ps shows how many messages wait for a seat", () => {
   it("joins the held line to the posture note instead of hiding either", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]); });
     expect(line(lines, "lab-busyheld@q-rig")).toContain(`${BUSY.line}; ${HELD.line}`);
+  });
+
+  it("a seat whose Claude lacks the accept setting says so with nothing held, after the held line, in --full and in --json (workspaces-9oyay)", async () => {
+    const text = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]); });
+    expect(line(text, "lab-lacks@q-rig"), text.join("\n")).toContain(LACKS.line);
+    expect(line(text, "lab-lacksheld@q-rig")).toContain(`question_dialog; ${HELD.line}; ${LACKS.line}`);
+    expect(line(text, "lab-plain@q-rig")).not.toContain("accept setting");
+    const full = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--full"]); });
+    expect(line(full, "lab-lacks@q-rig")).toContain(LACKS.line);
+    const json = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
+    const nodes = JSON.parse(json.join("")) as { canonicalSessionName: string; lacksSetting?: unknown }[];
+    expect(nodes.filter((n) => "lacksSetting" in n).map((n) => [n.canonicalSessionName, n.lacksSetting])).toEqual([["lab-lacks@q-rig", LACKS], ["lab-lacksheld@q-rig", LACKS]]);
+    const picked = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,lacksSetting"]); });
+    expect(picked.join("")).toContain(LACKS.line);
   });
 
   it("--full text carries the held line in the trailing cell", async () => {
