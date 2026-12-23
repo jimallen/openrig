@@ -81,6 +81,30 @@ test("without the shipped addresses every kernel address is refused", () => {
   });
 });
 
+test("a kernel spec folder with no spec in it declares nothing, not even the human inbox", () => {
+  withRepo((repo) => {
+    cpSync(join(REPO, INBOX_SOURCE), join(repo, INBOX_SOURCE));
+    put(repo, "docs/guide.md", "Look in human@kernel.\n");
+    const guard = () => spawnSync(process.execPath, [
+      join(REPO, "scripts/check-internal-leak-guard.mjs"),
+      "--repo", repo, "--rules", RULES_PATH, "--mode", "tree", "--tree", join(repo, "docs"),
+    ], { encoding: "utf8" });
+    mkdirSync(join(repo, SPEC_DIR), { recursive: true });
+    for (const other of ["", "README.md", "kernel.yaml", "rig.yaml.old"]) {
+      if (other !== "") put(repo, join(SPEC_DIR, other), "name: kernel\n");
+      const rules = withShippedKernelAddresses(listedRules(), repo);
+      assert.deepEqual(rules.shipped_addresses, [], other);
+      assert.deepEqual(tokensIn("human@kernel", rules), ["@kernel"], other);
+      const refused = guard();
+      assert.equal(refused.status, 1, other);
+      assert.match(refused.stderr, /guide\.md: line 1: @kernel/);
+    }
+    cpSync(join(REPO, SPEC_DIR), join(repo, SPEC_DIR), { recursive: true });
+    const allowed = guard();
+    assert.equal(allowed.status, 0, "positive control: with the specs back, the inbox passes: " + allowed.stderr);
+  });
+});
+
 test("the addresses follow the spec, and an unreadable source stops the scan", () => {
   withRepo((repo) => {
     cpSync(join(REPO, SPEC_DIR), join(repo, SPEC_DIR), { recursive: true });

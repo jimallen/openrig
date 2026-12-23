@@ -22,12 +22,13 @@ export function withShippedKernelAddresses(rules, repo) {
 
 /**
  * @param {string} repo
- * @returns {string[]} none when the repository has no kernel spec
+ * @returns {string[]} none, not even the inbox, when the repository has no kernel spec
  */
 function shippedKernelAddresses(repo) {
   const specDir = join(repo, KERNEL_SPEC_DIR);
   if (!existsSync(specDir)) return [];
   const specs = readdirSync(specDir).filter((name) => /^rig.*\.yaml$/.test(name));
+  if (specs.length === 0) return [];
   const seats = specs.flatMap((name) => seatAddresses(join(specDir, name)));
   return [...new Set([...seats, humanInboxAddress(join(repo, HUMAN_INBOX_SOURCE))])].sort();
 }
