@@ -74,6 +74,11 @@ process.env["OPENRIG_HOME"] = home;
 process.env["OPENRIG_NO_KERNEL"] = "1";
 delete process.env["OPENRIG_URL"];
 delete process.env["OPENRIG_PORT"];
+// workspaces-0k7b3: createDaemon() also connects to the hc core its env names (HC_SOCKET first, so a seat's own core) and, when
+// none answers, starts one (hc-core-watch.ts connectHcCore). The probe names a socket under its temporary home, where no core
+// listens, and forbids the start, so it neither reaches the host's core nor starts one (scripts/verify-packaged-builtins.test.mjs).
+process.env["HC_SOCKET"] = join(home, "hc.sock");
+process.env["OPENRIG_HC_NO_START_CORE"] = "1";
 try {
   const startup = await import(pathToFileURL(join(cli, "daemon", "dist", "startup.js")).href);
   if (typeof startup.createDaemon !== "function") fail("assembled dist/startup.js does not export createDaemon");
