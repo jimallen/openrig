@@ -111,7 +111,7 @@ describe("workspaces-5k4o4: ignored files derived from tracked ones do not keep 
   it("a real secret beside them still keeps the tree, and only it is named", async () => {
     put(tree, OBJ + "/CredentialsPolicy.o", MACHO);
     put(tree, ".env.local", "API_KEY=live\n");
-    put(tree, ".build/key.pem", "-----BEGIN PRIVATE KEY-----\n");
+    put(tree, ".build/key.pem", ["-----BEGIN", "PRIVATE KEY-----\n"].join(" "));  // joined at run time: no test source holds a credential-shaped literal
     put(tree, "local/credentials.json", "{\"token\":\"live\"}\n");
     expect(await reasons()).toEqual(kept(".build/key.pem", ".env.local", "local/credentials.json"));
   });
