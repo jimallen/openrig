@@ -10,6 +10,7 @@ export const INTERNAL_LEAK_REMEDY =
  * @property {readonly string[]} [internal_path_globs]
  * @property {readonly string[]} [allowed_context_substrings]
  * @property {readonly string[]} [allowed_context_lines]
+ * @property {readonly string[]} [shipped_addresses] addresses the product ships, which a listed "@rig" does not refuse
  */
 
 /**
@@ -47,6 +48,7 @@ export function scanInternalLeaks({ path, bytes, rules }) {
     ...(rules.seat_and_rig_patterns ?? []),
     ...(rules.host_patterns ?? []),
   ];
+  const maskShippedAddresses = shippedAddressMask(rules.shipped_addresses ?? []);
   const chargedTerms = rules.charged_terms ?? [];
   const allowed = rules.allowed_context_substrings ?? [];
   const allowedLines = new Set(rules.allowed_context_lines ?? []);
@@ -61,8 +63,9 @@ export function scanInternalLeaks({ path, bytes, rules }) {
     if (allowed.some((text) => lowerLine.includes(text.toLowerCase()))) {
       continue;
     }
+    const lowerMasked = maskShippedAddresses(line).toLowerCase();
     const found = [
-      ...names.filter((name) => lowerLine.includes(name.toLowerCase())),
+      ...names.filter((name) => (name.startsWith("@") ? lowerMasked : lowerLine).includes(name.toLowerCase())),
       ...chargedTerms.filter((term) => holdsChargedTerm(line, lowerLine, term)),
     ];
     for (const token of found) {
@@ -77,6 +80,23 @@ export function scanInternalLeaks({ path, bytes, rules }) {
   }
 
   return findings;
+}
+
+/**
+ * Blanks each shipped address that stands alone, in its exact spelling. The characters that may stand next to one are
+ * listed, so an address inside a longer name is never blanked.
+ *
+ * @param {readonly string[]} addresses
+ * @returns {(line: string) => string}
+ */
+export function shippedAddressMask(addresses) {
+  if (addresses.length === 0) return (line) => line;
+  const edge = "[\\s\"'`()\\[\\]{}<>,;:=|*]";
+  const names = addresses.map((address) => address.replace(/[^\w@-]/g, "\\$&")).join("|");
+  const before = `(?<=^|${edge})`;
+  const after = `(?=$|${edge}|[.!?](?:$|${edge}))`;
+  const standalone = new RegExp(`${before}(?:${names})${after}`, "g");
+  return (line) => line.replace(standalone, " ");
 }
 
 /**

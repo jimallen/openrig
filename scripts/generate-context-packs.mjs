@@ -37,6 +37,7 @@ import { parse as parseYaml } from "yaml";
 // two never drift (r1/r2 HIGH-1: a narrower rule dropped referenced helper assets).
 import { EXCLUDES as MIRROR_EXCLUDES, shipSetFromMembership } from "./mirror-skills.mjs";
 import { scanInternalLeaks, buildInternalLeakMessage } from "./internal-leak-scanner.mjs";
+import { withShippedKernelAddresses } from "./shipped-kernel-addresses.mjs";
 
 /**
  * @typedef {import("node:fs").Dirent} Dirent
@@ -95,8 +96,9 @@ const STATIC_SOURCE = process.env["OPENRIG_STATIC_PACKS_SOURCE"]
 // host identities, internal path globs, allow-context exceptions). One
 // authority, never a local subset: a narrowed local list false-greens exactly
 // the internal paths it omits (review50-r2 BLOCKING-2).
-const STATIC_LEAK_RULES = JSON.parse(
-  fs.readFileSync(path.join(REPO, "scripts/internal-tokens.generated.json"), "utf8"),
+const STATIC_LEAK_RULES = withShippedKernelAddresses(
+  JSON.parse(fs.readFileSync(path.join(REPO, "scripts/internal-tokens.generated.json"), "utf8")),
+  REPO,
 );
 
 // Reuse the DAEMON's manifest parser (the single authority; the entry-shape

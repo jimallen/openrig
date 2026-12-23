@@ -18,6 +18,7 @@ import {
   buildInternalLeakMessage,
   scanInternalLeaks,
 } from "./internal-leak-scanner.mjs";
+import { withShippedKernelAddresses } from "./shipped-kernel-addresses.mjs";
 
 /**
  * @typedef {import("./internal-leak-scanner.mjs").LeakRules} LeakRules
@@ -76,11 +77,12 @@ const RULE_FIELDS = [
   "internal_path_globs",
   "allowed_context_substrings",
   "allowed_context_lines",
+  "shipped_addresses",
 ];
 
 function main(argv = process.argv.slice(2)) {
   const options = parseArguments(argv);
-  const rules = readJson(options.rules, "rules");
+  const rules = withShippedKernelAddresses(readJson(options.rules, "rules"), options.repo);
   const review = readJson(options.review, "review");
   assertCleanCut(options.repo, options.cutSha);
 

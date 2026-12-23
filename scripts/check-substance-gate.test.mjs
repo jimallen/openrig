@@ -435,6 +435,10 @@ function writeGateHarness(root, source, invocationPath) {
     join(root, "internal-leak-scanner.mjs"),
     readFileSync(resolve("scripts/internal-leak-scanner.mjs")),
   );
+  writeFileSync(
+    join(root, "shipped-kernel-addresses.mjs"),
+    readFileSync(resolve("scripts/shipped-kernel-addresses.mjs")),
+  );
   writeFileSync(join(root, "check-internal-leak-guard.mjs"), [
     "import { readFileSync, writeFileSync } from \"node:fs\";",
     `const invocationPath = ${JSON.stringify(invocationPath)};`,

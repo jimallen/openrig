@@ -8,6 +8,7 @@ import {
   buildInternalLeakMessage,
   scanInternalLeaks,
 } from "./internal-leak-scanner.mjs";
+import { withShippedKernelAddresses } from "./shipped-kernel-addresses.mjs";
 
 /**
  * @typedef {"full" | "staged" | "range" | "tree"} GuardMode
@@ -37,7 +38,7 @@ import {
  */
 export function main(argv = process.argv.slice(2)) {
   const options = parseArguments(argv);
-  const rules = readRules(options.rules);
+  const rules = withShippedKernelAddresses(readRules(options.rules), options.repo);
   const files = selectFiles(options);
   const findings = files.flatMap(({ path, bytes }) =>
     scanInternalLeaks({ path, bytes, rules }),

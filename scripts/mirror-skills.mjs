@@ -22,7 +22,9 @@ import { fileURLToPath } from "node:url";
 import {
   buildInternalLeakMessage,
   scanInternalLeaks,
+  shippedAddressMask,
 } from "./internal-leak-scanner.mjs";
+import { withShippedKernelAddresses } from "./shipped-kernel-addresses.mjs";
 
 /** @import { ExecFileSyncOptionsWithStringEncoding } from "node:child_process" */
 /** @import { LeakRules } from "./internal-leak-scanner.mjs" */
@@ -929,7 +931,10 @@ function defaultReadAuthoringInputs() {
     membership: readJson(
       join(repoRoot, "scripts/product-public-skills.generated.json"),
     ),
-    rules: readJson(join(repoRoot, "scripts/internal-tokens.generated.json")),
+    rules: withShippedKernelAddresses(
+      readJson(join(repoRoot, "scripts/internal-tokens.generated.json")),
+      repoRoot,
+    ),
     layout: readJson(
       join(repoRoot, "scripts/skill-edge-layout.generated.json"),
     ),
@@ -1083,12 +1088,13 @@ function stripInternalFences(content, path, fence) {
  */
 function containsInternalValue(value, rules) {
   const lower = value.toLowerCase();
+  const lowerMasked = shippedAddressMask(rules.shipped_addresses ?? [])(value).toLowerCase();
   return [
     ...(rules.path_prefixes ?? []),
     ...(rules.seat_and_rig_patterns ?? []),
     ...(rules.host_patterns ?? []),
     ...(rules.charged_terms ?? []),
-  ].some((token) => lower.includes(token.toLowerCase()));
+  ].some((token) => (token.startsWith("@") ? lowerMasked : lower).includes(token.toLowerCase()));
 }
 
 /**

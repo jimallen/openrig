@@ -398,6 +398,20 @@ test("STATIC PACK PROJECTED: a committed world pack lands in the builtin root wi
   }
 });
 
+test("STATIC PACK PROJECTED: a pack may name an address the kernel rig ships", () => {
+  const { source, out, base } = scratch();
+  try {
+    skill(source, "core/x", { name: "x", description: "d", files: {} });
+    const staticSrc = join(base, "static");
+    staticWorldPack(staticSrc, "world/install");
+    writeFileSync(join(staticSrc, "world/install/a.md"), "# A\n\nLook in human@kernel.\n");
+    runWithStatic(source, staticSrc, out);
+    assert.match(readFileSync(join(out, "world/install/a.md"), "utf8"), /human@kernel/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
 /**
  * @param {string} base
  * @param {(packDir: string) => void} mutate
@@ -811,7 +825,7 @@ test("OUTPUT GUARD: an OPENRIG_PACKS_OUT that is a link is refused, even to an e
 function layoutRepo() {
   const root = mkdtempSync(join(tmpdir(), "ny5-default-out-"));
   mkdirSync(join(root, "scripts"));
-  for (const f of ["generate-context-packs.mjs", "mirror-skills.mjs", "internal-leak-scanner.mjs", "internal-tokens.generated.json",
+  for (const f of ["generate-context-packs.mjs", "mirror-skills.mjs", "internal-leak-scanner.mjs", "shipped-kernel-addresses.mjs", "internal-tokens.generated.json",
     "product-public-skills.generated.json", "skill-edge-layout.generated.json"]) writeFileSync(join(root, "scripts", f), readFileSync(join(HERE, f)));
   symlinkSync(join(REPO, "node_modules"), join(root, "node_modules"));
   symlinkSync(join(REPO, "docs"), join(root, "docs"));
