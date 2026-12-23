@@ -123,6 +123,9 @@ Such a file does not keep the worktree when it is proved to hold only committed 
   `.m`, `.mm`, `.s`) with a product extension, and its bytes are of that type. The types are `.o` (ELF or Mach-O), `.d` (it lists the source as
   a prerequisite), `.dia`, `.swiftdeps`, the Swift index files (`.swift-<hash>`, `.o-<hash>`), and `.swiftconstvalues` when it is the empty list.
 
+The check of one worktree stops after 1000 such files, 256 MiB read or 20 seconds. The worktree is then kept as
+`ignored-files-unreadable`, with the limit it reached.
+
 Everything else still keeps it: a file that cannot be read, a symbolic link, a file over 64 MiB, any other product type (JavaScript
 included), and any other name in the list above, such as `.env.local` or a key file, that is not such a copy.
 

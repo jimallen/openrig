@@ -10,7 +10,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readTreeFacts } from "../src/adapters/node-worktree-removal-facts.js";
+import { readTreeFacts, type WorktreeRemovalFactsOptions } from "../src/adapters/node-worktree-removal-facts.js";
+import { derivedFromTracked } from "../src/adapters/node-tracked-derivation.js";
 import { removalKeepReasons } from "../src/domain/worktree/worktree-removal.js";
 
 const GIT_ENV = {
@@ -59,10 +60,10 @@ function put(dir: string, rel: string, content: string | Buffer): void {
   fs.writeFileSync(file, content);
 }
 
-async function reasons(): Promise<readonly { code: string; detail: string }[]> {
+async function reasons(opts: WorktreeRemovalFactsOptions = {}): Promise<readonly { code: string; detail: string }[]> {
   const facts = await readTreeFacts(
     { path: tree, head: sha, branch: "refs/heads/unit", bare: false, locked: null, prunable: null },
-    fs.realpathSync(tree), [], fs.realpathSync(path.join(root, "repo")), { result: { cwds: [], unreadable: 0 }, error: null }, {}, sha,
+    fs.realpathSync(tree), [], fs.realpathSync(path.join(root, "repo")), { result: { cwds: [], unreadable: 0 }, error: null }, opts, sha,
   );
   return removalKeepReasons(facts, { mergeTarget: "master", olderThanMs: 0, nowMs: 1_900_000_000_000 });
 }
@@ -178,5 +179,71 @@ describe("workspaces-5k4o4: ignored files derived from tracked ones do not keep 
     execFileSync("gcc", ["-MMD", "-c", "lib/token_store.c", "-o", ".build/token_store.o"], { cwd: tree });
     expect(fs.readdirSync(path.join(tree, ".build")).sort()).toEqual(["token_store.d", "token_store.o"]);
     expect(await reasons()).toEqual([]);
+  });
+});
+
+describe("workspaces-5k4o4 (review-364 F1): the proof has a budget, and a tree whose budget runs out is kept with the reason", () => {
+  const COPY = "local/credentials.md";
+  const copies = (count: number): string[] => Array.from({ length: count }, (_value, i) => ".build/c" + String(i) + "/credentials.md");
+  const putCopies = (count: number): void => { for (const file of copies(count)) put(tree, file, TRACKED["docs/credentials.md"] ?? ""); };
+  const stopped = (why: string, ...files: string[]): { code: string; detail: string }[] => [{ code: "ignored-files-unreadable", detail: "secret-looking files not checked: " + why }, ...kept(...files)];
+
+  it("files: at the limit all are proved; one more and none is, and no file is read", async () => {
+    putCopies(3);
+    expect(await reasons({ derivation: { files: 3 } })).toEqual([]);
+    expect(await reasons({ derivation: { files: 2 } })).toEqual(stopped("more than 2 files", ...copies(3)));
+  });
+
+  it("bytes: the total over all files counts, not each file", async () => {
+    putCopies(3);
+    const each = Buffer.byteLength(TRACKED["docs/credentials.md"] ?? "");
+    expect(await reasons({ derivation: { bytes: 3 * each } })).toEqual([]);
+    expect(await reasons({ derivation: { bytes: 3 * each - 1 } })).toEqual(stopped("more than " + String(3 * each - 1) + " bytes", ...copies(3)));
+  });
+
+  it("one file over the single-file limit is not read, and keeps the tree by itself", async () => {
+    putCopies(1);
+    const each = Buffer.byteLength(TRACKED["docs/credentials.md"] ?? "");
+    expect(await reasons({ derivation: { fileBytes: each } })).toEqual([]);
+    expect(await reasons({ derivation: { fileBytes: each - 1 } })).toEqual(kept(...copies(1)));
+  });
+
+  it("time: the deadline is checked between files", async () => {
+    putCopies(3);
+    // The clock moves by a step each time it is read: at the start, for the listing, and for each of the three files.
+    const clock = (step: number): { nowMs: () => number } => {
+      let now = 0;
+      return { nowMs: () => (now += step) };
+    };
+    expect(await reasons({ derivation: { ms: 5_000, clock: clock(1_000) } })).toEqual([]);
+    expect(await reasons({ derivation: { ms: 4_000, clock: clock(1_000) } })).toEqual(stopped("over 4000 ms", ...copies(3)));
+  });
+
+  it.each([["the listing of HEAD", "ls-tree"], ["the history", "log"]])("time: a CLI call that hangs on %s is ended at the deadline", async (_what, verb) => {
+    put(tree, COPY, "not a committed version\n");
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    const bin = path.join(root, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "git"), "#!/bin/sh\n[ \"$1\" = " + verb + " ] && exec sleep 20\nexec " + real + " \"$@\"\n", { mode: 0o755 });
+    const saved = process.env["PATH"];
+    process.env["PATH"] = bin + path.delimiter + (saved ?? "");
+    const started = Date.now();
+    try {
+      expect(await reasons({ derivation: { ms: 500 } })).toEqual(stopped("over 500 ms", COPY));
+    } finally {
+      process.env["PATH"] = saved;
+    }
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 30_000);
+
+  it("many names cost one history call, not one each", async () => {
+    for (let i = 0; i < 5; i++) put(tree, "local/credentials" + String(i) + ".txt", "x" + String(i) + "\n");
+    const calls: string[] = [];
+    const run = (args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
+      calls.push(args[0] ?? "");
+      return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+    };
+    await derivedFromTracked(tree, Array.from({ length: 5 }, (_value, i) => "local/credentials" + String(i) + ".txt"), run);
+    expect(calls).toEqual(["ls-tree", "log"]);
   });
 });

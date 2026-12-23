@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type DependencyTreeCandidate, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree/worktree-removal.js";
 import type { TrackedDerivation } from "../domain/worktree/tracked-derivation.js";
 import { hostProcessCwds } from "./host-process-cwds.js";
-import { derivedFromTracked } from "./node-tracked-derivation.js";
+import { derivedFromTracked, type DerivationOptions } from "./node-tracked-derivation.js";
 import type { WorktreeProcess } from "../domain/worktree-sweep.js";
 
 export interface CwdProbeResult {
@@ -19,16 +19,21 @@ export interface GitResult {
   code: number;
   stdout: string;
   stderr: string;
+  /** The call was ended because it ran past its time limit. */
+  timedOut?: boolean;
 }
 
-export function git(args: string[], cwd: string): Promise<GitResult> {
+/** Run the CLI. With timeoutMs, a call still running then is killed; give one only to a call that changes nothing. */
+export function git(args: string[], cwd: string, timeoutMs?: number): Promise<GitResult> {
   const excluded = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]);
   const env: NodeJS.ProcessEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !excluded.has(key))),
     GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
   return new Promise((resolve) => {
-    execFile("git", args, { cwd, env, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile("git", args, { cwd, env, maxBuffer: 64 * 1024 * 1024, ...(timeoutMs === undefined ? {} : { timeout: timeoutMs, killSignal: "SIGKILL" }) }, (err, stdout, stderr) => {
       const code = err ? (typeof err.code === "number" ? err.code : 127) : 0;
-      resolve({ code, stdout: stdout, stderr: stderr });
+      // A listing over maxBuffer is also killed, but then the error has a code.
+      const timedOut = timeoutMs !== undefined && err?.killed === true && typeof err.code !== "string";
+      resolve({ code, stdout: stdout, stderr: stderr, ...(timedOut ? { timedOut } : {}) });
     });
   });
 }
@@ -244,7 +249,7 @@ interface IgnoredScan {
   error: string | null;
 }
 
-async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> {
+async function scanIgnored(worktree: string, cap: number, derivation: DerivationOptions): Promise<IgnoredScan> {
   const out: IgnoredScan = { secrets: [], packageJsonDirs: [], pythonDependencyDirs: [], derived: [], nestedRepos: [], error: null };
   const files = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree);
   if (files.code !== 0) return { ...out, error: files.stderr.trim() || `git ls-files exited ${String(files.code)}` };
@@ -266,7 +271,7 @@ async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> 
         }
       }
     }
-    out.derived = await derivedFromTracked(worktree, undecided, git);
+    out.derived = await derivedFromTracked(worktree, undecided, git, derivation);
     const budget = { left: cap, cap };
     const ignoredDirs = dirs.stdout
       .split("\0")
@@ -302,6 +307,8 @@ export async function newestActivityMs(gitDir: string): Promise<{ ms: number | n
 
 export interface WorktreeRemovalFactsOptions {
   walkEntryCap?: number;
+  /** Limits for proving which secret-looking files hold only committed content; the defaults are DERIVATION_LIMITS. */
+  derivation?: DerivationOptions;
   activity?: (gitDir: string) => Promise<{ ms: number | null; error: string | null }>;
 }
 
@@ -344,7 +351,7 @@ export async function readTreeFacts(
     error: st.code !== 0 || st.stderr.trim() !== "" ? st.stderr.trim() || `git status exited ${String(st.code)}` : null,
   };
 
-  const scan = await scanIgnored(wt.path, opts.walkEntryCap ?? WALK_ENTRY_CAP);
+  const scan = await scanIgnored(wt.path, opts.walkEntryCap ?? WALK_ENTRY_CAP, opts.derivation ?? {});
   const ignored: PresentTreeFacts["ignored"] = {
     files: scan.secrets,
     packageJsonDirs: scan.packageJsonDirs,
