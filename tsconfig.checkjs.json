@@ -26,7 +26,6 @@
     "**/node_modules",
     "**/dist",
     "packages/cli/daemon",
-    "packages/cli/tui",
     "packages/cli/ui",
     "packages/daemon/context-packs",
     "packages/daemon/assets/skills/rigs",

@@ -1,7 +1,7 @@
 // workspaces-oi4t.23.519.21 (checkJs cohort U, saturation): every tracked JavaScript file is type-checked. tsconfig.checkjs.json
 // names its files by include globs, so a new file is checked from the commit that adds it; this census compares the files git
 // tracks with the root files the compiler resolves for that project and refuses any tracked file outside it, except the ones
-// named below with their reason.
+// named below with their reason. Every exclude entry is either one of those files or a path a .gitignore rule covers.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { join, relative, sep } from "node:path";
@@ -72,4 +72,21 @@ test("no git-ignored file (build output, a generated mirror) is a root of the pr
   const result = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-C", repo, "check-ignore", "--stdin"], { input: [...roots].join("\n") + "\n", encoding: "utf8" });
   // check-ignore exits 1 when no path is ignored, 0 when some are, and 128 on a failure.
   assert.equal(result.status, 1, "ignored roots of " + PROJECT + ":\n" + result.stdout + result.stderr);
+});
+
+test("every exclude entry is a git-ignored path or a named exception", () => {
+  const { raw } = project();
+  const exclude = raw["exclude"];
+  assert.ok(Array.isArray(exclude) && exclude.length > 0, PROJECT + " must name its exclusions");
+  const entries = exclude.map(String);
+  const others = entries.filter((entry) => !OUTSIDE.has(entry));
+  // Asked of git without the files: a path under the entry must be ignored by a .gitignore rule. git reads a leading **/ as a
+  // directory of that name, which an unanchored rule (node_modules, dist/) matches at any depth.
+  const probes = new Map(others.map((entry) => [entry + "/checkjs-census-probe.js", entry]));
+  const result = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-C", repo, "check-ignore", "--no-index", "--stdin"], { input: [...probes.keys()].join("\n") + "\n", encoding: "utf8" });
+  assert.ok(result.status === 0 || result.status === 1, "git check-ignore failed: " + result.stderr);
+  const ignored = new Set(result.stdout.split("\n").filter(Boolean));
+  const unexplained = [...probes].filter(([probe]) => !ignored.has(probe)).map(([, entry]) => entry);
+  assert.deepEqual(unexplained, [], PROJECT + " excludes paths no .gitignore rule covers and the census does not name");
+  for (const file of OUTSIDE.keys()) assert.ok(entries.includes(file), "named exception missing from the exclude list: " + file);
 });
