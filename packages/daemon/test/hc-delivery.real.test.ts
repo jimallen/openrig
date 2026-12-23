@@ -23,6 +23,7 @@ import { must } from "./helpers/must.js";
  *  (what a TUI does for its own commands); the core's record afterwards is the one of a send that never arrived.
  *  `marker`: the end of a paste writes a file, so a test can restart the core in the 200 ms before the Enter.
  *  `busy`: reports `working` from the start and never leaves it (a seat in the middle of a turn).
+ *  Every Enter it reads also adds the time to `<log>.enters`, so a test can tell an Enter pressed before a restart from one pressed after.
  *  `noecho`: the program draws nothing for what it is typed or pasted (a paste leaves the screen byte-identical).
  *  `collapse`: a paste is shown as a placeholder, not its text (a composer that folds a large paste), so the token is not rendered. */
 const STUB = `
@@ -49,6 +50,8 @@ while True:
     if not b:
         break
     log.write(b.hex().encode() + b"\\n")
+    if b"\\r" in b:
+        open(log_path + ".enters", "a").write(str(time.time() * 1000) + "\\n")
     if marker and b"\\x1b[201~" in b:
         open(marker, "w").write("pasted")
     shown = b.replace(b"\\x1b[200~", b"").replace(b"\\x1b[201~", b"").replace(b"\\r", b"\\r\\n")
@@ -89,7 +92,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
   });
   afterAll(() => { core.stop(); });
 
-  interface Seat { seat: string; address: string; marker: string; stdin: () => string }
+  interface Seat { seat: string; address: string; marker: string; stdin: () => string; enters: () => number[] }
 
   async function launch(mode: string): Promise<Seat> {
     const seat = `dlv${String(++n)}@rig`;
@@ -99,7 +102,8 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     const marker = join(core.root, "w", `${address}.marker`);
     await core.client.call("terminal.run", { argv: ["python3", "-I", stubPath, mode, log, marker], name: address, labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true });
     await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("READY"), "the stub's first paint");
-    return { seat, address, marker, stdin: () => readFileSync(log, "utf8").split("\n").filter(Boolean).map((hex) => Buffer.from(hex, "hex").toString("latin1")).join("") };
+    return { seat, address, marker, stdin: () => readFileSync(log, "utf8").split("\n").filter(Boolean).map((hex) => Buffer.from(hex, "hex").toString("latin1")).join(""),
+      enters: () => existsSync(`${log}.enters`) ? readFileSync(`${log}.enters`, "utf8").split("\n").filter(Boolean).map(Number) : [] };
   }
 
   /** A person at the keyboard: one key every 400 ms, so the core's ~3 s quiet window never opens until `stop`. */
@@ -323,8 +327,23 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
   });
 
   describe("the core goes between the paste and the Enter (200 ms apart): measured, the paste lands and the Enter does not", () => {
-    /** Restart the core the instant the stub has the paste, which is the 200 ms before hc presses Enter. */
-    async function restartBetween(how: "graceful" | "killed", seatMode: string, delayed = false, withToken = true) {
+    /** The restart has to win a race of 200 ms, which a loaded host can lose: the old core then presses the Enter first, the send is complete,
+     *  and nothing was staged (workspaces-jcqy8: a row that sent again then saw two Enters, one for each of two sends). An Enter read before
+     *  the new core was up is that lost race, so the case is staged again on a new program. An Enter after it is what the rows check for: it
+     *  is returned, never staged away. */
+    async function restartBetween(how: "graceful" | "killed", seatMode: string, delayed = false, withToken = true, stage: { firstRestartLateMs?: number; onCoreUp?: (address: string) => Promise<void> } = {}) {
+      const lost: string[] = [];
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { newCoreAt, ...staged } = await restartAfterPaste(how, seatMode, delayed, withToken, attempt === 0 ? stage.firstRestartLateMs ?? 0 : 0, stage.onCoreUp);
+        const early = staged.stub.enters().filter((at) => at < newCoreAt);
+        if (early.length === 0) return staged;
+        lost.push(early.map((at) => `${String(Math.round(newCoreAt - at))} ms`).join(", "));
+      }
+      throw new Error(`the Enter came before the restarted core in every try (by ${lost.join("; ")}): the case was never staged`);
+    }
+
+    /** Restart the core the instant the stub has the paste, which is the 200 ms before hc presses Enter. `lateMs` loses that race on purpose. */
+    async function restartAfterPaste(how: "graceful" | "killed", seatMode: string, delayed: boolean, withToken: boolean, lateMs: number, onCoreUp?: (address: string) => Promise<void>) {
       const stub = await launch(seatMode);
       // `delayed`: a person types for 3.5 s, so the core holds the send for ~6.5 s and the restart that follows the paste comes well
       // past CORE_RESTART_MARGIN_MS after the send was issued, which is when the restart rule is in play at all.
@@ -334,19 +353,26 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 8_000 }), { clock: systemClock });
       const racing = withToken ? d.deliver(stub.seat, withDeliveryToken("hello between", token), { token }) : d.deliver(stub.seat, "hello between");
       await until(() => existsSync(stub.marker), (seen) => seen, "the paste to reach the program", 10_000);
+      if (lateMs > 0) await new Promise((resolve) => setTimeout(resolve, lateMs));
       if (how === "graceful") core.restart();
       else {
         const pid = await core.corePid();
         if (!core.isMine(pid)) throw new Error("the core pid is not this test's own");
         process.kill(pid, "SIGKILL");
       }
+      // A graceful restart returns with the new core up; a killed one has no core until start().
+      let newCoreAt = Date.now();
       const first = await racing;
       if (typingStops) clearTimeout(typingStops);
       await typing?.stop();
-      if (how === "killed") core.start();
+      if (how === "killed") {
+        newCoreAt = Date.now();
+        core.start();
+      }
       await until(async () => { try { return (await core.client.call<HcTerminal>("terminal.get", { terminal: stub.address })).state; } catch { return "down"; } }, (state) => state === "live", "the terminal after the core came back", 15_000);
+      await onCoreUp?.(stub.address);
       await new Promise((resolve) => setTimeout(resolve, 1_500));  // longer than the 200 ms: a late Enter would have shown by now
-      return { stub, d, first, token };
+      return { stub, d, first, token, newCoreAt };
     }
 
     it.each(["graceful", "killed"] as const)("%s: the text sits typed and unsubmitted, and the verdict is waiting, never delivered and never gone", async (how) => {
@@ -436,8 +462,27 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       expect(isBlindRetrySafe(verdict)).toBe(false);
     }, 60_000);
 
-    it("a retry that typed again would put the text in twice and submit it once (the reason nobody resends)", async () => {
-      const { stub } = await restartBetween("graceful", "turns,marker");
+    it("a restart that comes after the Enter staged nothing: the case is staged again, on a program that never got an Enter (workspaces-jcqy8)", async () => {
+      const programs = n;
+      const { stub } = await restartBetween("graceful", "turns,marker", false, true, { firstRestartLateMs: 300 });
+      expect(n - programs).toBe(2);
+      expect(stub.stdin()).toContain("\x1b[200~hello between");
+      expect(stub.stdin()).not.toContain("\r");
+    }, 60_000);
+
+    it("an Enter that comes once the new core is up is never staged away: the rows above would see it (workspaces-jcqy8)", async () => {
+      const programs = n;
+      const { stub } = await restartBetween("graceful", "turns,marker", false, true, { onCoreUp: async (address) => {
+        const viewer = await attach.open({ terminal: address, cols: 200, rows: 120 }, { onData: () => { return; }, onEnd: () => { return; } });
+        viewer.write("\r");
+        await viewer.detach();
+      } });
+      expect(n - programs).toBe(1);
+      expect(occurrences(stub.stdin(), "\r")).toBe(1);
+    }, 60_000);
+
+    it.each([["the restart is in time", 0], ["the first restart comes too late", 300]])("a retry that typed again would put the text in twice and submit it once, when %s (the reason nobody resends)", async (_when, lateMs) => {
+      const { stub } = await restartBetween("graceful", "turns,marker", false, true, { firstRestartLateMs: lateMs });
       const sent = await core.client.call<{ turn: number }>("terminal.send", { terminal: stub.address, text: "hello between" }, { timeoutMs: 20_000 });
       expect(sent.turn).toBeGreaterThanOrEqual(0);
       await until(() => stub.stdin(), (s) => s.includes("\r"), "the retry's Enter", 10_000);
