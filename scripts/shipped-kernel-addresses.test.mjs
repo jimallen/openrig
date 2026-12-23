@@ -6,12 +6,14 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hermeticGitEnv } from "./hermetic-fixture-git-env.mjs";
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import { scanInternalLeaks } from "./internal-leak-scanner.mjs";
 import { authoringApplyMode, stagePublicSkills } from "./mirror-skills.mjs";
 import { withShippedKernelAddresses } from "./shipped-kernel-addresses.mjs";
 
 /** @import { LeakRules } from "./internal-leak-scanner.mjs" */
+
+scrubInheritedGitEnv();
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const RULES_PATH = join(REPO, "scripts/internal-tokens.generated.json");
