@@ -74,6 +74,17 @@ export type EdgCodeExecAvailability = "complete" | "unavailable";
 /** review-282b census (a): `unavailable` when no native reader was supplied; `unreadable` when the live Codex seats could not be listed. */
 export type EdgCodexNativeExecAvailability = "complete" | "unavailable" | "unreadable";
 
+/**
+ * workspaces-7k6e8: what a native total claims. `partial`: the seats were listed, but the history of at least one selected seat was not
+ * read back over the whole window, so the total is a lower bound.
+ */
+export type EdgNativeCountAvailability = EdgCodexNativeExecAvailability | "partial";
+
+/** Listing the seats is not reading their history: only when every selected seat's read covers the window is a total complete. */
+function nativeCountAvailability(listing: EdgCodexNativeExecAvailability, uncoveredSeats: number): EdgNativeCountAvailability {
+  return listing === "complete" && uncoveredSeats > 0 ? "partial" : listing;
+}
+
 /** What the caller could read for the summary's call counts. */
 export interface EdgCallCountAvailability {
   readonly codeExec: EdgCodeExecAvailability;
@@ -91,6 +102,7 @@ export interface EdgCodexRolloutCoverage {
 
 /** Structural input: one live Codex seat's rollout coverage, supplied to `summarizeEdgGraphs`. */
 export interface EdgCodexRolloutCoverageFact extends EdgCodexRolloutCoverage {
+  readonly rigId: string | null;
   readonly ownerSession: string;
 }
 
@@ -248,11 +260,13 @@ export interface EdgSummaryReport {
   /** workspaces-vf4pb.2: native Codex Code Mode `exec` cell counts, separate from `sessions.code_mode`; `null` when unavailable. */
   readonly codexNativeExec: EdgCodexNativeExecCounts | null;
   /** review-282b census (a): whether live Codex rollouts were read; when not, codexNativeExec is `null`, never 0. */
-  readonly codexNativeExecAvailability: EdgCodexNativeExecAvailability;
+  readonly codexNativeExecAvailability: EdgNativeCountAvailability;
+  /** workspaces-7k6e8: selected live Codex seats whose rollout read does not cover the window; `codexNativeExec` is then a lower bound. */
+  readonly codexRolloutUncoveredSeats: number;
   /** workspaces-vf4pb.5: native Claude Code Mode activity; a lower bound when `claudeTranscriptUncoveredSeats` is not 0; `null` when
    *  transcripts were not read, or nothing was found and some seat's transcript does not cover the window. */
   readonly claudeNativeRepl: EdgClaudeNativeReplCounts | null;
-  readonly claudeNativeReplAvailability: EdgCodexNativeExecAvailability;
+  readonly claudeNativeReplAvailability: EdgNativeCountAvailability;
   /** workspaces-vf4pb.5: live Claude seats under this filter whose transcript read does not cover the window. */
   readonly claudeTranscriptUncoveredSeats: number;
   /** workspaces-vf4pb.2: graph shape summary across selected graphs. */
@@ -638,6 +652,7 @@ export function summarizeEdgGraphs(
   let claudeReplCells = 0;
   let claudeReplToolCalls = 0;
   let claudeTranscriptUncoveredSeats = 0;
+  let codexRolloutUncoveredSeats = 0;
   const transcriptBySeat: Map<string, EdgClaudeTranscriptCoverage> = new Map();
   for (const fact of claudeNative.coverage) transcriptBySeat.set(fact.ownerSession, { status: fact.status, windowCovered: fact.windowCovered });
   /** A Claude seat with no transcript read (no longer live, or not listed) has a missing transcript, never an empty one. */
@@ -714,7 +729,7 @@ export function summarizeEdgGraphs(
       codexNativeNestedCalls += nested;
       bucket.codexNativeExecNestedCalls += nested;
     }
-    const claudeBucketOf = (seat: { readonly rigId: string | null; readonly ownerSession: string }): MutableBucket => {
+    const seatBucketOf = (seat: { readonly rigId: string | null; readonly ownerSession: string }): MutableBucket => {
       const bucketKey = JSON.stringify([seat.rigId, seat.ownerSession]);
       const bucket = buckets.get(bucketKey) ?? emptyRigSeatBucket(seat.rigId, seat.ownerSession);
       buckets.set(bucketKey, bucket);
@@ -724,7 +739,7 @@ export function summarizeEdgGraphs(
       (filter.rig === null || seat.rigId === filter.rig) && (filter.seat === null || seat.ownerSession === filter.seat);
     for (const fact of claudeNative.facts) {
       if (!selectsSeat(fact) || !inWindow(fact.createdAt)) continue;
-      const bucket = claudeBucketOf(fact);
+      const bucket = seatBucketOf(fact);
       if (fact.kind === "cell") {
         claudeReplCells += 1;
         bucket.claudeReplCells += 1;
@@ -733,12 +748,14 @@ export function summarizeEdgGraphs(
         bucket.claudeReplToolCalls += 1;
       }
     }
-    // A seat whose transcript could not be read is listed with its unknown, never left out as if it had done nothing.
-    for (const seat of claudeNative.coverage) {
-      if (seat.windowCovered || !selectsSeat(seat)) continue;
-      claudeTranscriptUncoveredSeats += 1;
-      claudeBucketOf(seat);
-    }
+    // A seat whose history could not be read is listed with its unknown, never left out as if it had done nothing.
+    const listUncovered = (seats: readonly (EdgCodexRolloutCoverageFact | EdgClaudeTranscriptCoverageFact)[]): number => {
+      const uncovered = seats.filter((seat) => !seat.windowCovered && selectsSeat(seat));
+      for (const seat of uncovered) seatBucketOf(seat);
+      return uncovered.length;
+    };
+    claudeTranscriptUncoveredSeats = listUncovered(claudeNative.coverage);
+    codexRolloutUncoveredSeats = listUncovered(codexRolloutCoverage);
   }
 
   let codeModeFlagGraphs = 0;
@@ -939,11 +956,12 @@ export function summarizeEdgGraphs(
       nestedUnknownCells: codexNativeNestedUnknownCells,
       nestedCalls: codexNativeNestedCalls,
     } : null,
-    codexNativeExecAvailability: availability.codexNativeExec,
+    codexNativeExecAvailability: nativeCountAvailability(availability.codexNativeExec, codexRolloutUncoveredSeats),
+    codexRolloutUncoveredSeats,
     claudeNativeRepl: claudeNative.availability === "complete"
       ? claudeNativeReplCounts(claudeReplCells, claudeReplToolCalls, claudeTranscriptUncoveredSeats === 0)
       : null,
-    claudeNativeReplAvailability: claudeNative.availability,
+    claudeNativeReplAvailability: nativeCountAvailability(claudeNative.availability, claudeTranscriptUncoveredSeats),
     claudeTranscriptUncoveredSeats,
     graphShape: finishShape(totalShape),
     window: {

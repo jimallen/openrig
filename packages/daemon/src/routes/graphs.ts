@@ -149,6 +149,7 @@ export function graphRoutes(
       const runtimeOf = (ownerSession: string): string | null => opts.resolveSessionRuntime?.(ownerSession) ?? null;
       // review-282 F2: each live Codex seat's rollout coverage, judged against this summary's window by the code-mode-exec rule.
       const rolloutCoverage = (nativeRead?.coverage ?? []).map((entry) => ({
+        rigId: entry.rigId,
         ownerSession: entry.ownerSession,
         status: entry.status,
         windowCovered: rolloutCoversWindow(entry, filter.sinceIso),

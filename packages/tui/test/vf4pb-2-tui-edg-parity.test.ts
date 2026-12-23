@@ -122,7 +122,7 @@ describe("vf4pb.2 TUI EDG lines match rig usage edg", () => {
     expect(text).toContain("codex_exec: unknown (rollout targets unreadable)");
     expect(text).not.toContain("openrig_code_exec: calls=");
     expect(text).not.toContain("codex_exec: cells=");
-    expect(parseEdgSummaryBody({ ...unread, codexNativeExecAvailability: "partly" })).toBeNull();
+    expect(parseEdgSummaryBody({ ...unread, codexNativeExecAvailability: 1 })).toBeNull();
   });
   it("review-282c F2: an empty summary whose sources were not read prints the same unknown lines in the TUI as in the CLI", () => {
     const empty = {
@@ -164,7 +164,7 @@ describe("vf4pb.2 TUI EDG lines match rig usage edg", () => {
     expect(lineOf("codex@openrig")).not.toContain("claude_repl");
 
     expect(parseEdgSummaryBody({ ...claude, claudeNativeRepl: { cells: -1, toolCalls: 0 } })).toBeNull();
-    expect(parseEdgSummaryBody({ ...claude, claudeNativeReplAvailability: "partly" })).toBeNull();
+    expect(parseEdgSummaryBody({ ...claude, claudeNativeReplAvailability: null })).toBeNull();
     expect(parseEdgSummaryBody({ ...claude, claudeTranscriptUncoveredSeats: "2" })).toBeNull();
     expect(parseEdgSummaryBody({ ...claude, byRigSeat: [{ ...claude.byRigSeat[0], claudeNativeRepl: { cells: 1 } }] })).toBeNull();
     expect(parseEdgSummaryBody({ ...claude, byRigSeat: [{ ...claude.byRigSeat[0], claudeTranscriptCoverage: { status: "truncated", windowCovered: "no" } }] })).toBeNull();
@@ -187,5 +187,79 @@ describe("vf4pb.2 TUI EDG lines match rig usage edg", () => {
     const cells = textOf({ ...none, claudeNativeRepl: { cells: 3, toolCalls: 4 }, claudeTranscriptUncoveredSeats: 0 });
     expect(cells).toContain("claude_repl: cells=3 (tool_calls=4)");
     expect(cells).not.toContain("no EDG graphs recorded");
+  });
+
+  describe("workspaces-7k6e8: totals whose reads miss the window", () => {
+    const codeModeLine = (input: FormatEdgSummaryInput): string => {
+      const cli = formatEdgSummaryLines(input).slice(1);
+      expect(tuiLines(input)).toEqual(cli);
+      return cli.find((line) => line.startsWith("code mode:")) ?? "";
+    };
+    const uncounted = {
+      ...rich,
+      codexNativeExec: { cells: 5, batchedCells: 2, singleCells: 1, nestedUnknownCells: 2, nestedCalls: 7 },
+      codexNativeExecAvailability: "partial",
+      claudeNativeRepl: { cells: 12, toolCalls: 40 },
+      claudeNativeReplAvailability: "partial",
+    } satisfies FormatEdgSummaryInput;
+    const partial = { ...uncounted, codexRolloutUncoveredSeats: 2, claudeTranscriptUncoveredSeats: 1 } satisfies FormatEdgSummaryInput;
+
+    it("both totals are lower bounds with the reason, the same in the TUI as in the CLI", () => {
+      const line = codeModeLine(partial);
+      expect(line).toContain("codex_exec: cells>=5 (batched>=2, single>=1, nested>=7, nested_unknown>=2; rollout not covered for 2 seat(s))");
+      expect(line).toContain("claude_repl: cells>=12 (tool_calls>=40; transcript not covered for 1 seat(s))");
+    });
+
+    it("a seat whose rollout misses the window shows a lower bound, and an exact count once it is covered", () => {
+      const seat = rich.byRigSeat[0];
+      if (seat === undefined) throw new Error("fixture has no seat bucket");
+      const lines = (windowCovered: boolean): string => {
+        const input = { ...rich, byRigSeat: [{ ...seat, codexRolloutCoverage: { status: "truncated" as const, windowCovered } }] } satisfies FormatEdgSummaryInput;
+        const cli = formatEdgSummaryLines(input).slice(1);
+        expect(tuiLines(input)).toEqual(cli);
+        return cli.find((line) => line.startsWith("  rig=")) ?? "";
+      };
+      expect(lines(false)).toContain("codex_exec: cells>=5 (batched>=2, single>=3, nested>=7)  codex_rollout=truncated (window not covered)");
+      expect(lines(true)).toContain("codex_exec: cells=5 (batched=2, single=3, nested=7)");
+    });
+
+    it("covered totals stay exact", () => {
+      const line = codeModeLine({ ...partial, codexNativeExecAvailability: "complete", codexRolloutUncoveredSeats: 0, claudeNativeReplAvailability: "complete", claudeTranscriptUncoveredSeats: 0 });
+      expect(line).toContain("codex_exec: cells=5 (batched=2, single=1, nested=7, nested_unknown=2)");
+      expect(line).toContain("claude_repl: cells=12 (tool_calls=40)");
+    });
+
+    it("partial with no seat count, as another version may send it, is still a lower bound", () => {
+      const line = codeModeLine(uncounted);
+      expect(line).toContain("codex_exec: cells>=5 (batched>=2, single>=1, nested>=7, nested_unknown>=2; partly read)");
+      expect(line).toContain("claude_repl: cells>=12 (tool_calls>=40; partly read)");
+    });
+
+    it("an empty window with an unread rollout says so", () => {
+      const empty = {
+        ...partial, graphs: 0, executions: 0, certificates: 0, byCodeMode: [], byRigSeat: [],
+        codeExec: { calls: 0, errors: 0, bridgeCalls: 0 },
+        codexNativeExec: { cells: 0, batchedCells: 0, singleCells: 0, nestedUnknownCells: 0, nestedCalls: 0 },
+        claudeNativeRepl: null,
+      } satisfies FormatEdgSummaryInput;
+      const line = codeModeLine(empty);
+      expect(line).toContain("codex_exec: cells>=0 (batched>=0, single>=0, nested>=0; rollout not covered for 2 seat(s))");
+      expect(line).toContain("claude_repl: unknown (transcript not covered for 1 seat(s))");
+      expect(codeModeLine({ ...empty, codexNativeExecAvailability: "complete", codexRolloutUncoveredSeats: 0, claudeNativeRepl: { cells: 0, toolCalls: 0 }, claudeNativeReplAvailability: "complete", claudeTranscriptUncoveredSeats: 0 })).toBe("");
+    });
+
+    it("an availability value this version does not know is shown by name, never refused and never read as complete", () => {
+      const later = { ...partial, codeExecAvailability: "sampled", codexNativeExecAvailability: "sampled", codexRolloutUncoveredSeats: 0, claudeNativeReplAvailability: "sam\u001bpled", claudeTranscriptUncoveredSeats: 0 } satisfies FormatEdgSummaryInput;
+      const counted = codeModeLine(later);
+      expect(counted).toContain('openrig_code_exec: calls>=4  errors>=1  bridge_calls>=9 (availability "sampled")');
+      expect(counted).toContain('codex_exec: cells>=5 (batched>=2, single>=1, nested>=7, nested_unknown>=2; availability "sampled")');
+      expect(counted).toContain('claude_repl: cells>=12 (tool_calls>=40; availability "sam\\u001bpled")');
+      const unknown = codeModeLine({ ...later, codeExec: null, codexNativeExec: null, claudeNativeRepl: null });
+      expect(unknown).toContain('openrig_code_exec: unknown (availability "sampled")');
+      expect(unknown).toContain('codex_exec: unknown (availability "sampled")');
+      expect(unknown).toContain('claude_repl: unknown (availability "sam\\u001bpled")');
+      expect(parseEdgSummaryBody({ ...rich, codexRolloutUncoveredSeats: "2" })).toBeNull();
+      expect(parseEdgSummaryBody({ ...rich, codeExecAvailability: 1 })).toBeNull();
+    });
   });
 });

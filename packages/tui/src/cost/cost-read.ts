@@ -118,13 +118,15 @@ export interface EdgSummaryBody {
   readonly codeModeShareCoverage?: EdgCodeModeShareCoverage;
   readonly codeExec?: EdgCodeExecCounts | null;
   /** review-282b census (b): unavailable when the daemon read no invocation store (codeExec is then null). */
-  readonly codeExecAvailability?: "complete" | "unavailable";
+  readonly codeExecAvailability?: string;
   readonly codexNativeExec?: EdgCodexNativeExecCounts | null;
   /** review-282b census (a): unavailable / unreadable when no Codex rollouts were read (codexNativeExec is then null). */
-  readonly codexNativeExecAvailability?: "complete" | "unavailable" | "unreadable";
+  readonly codexNativeExecAvailability?: string;
+  /** workspaces-7k6e8: codexNativeExec is a lower bound when this is not 0; absent from an older daemon. */
+  readonly codexRolloutUncoveredSeats?: number;
   /** workspaces-vf4pb.5: a lower bound when claudeTranscriptUncoveredSeats is not 0; null when nothing is known. */
   readonly claudeNativeRepl?: EdgClaudeNativeReplCounts | null;
-  readonly claudeNativeReplAvailability?: "complete" | "unavailable" | "unreadable";
+  readonly claudeNativeReplAvailability?: string;
   readonly claudeTranscriptUncoveredSeats?: number;
   readonly graphShape?: EdgGraphShapeSummary;
   readonly window: {
@@ -256,11 +258,9 @@ function optionalNullableField<T>(v: unknown, parse: (raw: unknown) => T | null)
   return optionalField(v, parse);
 }
 
-/** An optional closed-set text field. */
-function optionalEnum<T extends string>(v: unknown, allowed: readonly T[]): Optional<T> {
-  if (v === undefined) return { ok: true, value: undefined };
-  const found = allowed.find((candidate) => candidate === v);
-  return found === undefined ? { ok: false } : { ok: true, value: found };
+/** Text a daemon of another version may fill with a value this TUI does not know: it is shown by name, not refused. */
+function asText(v: unknown): string | null {
+  return typeof v === "string" ? v : null;
 }
 
 /** A bucket's rollout coverage: absent from an older daemon, null when the seat was not read, else an object. */
@@ -409,13 +409,14 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
   const shareCoverage = optionalField(raw["codeModeShareCoverage"], asShareCoverage);
   const exec = optionalNullableField(raw["codeExec"], asCodeExecCounts);
   const native = optionalNullableField(raw["codexNativeExec"], asCodexNativeExecCounts);
-  const execAvailability = optionalEnum(raw["codeExecAvailability"], ["complete", "unavailable"] as const);
-  const nativeAvailability = optionalEnum(raw["codexNativeExecAvailability"], ["complete", "unavailable", "unreadable"] as const);
+  const execAvailability = optionalField(raw["codeExecAvailability"], asText);
+  const nativeAvailability = optionalField(raw["codexNativeExecAvailability"], asText);
+  const codexUncovered = optionalField(raw["codexRolloutUncoveredSeats"], asCount);
   const claude = optionalNullableField(raw["claudeNativeRepl"], asClaudeNativeReplCounts);
-  const claudeAvailability = optionalEnum(raw["claudeNativeReplAvailability"], ["complete", "unavailable", "unreadable"] as const);
+  const claudeAvailability = optionalField(raw["claudeNativeReplAvailability"], asText);
   const claudeUncovered = optionalField(raw["claudeTranscriptUncoveredSeats"], asCount);
   const shape = optionalField(raw["graphShape"], asGraphShape);
-  if (!share.ok || !flagShare.ok || !shareCoverage.ok || !exec.ok || !native.ok || !execAvailability.ok || !nativeAvailability.ok || !claude.ok || !claudeAvailability.ok || !claudeUncovered.ok || !shape.ok) return null;
+  if (!share.ok || !flagShare.ok || !shareCoverage.ok || !exec.ok || !native.ok || !execAvailability.ok || !nativeAvailability.ok || !codexUncovered.ok || !claude.ok || !claudeAvailability.ok || !claudeUncovered.ok || !shape.ok) return null;
 
   return {
     ...totals,
@@ -426,6 +427,7 @@ export function parseEdgSummaryBody(raw: unknown): EdgSummaryBody | null {
     ...(native.value !== undefined ? { codexNativeExec: native.value } : {}),
     ...(execAvailability.value !== undefined ? { codeExecAvailability: execAvailability.value } : {}),
     ...(nativeAvailability.value !== undefined ? { codexNativeExecAvailability: nativeAvailability.value } : {}),
+    ...(codexUncovered.value !== undefined ? { codexRolloutUncoveredSeats: codexUncovered.value } : {}),
     ...(claude.value !== undefined ? { claudeNativeRepl: claude.value } : {}),
     ...(claudeAvailability.value !== undefined ? { claudeNativeReplAvailability: claudeAvailability.value } : {}),
     ...(claudeUncovered.value !== undefined ? { claudeTranscriptUncoveredSeats: claudeUncovered.value } : {}),

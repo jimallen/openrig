@@ -113,6 +113,7 @@ describe("workspaces-vf4pb.5: the daemon counts Claude native Code Mode per seat
       expect(seatRow(body, "build-unrecorded@alpha")).toMatchObject({ claudeNativeRepl: null, claudeTranscriptCoverage: { status: "missing", windowCovered: false } });
       expect(body["claudeNativeRepl"]).toEqual({ cells: 2, toolCalls: 3 });
       expect(body["claudeTranscriptUncoveredSeats"]).toBe(4);
+      expect(body["claudeNativeReplAvailability"]).toBe("partial");
 
       const everyRig: unknown = await (await daemon.app.request("/api/graphs/summary")).json();
       if (!isRecord(everyRig)) throw new Error("summary is not an object");

@@ -10,6 +10,14 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### rig usage edg says when a native Code Mode total is partial (workspaces-7k6e8)
+
+- Symptom: `GET /api/graphs/summary` (`rig usage edg --json`) said `claudeNativeReplAvailability: "complete"` while some transcripts were read only in part. An all-time count could be smaller than the 24-hour count asked for right after it, because each request reads a bounded amount and the next one reads further back. Codex totals had the same fault, and the text printed them as exact.
+- Now `claudeNativeReplAvailability` and `codexNativeExecAvailability` say `partial` when a selected live seat's read does not cover the window. `codexRolloutUncoveredSeats` counts those Codex seats, as `claudeTranscriptUncoveredSeats` does for Claude, and each of them has a row in `byRigSeat`.
+- `rig usage edg` and System > Cost print such a Codex total as a lower bound with the reason: `codex_exec: cells>=N (...; rollout not covered for 2 seat(s))`. The seat's own line uses `>=` too. Claude totals already did.
+- The CLI and the TUI show an availability value they do not know by its name, and the counts beside it as lower bounds. **A TUI older than this release refuses the `partial` value and shows the EDG section as unavailable**: update it together with the daemon it reads.
+- The read limits are unchanged. A Codex rollout is read from its last 16 MiB on every request, so the total of a seat with a longer one stays partial for an all-time window.
+
 ### Code Mode reads the repository a seat works in (workspaces-wm5tu)
 
 - Symptom: a Pi or Agy seat in `<repository>/.workspaces/<seat>` (the house layout) could not inspect its own project with `openrig_code_exec`. `ws.readText`, `ws.listFiles` and `ws.grep` answered `outside_workspace` for the repository and its `.rig-worktrees`, and `ws.gitRead` answered `git_repo_denied` in every form.

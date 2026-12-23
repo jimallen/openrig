@@ -201,25 +201,40 @@ function formatEdgGraphShape(shape: EdgGraphShapeSummary | undefined): string | 
   return `single_node=${String(shape.singleNodeGraphs)}/${String(shape.measuredGraphs)} (${formatEdgPercent(shape.singleNodeGraphShare)})  avg_nodes=${avg}${unmeasuredSuffix}`;
 }
 
-// review-282b census (a)+(b): the same unknown text as rig usage edg (availabilityReason in CLI usage.ts).
-function edgAvailabilityReason(availability: string | undefined): string {
-  if (availability === "unreadable") return " (rollout targets unreadable)";
-  if (availability === "unavailable") return " (not read)";
-  return "";
+// The same reasons as rig usage edg (uncoveredReason in CLI usage.ts).
+/**
+ * workspaces-7k6e8: why a total is not a full count; null when it is one. An availability this version does not know, from a daemon of
+ * another version, is shown by name: it is never taken for complete.
+ */
+function edgUncoveredReason(availability: string | undefined, uncoveredSeats: number | undefined, words: { readonly unlisted: string; readonly history: string }): string | null {
+  if (availability === "unreadable") return words.unlisted;
+  if (availability === "unavailable") return "not read";
+  if (uncoveredSeats) return `${words.history} not covered for ${String(uncoveredSeats)} seat(s)`;
+  if (availability === undefined || availability === "complete") return null;
+  return availability === "partial" ? "partly read" : `availability ${JSON.stringify(availability)}`;
 }
 
-function formatEdgCodeExec(codeExec: EdgCodeExecCounts | null | undefined, reason = ""): string | null {
+const EDG_UNCOVERED_WORDS = {
+  codexExec: { unlisted: "rollout targets unreadable", history: "rollout" },
+  claudeRepl: { unlisted: "seats could not be listed", history: "transcript" },
+} as const;
+
+function formatEdgCodeExec(codeExec: EdgCodeExecCounts | null | undefined, uncovered: string | null = null): string | null {
   if (codeExec === undefined) return null;
-  if (codeExec === null) return `openrig_code_exec: unknown${reason}`;
-  return `openrig_code_exec: calls=${String(codeExec.calls)}  errors=${String(codeExec.errors)}  bridge_calls=${String(codeExec.bridgeCalls)}`;
+  if (codeExec === null) return uncovered === null ? "openrig_code_exec: unknown" : `openrig_code_exec: unknown (${uncovered})`;
+  const relation = uncovered === null ? "=" : ">=";
+  const caveat = uncovered === null ? "" : ` (${uncovered})`;
+  return `openrig_code_exec: calls${relation}${String(codeExec.calls)}  errors${relation}${String(codeExec.errors)}  bridge_calls${relation}${String(codeExec.bridgeCalls)}${caveat}`;
 }
 
-function formatEdgCodexNativeExec(nativeExec: EdgCodexNativeExecCounts | null | undefined, reason = ""): string | null {
+function formatEdgCodexNativeExec(nativeExec: EdgCodexNativeExecCounts | null | undefined, uncovered: string | null = null, windowCovered = true): string | null {
   if (nativeExec === undefined) return null;
-  if (nativeExec === null) return `codex_exec: unknown${reason}`;
+  if (nativeExec === null) return uncovered === null ? "codex_exec: unknown" : `codex_exec: unknown (${uncovered})`;
+  const relation = windowCovered && uncovered === null ? "=" : ">=";
+  const caveat = uncovered === null ? "" : `; ${uncovered}`;
   const unknown = nativeExec.nestedUnknownCells ?? 0;
-  const unknownText = unknown > 0 ? `, nested_unknown=${String(unknown)}` : "";
-  return `codex_exec: cells=${String(nativeExec.cells)} (batched=${String(nativeExec.batchedCells)}, single=${String(nativeExec.singleCells)}, nested=${String(nativeExec.nestedCalls)}${unknownText})`;
+  const unknownText = unknown > 0 ? `, nested_unknown${relation}${String(unknown)}` : "";
+  return `codex_exec: cells${relation}${String(nativeExec.cells)} (batched${relation}${String(nativeExec.batchedCells)}, single${relation}${String(nativeExec.singleCells)}, nested${relation}${String(nativeExec.nestedCalls)}${unknownText}${caveat})`;
 }
 
 // review-282 F2: the same share and rollout text as rig usage edg (formatCodeModeShare, formatCodexRolloutCoverage in CLI usage.ts).
@@ -236,20 +251,14 @@ function formatEdgCodexRollout(coverage: EdgCodexRolloutCoverage | null | undefi
   return `codex_rollout=${coverage.status} (window not covered)`;
 }
 
-// workspaces-vf4pb.5: the same native Claude Code Mode text as rig usage edg (formatClaudeNativeReplCounts, claudeUncoveredReason and
-// formatClaudeSeatRepl in CLI usage.ts).
+// workspaces-vf4pb.5: the same native Claude Code Mode text as rig usage edg (formatClaudeNativeReplCounts and formatClaudeSeatRepl in CLI
+// usage.ts).
 function formatEdgClaudeRepl(counts: EdgClaudeNativeReplCounts | null | undefined, uncovered: string | null): string | null {
   if (counts === undefined) return null;
   if (counts === null) return uncovered === null ? "claude_repl: unknown" : `claude_repl: unknown (${uncovered})`;
   const relation = uncovered === null ? "=" : ">=";
   const caveat = uncovered === null ? "" : `; ${uncovered}`;
   return `claude_repl: cells${relation}${String(counts.cells)} (tool_calls${relation}${String(counts.toolCalls)}${caveat})`;
-}
-
-function edgClaudeUncoveredReason(availability: string | undefined, uncoveredSeats: number | undefined): string | null {
-  if (availability === "unreadable") return "seats could not be listed";
-  if (availability === "unavailable") return "not read";
-  return uncoveredSeats ? `transcript not covered for ${String(uncoveredSeats)} seat(s)` : null;
 }
 
 function formatEdgClaudeSeatRepl(bucket: EdgSummaryBucket): string | null {
@@ -276,7 +285,7 @@ function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
   const rig = bucket.rigId ?? "(unassigned)";
   const seat = bucket.ownerSession ?? "(unassigned)";
   const execText = formatEdgCodeExec(bucket.codeExec);
-  const nativeText = formatEdgCodexNativeExec(bucket.codexNativeExec);
+  const nativeText = formatEdgCodexNativeExec(bucket.codexNativeExec, null, bucket.codexRolloutCoverage?.windowCovered ?? true);
   const rolloutText = formatEdgCodexRollout(bucket.codexRolloutCoverage);
   const claudeText = formatEdgClaudeSeatRepl(bucket);
   const shapeText = formatEdgGraphShape(bucket.graphShape);
@@ -319,13 +328,16 @@ export function edgSummaryLines(summary: EdgSummaryBody): string[] {
   const claudeCells = summary.claudeNativeRepl?.cells ?? 0;
   const claudeLine = formatEdgClaudeRepl(
     summary.claudeNativeRepl,
-    edgClaudeUncoveredReason(summary.claudeNativeReplAvailability, summary.claudeTranscriptUncoveredSeats),
+    edgUncoveredReason(summary.claudeNativeReplAvailability, summary.claudeTranscriptUncoveredSeats, EDG_UNCOVERED_WORDS.claudeRepl),
   );
+  const codeExecLine = formatEdgCodeExec(summary.codeExec, edgUncoveredReason(summary.codeExecAvailability, 0, EDG_UNCOVERED_WORDS.codexExec));
+  const codexUncovered = edgUncoveredReason(summary.codexNativeExecAvailability, summary.codexRolloutUncoveredSeats, EDG_UNCOVERED_WORDS.codexExec);
+  const codexNativeLine = formatEdgCodexNativeExec(summary.codexNativeExec, codexUncovered);
   if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0 && codeExecCalls === 0 && codexNativeCells === 0 && claudeCells === 0) {
     // review-282c F2: the same unread-source lines as rig usage edg's empty window.
     const unread = [
-      ...(summary.codeExec === null ? [`openrig_code_exec: unknown${edgAvailabilityReason(summary.codeExecAvailability)}`] : []),
-      ...(summary.codexNativeExec === null ? [`codex_exec: unknown${edgAvailabilityReason(summary.codexNativeExecAvailability)}`] : []),
+      ...(summary.codeExec === null && codeExecLine ? [codeExecLine] : []),
+      ...((summary.codexNativeExec === null || codexUncovered !== null) && codexNativeLine ? [codexNativeLine] : []),
       ...(summary.claudeNativeRepl === null && claudeLine ? [claudeLine] : []),
     ];
     return ["no EDG graphs recorded for this filter/window", ...(unread.length > 0 ? [`code mode: ${unread.join("  ")}`] : [])];
@@ -335,8 +347,6 @@ export function edgSummaryLines(summary: EdgSummaryBody): string[] {
   ];
   const shapeLine = formatEdgGraphShape(summary.graphShape);
   if (shapeLine) lines.push(`graph shape: ${shapeLine}`);
-  const codeExecLine = formatEdgCodeExec(summary.codeExec, edgAvailabilityReason(summary.codeExecAvailability));
-  const codexNativeLine = formatEdgCodexNativeExec(summary.codexNativeExec, edgAvailabilityReason(summary.codexNativeExecAvailability));
   const shareKnown = summary.codeModeShare !== undefined || summary.codeModeShareCoverage !== undefined;
   if (codeExecLine || codexNativeLine || claudeLine || shareKnown || summary.codeModeSessionFlagShare !== undefined) {
     const cmParts: string[] = [];
