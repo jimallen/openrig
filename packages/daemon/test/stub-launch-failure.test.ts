@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFile, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,17 +43,30 @@ describe("o9o.29: a stub script's readiness", () => {
 });
 
 /** A stub adapter on its runner path, with a fake filesystem holding the sidecar and a fake pane. */
-function adapterWith(sidecar: () => string | null, pane: string, capture?: (opts?: { joinWrappedLines?: boolean }) => string) {
+function adapterWith(
+  sidecar: () => string | null,
+  pane: string,
+  capture?: (opts?: { joinWrappedLines?: boolean }) => string,
+  extra?: {
+    hostKind?: "tmux" | "hc";
+    probeSession?: (name: string) => Promise<{ state: "present" } | { state: "absent" } | { state: "transport_unavailable"; cause: string }>;
+    hasSession?: (name: string) => Promise<boolean>;
+    sleep?: (ms: number) => Promise<void>;
+  },
+) {
   const files: Map<string, string> = new Map([["/r.js", ""]]);
   const tmux = Object.assign(mockTmuxAdapter(), {
     sendShellCommand: () => Promise.resolve({ ok: true as const }),
     capturePaneContent: (_pane: string, _lines?: number, opts?: { joinWrappedLines?: boolean }) => Promise.resolve(capture ? capture(opts) : pane),
+    ...(extra?.hostKind !== undefined ? { hostKind: extra.hostKind } : {}),
+    ...(extra?.probeSession !== undefined ? { probeSession: extra.probeSession } : {}),
+    ...(extra?.hasSession !== undefined ? { hasSession: extra.hasSession } : {}),
   });
   const adapter = new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(),
     tmux,
     runnerEntryPath: "/r.js",
     newLaunchId: () => "launch-1",
-    sleep: () => Promise.resolve(),
+    sleep: extra?.sleep ?? (() => Promise.resolve()),
     fsOps: {
       readFile: (p) => (p === stubSeatSidecarPath("/work") ? sidecar() ?? "" : files.get(p) ?? ""),
       writeFile: () => { return; },
@@ -155,6 +168,112 @@ describe("o9o.29: a stub launch failure says what the pane showed", () => {
     expect(result.evidence).toBeUndefined();
     expect(result.paneTail).toContain("[stub-runner] ERROR refused with");
     expect(result.error).not.toContain("[stub-runner] ERROR refused with");
+  });
+
+  // workspaces-pe4d4: the runner writes state.exited before Node exits and hc marks the terminal finished.
+  // Waiting for hc probeSession -> absent ensures StartupOrchestrator.terminalGone() observes the ended terminal.
+  it("waits on hc until the exited stub runner's terminal is absent before returning failure (workspaces-pe4d4)", async () => {
+    const exited = JSON.stringify({ ready: false, launchId: "launch-1", exited: { code: 1, at: "t" }, updatedAt: "t" });
+    let probes = 0;
+    const probeSession = vi.fn(() => {
+      probes += 1;
+      return Promise.resolve(probes < 3 ? { state: "present" as const } : { state: "absent" as const });
+    });
+    const sleeps: number[] = [];
+    const result = await adapterWith(
+      () => exited,
+      "booting\n[stub-runner] ERROR no seat login\n[stub-runner] EXITED\n",
+      undefined,
+      {
+        hostKind: "hc",
+        probeSession,
+        sleep: (ms) => { sleeps.push(ms); return Promise.resolve(); },
+      },
+    );
+    if (result.ok) throw new Error("expected a failure");
+    expect(result.recovery).toBe("attention_required");
+    expect(result.error).toContain("[check=runner_exited]");
+    expect(result.error).toContain("[cause=login_missing]");
+    expect(probeSession).toHaveBeenCalledTimes(3);
+    expect(probeSession).toHaveBeenCalledWith("dev@rig");
+    expect(sleeps).toEqual([250, 250]);
+  });
+
+  it("bounds the hc terminal-end wait on timeout and still returns the runner_exited failure (workspaces-pe4d4)", async () => {
+    const exited = JSON.stringify({ ready: false, launchId: "launch-1", exited: { code: 1, at: "t" }, updatedAt: "t" });
+    const probeSession = vi.fn(() => Promise.resolve({ state: "present" as const }));
+    const sleeps: number[] = [];
+    const result = await adapterWith(
+      () => exited,
+      "[stub-runner] ERROR no seat login\n[stub-runner] EXITED\n",
+      undefined,
+      {
+        hostKind: "hc",
+        probeSession,
+        sleep: (ms) => { sleeps.push(ms); return Promise.resolve(); },
+      },
+    );
+    if (result.ok) throw new Error("expected a failure");
+    expect(result.recovery).toBe("attention_required");
+    expect(result.error).toContain("[check=runner_exited]");
+    expect(result.error).toContain("[cause=login_missing]");
+    expect(probeSession).toHaveBeenCalledTimes(60);
+    expect(sleeps).toHaveLength(59);
+  });
+
+  it("stops waiting immediately on hc transport_unavailable or probe error, and skips non-hc hosts (workspaces-pe4d4)", async () => {
+    const exited = JSON.stringify({ ready: false, launchId: "launch-1", exited: { code: 1, at: "t" }, updatedAt: "t" });
+
+    const unavailableProbe = vi.fn(() => Promise.resolve({ state: "transport_unavailable" as const, cause: "core down" }));
+    const unavailableSleeps: number[] = [];
+    const unavailable = await adapterWith(
+      () => exited,
+      "[stub-runner] ERROR no seat login\n[stub-runner] EXITED\n",
+      undefined,
+      {
+        hostKind: "hc",
+        probeSession: unavailableProbe,
+        sleep: (ms) => { unavailableSleeps.push(ms); return Promise.resolve(); },
+      },
+    );
+    if (unavailable.ok) throw new Error("expected a failure");
+    expect(unavailable.error).toContain("[check=runner_exited]");
+    expect(unavailableProbe).toHaveBeenCalledTimes(1);
+    expect(unavailableSleeps).toEqual([]);
+
+    const throwingProbe = vi.fn(() => Promise.reject(new Error("socket closed")));
+    const throwingSleeps: number[] = [];
+    const threw = await adapterWith(
+      () => exited,
+      "[stub-runner] ERROR no seat login\n[stub-runner] EXITED\n",
+      undefined,
+      {
+        hostKind: "hc",
+        probeSession: throwingProbe,
+        sleep: (ms) => { throwingSleeps.push(ms); return Promise.resolve(); },
+      },
+    );
+    if (threw.ok) throw new Error("expected a failure");
+    expect(threw.error).toContain("[check=runner_exited]");
+    expect(throwingProbe).toHaveBeenCalledTimes(1);
+    expect(throwingSleeps).toEqual([]);
+
+    const tmuxProbe = vi.fn(() => Promise.resolve({ state: "present" as const }));
+    const tmuxSleeps: number[] = [];
+    const onTmux = await adapterWith(
+      () => exited,
+      "[stub-runner] ERROR no seat login\n[stub-runner] EXITED\n",
+      undefined,
+      {
+        hostKind: "tmux",
+        probeSession: tmuxProbe,
+        sleep: (ms) => { tmuxSleeps.push(ms); return Promise.resolve(); },
+      },
+    );
+    if (onTmux.ok) throw new Error("expected a failure");
+    expect(onTmux.error).toContain("[check=runner_exited]");
+    expect(tmuxProbe).not.toHaveBeenCalled();
+    expect(tmuxSleeps).toEqual([]);
   });
 });
 

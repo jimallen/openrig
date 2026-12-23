@@ -56,7 +56,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
-import { captureExitedRunnerPane } from "./runner-exit-pane.js";
+import { captureExitedRunnerPane, waitForExitedRunnerTerminalEnd } from "./runner-exit-pane.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -665,6 +665,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
         if (state.exited) {
           const paneContent = await captureExitedRunnerPane(this.runtime, PI_RUNNER_EXIT_MARKER,
             () => this.joinedPane(sessionName), this.sleep, attempts, pollMs);
+          await waitForExitedRunnerTerminalEnd(this.tmux, sessionName, this.sleep, attempts, pollMs);
           // Durable errors contain no pane text; only a fixed diagnosis code/guidance and bounded exit status enter.
           const diagnosis = classifyLaunchFailurePane(this.runtime, paneContent);
           const tail = paneTailQuote(paneContent);

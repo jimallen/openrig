@@ -34,19 +34,23 @@ const PI_FLOOR_EFFECT = {
 } as const;
 
 function mockTmux(overrides?: {
+  hostKind?: "tmux" | "hc";
   sendText?: (target: string, text: string) => Promise<TmuxResult>;
   sendShellCommand?: (target: string, text: string) => Promise<TmuxResult>;
   sendKeys?: (target: string, keys: string[]) => Promise<TmuxResult>;
   capturePaneContent?: (target: string, lines?: number) => Promise<string | null>;
   hasSession?: (target: string) => Promise<boolean>;
+  probeSession?: (target: string) => Promise<{ state: "present" } | { state: "absent" } | { state: "transport_unavailable"; cause: string }>;
   getPaneCommand?: (target: string) => Promise<string | null>;
 }) {
   return stubOf<TmuxAdapter>({
+    ...(overrides?.hostKind !== undefined ? { hostKind: overrides.hostKind } : {}),
     sendText: overrides?.sendText ?? vi.fn(() => Promise.resolve({ ok: true as const })),
     sendShellCommand: overrides?.sendShellCommand ?? vi.fn(() => Promise.resolve({ ok: true as const })),
     sendKeys: overrides?.sendKeys ?? vi.fn(() => Promise.resolve({ ok: true as const })),
     capturePaneContent: overrides?.capturePaneContent ?? vi.fn(() => Promise.resolve("")),
     hasSession: overrides?.hasSession ?? vi.fn(() => Promise.resolve(true)),
+    ...(overrides?.probeSession !== undefined ? { probeSession: overrides.probeSession } : {}),
     getPaneCommand: overrides?.getPaneCommand ?? vi.fn(() => Promise.resolve("node")),
     createSession: () => Promise.resolve({ ok: true as const }),
     killSession: () => Promise.resolve({ ok: true as const }),
@@ -85,11 +89,16 @@ function readyState(sessionFile: string = SESSION_FILE, launchId?: string): stri
   return JSON.stringify({ ready: true, launchId, sessionFile, sessionId: "0197a2f0", updatedAt: "2026-07-06T10:00:01Z" });
 }
 
-function adapterWith(fs: PiAdapterFsOps, tmux: TmuxAdapter, trust?: "approve" | "no-approve") {
+function adapterWith(
+  fs: PiAdapterFsOps,
+  tmux: TmuxAdapter,
+  trust?: "approve" | "no-approve",
+  sleep?: (ms: number) => Promise<void>,
+) {
   return new PiRuntimeAdapter({
       clock: systemClock,
     tmux, fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER,
-    trustPosture: trust, sleep: async () => { await Promise.resolve(); },
+    trustPosture: trust, sleep: sleep ?? (async () => { await Promise.resolve(); }),
   });
 }
 
@@ -508,6 +517,96 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     expect(result.error).not.toContain("[cause=");
     expect(result.paneTail).toContain("unknown failure");
     expect(capturePaneContent).toHaveBeenCalledTimes(1);
+  });
+
+  // workspaces-pe4d4: Pi writes its exited sidecar before exiting and before hc marks the terminal finished.
+  it("waits on hc until the exited Pi runner's terminal is absent before returning failure (workspaces-pe4d4)", async () => {
+    const fs = memFs();
+    const sendShellCommand = vi.fn((_t: string, text: string) => {
+      fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({
+        ready: false, launchId: launchIdFrom(text), updatedAt: "t", exited: { code: 1, at: "t" },
+      });
+      return Promise.resolve({ ok: true as const });
+    });
+    const capturePaneContent = vi.fn(() =>
+      Promise.resolve("[pi-runner] ERROR launch: No Pi credential for provider ollama in this managed seat; the launch is refused before Pi starts.\n[pi-runner] EXITED pi exited (code 1)\n"));
+    let probes = 0;
+    let live = true;
+    const probeSession = vi.fn(() => {
+      probes += 1;
+      if (probes >= 3) live = false;
+      return Promise.resolve(live ? { state: "present" as const } : { state: "absent" as const });
+    });
+    const hasSession = vi.fn(() => Promise.resolve(live));
+    const sleeps: number[] = [];
+    const tmux = mockTmux({ hostKind: "hc", sendShellCommand, capturePaneContent, probeSession, hasSession });
+    const adapter = adapterWith(fs, tmux, undefined, (ms) => { sleeps.push(ms); return Promise.resolve(); });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
+    if (result.ok) throw new Error("expected a failure");
+    expect(result.recovery).toBe("attention_required");
+    expect(result.error).toContain("[check=runner_exited]");
+    expect(result.error).toContain("[cause=login_missing]");
+    expect(probeSession).toHaveBeenCalledTimes(3);
+    expect(probeSession).toHaveBeenCalledWith(SESSION);
+    expect(sleeps).toEqual([250, 250]);
+    expect(await tmux.hasSession(SESSION), "terminal is gone when startup checks terminalGone()").toBe(false);
+  });
+
+  it("bounds the hc terminal-end wait on timeout and skips non-hc or transport errors for Pi (workspaces-pe4d4)", async () => {
+    const makeExitedFs = () => {
+      const fs = memFs();
+      const sendShellCommand = vi.fn((_t: string, text: string) => {
+        fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({
+          ready: false, launchId: launchIdFrom(text), updatedAt: "t", exited: { code: 1, at: "t" },
+        });
+        return Promise.resolve({ ok: true as const });
+      });
+      const capturePaneContent = vi.fn(() => Promise.resolve("unknown failure\n[pi-runner] EXITED pi exited (code 1)\n"));
+      return { fs, sendShellCommand, capturePaneContent };
+    };
+
+    const stuck = makeExitedFs();
+    const stuckProbe = vi.fn(() => Promise.resolve({ state: "present" as const }));
+    const stuckSleeps: number[] = [];
+    const stuckResult = await adapterWith(
+      stuck.fs,
+      mockTmux({ hostKind: "hc", sendShellCommand: stuck.sendShellCommand, capturePaneContent: stuck.capturePaneContent, probeSession: stuckProbe }),
+      undefined,
+      (ms) => { stuckSleeps.push(ms); return Promise.resolve(); },
+    ).launchHarness(binding, { name: mintSessionName(SESSION) });
+    if (stuckResult.ok) throw new Error("expected a failure");
+    expect(stuckResult.recovery).toBe("attention_required");
+    expect(stuckResult.error).toContain("[check=runner_exited]");
+    expect(stuckProbe).toHaveBeenCalledTimes(60);
+    expect(stuckSleeps).toHaveLength(59);
+
+    const broken = makeExitedFs();
+    const brokenProbe = vi.fn(() => Promise.resolve({ state: "transport_unavailable" as const, cause: "hc down" }));
+    const brokenSleeps: number[] = [];
+    const brokenResult = await adapterWith(
+      broken.fs,
+      mockTmux({ hostKind: "hc", sendShellCommand: broken.sendShellCommand, capturePaneContent: broken.capturePaneContent, probeSession: brokenProbe }),
+      undefined,
+      (ms) => { brokenSleeps.push(ms); return Promise.resolve(); },
+    ).launchHarness(binding, { name: mintSessionName(SESSION) });
+    if (brokenResult.ok) throw new Error("expected a failure");
+    expect(brokenResult.error).toContain("[check=runner_exited]");
+    expect(brokenProbe).toHaveBeenCalledTimes(1);
+    expect(brokenSleeps).toEqual([]);
+
+    const onTmux = makeExitedFs();
+    const tmuxProbe = vi.fn(() => Promise.resolve({ state: "present" as const }));
+    const tmuxSleeps: number[] = [];
+    const tmuxResult = await adapterWith(
+      onTmux.fs,
+      mockTmux({ hostKind: "tmux", sendShellCommand: onTmux.sendShellCommand, capturePaneContent: onTmux.capturePaneContent, probeSession: tmuxProbe }),
+      undefined,
+      (ms) => { tmuxSleeps.push(ms); return Promise.resolve(); },
+    ).launchHarness(binding, { name: mintSessionName(SESSION) });
+    if (tmuxResult.ok) throw new Error("expected a failure");
+    expect(tmuxResult.error).toContain("[check=runner_exited]");
+    expect(tmuxProbe).not.toHaveBeenCalled();
+    expect(tmuxSleeps).toEqual([]);
   });
 
   // workspaces-o9o.3 review: the error is persisted (node.startup_failed), so it carries only a marker; the tail rides

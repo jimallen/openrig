@@ -39,7 +39,7 @@ import {
 import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
 import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "../domain/launch-failure-classification.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
-import { captureExitedRunnerPane } from "./runner-exit-pane.js";
+import { captureExitedRunnerPane, waitForExitedRunnerTerminalEnd } from "./runner-exit-pane.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { WorkspaceRepository } from "../domain/workspace-repository.js";
 
@@ -325,6 +325,9 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
           const paneContent = sessionName
             ? await captureExitedRunnerPane("stub", STUB_RUNNER_EXIT_MARKER, () => this.joinedPane(sessionName), this.sleep, attempts, pollMs)
             : "";
+          if (sessionName) {
+            await waitForExitedRunnerTerminalEnd(this.tmux, sessionName, this.sleep, attempts, pollMs);
+          }
           const diagnosis = classifyLaunchFailurePane("stub", paneContent);
           const tail = paneTailQuote(paneContent);
           return {
