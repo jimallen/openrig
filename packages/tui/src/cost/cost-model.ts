@@ -209,9 +209,11 @@ function formatEdgGraphShape(shape: EdgGraphShapeSummary | undefined): string | 
 function edgUncoveredReason(availability: string | undefined, uncoveredSeats: number | undefined, words: { readonly unlisted: string; readonly history: string }): string | null {
   if (availability === "unreadable") return words.unlisted;
   if (availability === "unavailable") return "not read";
-  if (uncoveredSeats) return `${words.history} not covered for ${String(uncoveredSeats)} seat(s)`;
-  if (availability === undefined || availability === "complete") return null;
-  return availability === "partial" ? "partly read" : `availability ${JSON.stringify(availability)}`;
+  const uncovered = uncoveredSeats ? `${words.history} not covered for ${String(uncoveredSeats)} seat(s)` : null;
+  if (availability === undefined || availability === "complete") return uncovered;
+  if (availability === "partial") return uncovered ?? "partly read";
+  const named = `availability ${JSON.stringify(availability)}`;
+  return uncovered === null ? named : `${named}; ${uncovered}`;
 }
 
 const EDG_UNCOVERED_WORDS = {

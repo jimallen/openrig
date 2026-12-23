@@ -254,6 +254,11 @@ describe("vf4pb.2 TUI EDG lines match rig usage edg", () => {
       expect(counted).toContain('openrig_code_exec: calls>=4  errors>=1  bridge_calls>=9 (availability "sampled")');
       expect(counted).toContain('codex_exec: cells>=5 (batched>=2, single>=1, nested>=7, nested_unknown>=2; availability "sampled")');
       expect(counted).toContain('claude_repl: cells>=12 (tool_calls>=40; availability "sam\\u001bpled")');
+      // review-360 F1: the seat count never hides the name, for counts and for a count nobody has.
+      const both = codeModeLine({ ...later, codexRolloutUncoveredSeats: 2, claudeTranscriptUncoveredSeats: 1 });
+      expect(both).toContain('codex_exec: cells>=5 (batched>=2, single>=1, nested>=7, nested_unknown>=2; availability "sampled"; rollout not covered for 2 seat(s))');
+      expect(both).toContain('claude_repl: cells>=12 (tool_calls>=40; availability "sam\\u001bpled"; transcript not covered for 1 seat(s))');
+      expect(codeModeLine({ ...later, claudeNativeRepl: null, claudeTranscriptUncoveredSeats: 1 })).toContain('claude_repl: unknown (availability "sam\\u001bpled"; transcript not covered for 1 seat(s))');
       const unknown = codeModeLine({ ...later, codeExec: null, codexNativeExec: null, claudeNativeRepl: null });
       expect(unknown).toContain('openrig_code_exec: unknown (availability "sampled")');
       expect(unknown).toContain('codex_exec: unknown (availability "sampled")');
