@@ -308,7 +308,9 @@ branch (the record may only fall).
   `npm test`), in the full skill mirror apply (each public skill), in `scripts/build-package.sh`
   (the daemon `specs/` tree before it is copied into the package), and in the release-time
   substance gate (`scripts/check-substance-gate.mjs`, `npm run gate:substance`) over the packed
-  CLI. No workflow runs it over a pull request's whole diff.
+  CLI. No workflow runs it over a pull request's whole diff. Matching ignores case and looks inside
+  words. The one exception is a charged term split across two words of a camel-case name, such as
+  "founder" in `FileNotFoundError`.
 - **Portability report** (`.github/workflows/portability-report.yml`, running
   `scripts/portability-report.mjs`). On each pull request it lists added lines containing
   machine-specific values: credentials, home and temporary paths, network addresses, email

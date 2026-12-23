@@ -42,12 +42,12 @@ export function scanInternalLeaks({ path, bytes, rules }) {
     ];
   }
 
-  const tokens = [
+  const names = [
     ...(rules.path_prefixes ?? []),
     ...(rules.seat_and_rig_patterns ?? []),
     ...(rules.host_patterns ?? []),
-    ...(rules.charged_terms ?? []),
   ];
+  const chargedTerms = rules.charged_terms ?? [];
   const allowed = rules.allowed_context_substrings ?? [];
   const allowedLines = new Set(rules.allowed_context_lines ?? []);
   /** @type {LeakFinding[]} */
@@ -61,20 +61,54 @@ export function scanInternalLeaks({ path, bytes, rules }) {
     if (allowed.some((text) => lowerLine.includes(text.toLowerCase()))) {
       continue;
     }
-    for (const token of tokens) {
-      if (lowerLine.includes(token.toLowerCase())) {
-        findings.push({
-          file: normalizedPath,
-          token,
-          line: index + 1,
-          remedy: INTERNAL_LEAK_REMEDY,
-          kind: "content",
-        });
-      }
+    const found = [
+      ...names.filter((name) => lowerLine.includes(name.toLowerCase())),
+      ...chargedTerms.filter((term) => holdsChargedTerm(line, lowerLine, term)),
+    ];
+    for (const token of found) {
+      findings.push({
+        file: normalizedPath,
+        token,
+        line: index + 1,
+        remedy: INTERNAL_LEAK_REMEDY,
+        kind: "content",
+      });
     }
   }
 
   return findings;
+}
+
+/**
+ * @param {string} line
+ * @param {string} lowerLine the same line in lower case
+ * @param {string} term
+ * @returns {boolean}
+ */
+function holdsChargedTerm(line, lowerLine, term) {
+  const lowerTerm = term.toLowerCase();
+  // Lowercasing can lengthen a line. Positions then differ, so any match counts.
+  if (lowerLine.length !== line.length) return lowerLine.includes(lowerTerm);
+  let start = lowerLine.indexOf(lowerTerm);
+  while (start !== -1) {
+    const end = start + lowerTerm.length;
+    if (!straddlesCamelCaseWords(line.slice(start, end), line.slice(end))) return true;
+    start = lowerLine.indexOf(lowerTerm, start + 1);
+  }
+  return false;
+}
+
+/**
+ * True when a match is only the end of one camel-case word and the start of the next, as "founder" is in
+ * "Found" + "Error". The match then changes from a small letter to a capital, and its last word goes on after it.
+ * A lone "s" after the match is a plural of the term, not the rest of another word.
+ *
+ * @param {string} match
+ * @param {string} rest the line after the match
+ * @returns {boolean}
+ */
+function straddlesCamelCaseWords(match, rest) {
+  return /[a-z][A-Z][a-z]*$/.test(match) && /^(?!s(?![a-z]))[a-z]/.test(rest);
 }
 
 /**

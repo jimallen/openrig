@@ -142,6 +142,73 @@ test("generated rules allow the shipped compaction template and still detect con
   }
 });
 
+test("a charged term split across two words of a camel-case name is not a leak (workspaces-qpp2r)", async () => {
+  const { scanInternalLeaks } = await loadScanner();
+  for (const name of [
+    "FileNotFoundError", "ModuleNotFoundError", "RigNotFoundError", "PackageNotFoundError",
+    "HTTPNotFoundError", "NotFoundErsatz", "notFoundErr", "foundError", "rig_NotFoundError",
+  ]) {
+    assert.deepEqual(scanInternalLeaks({
+      path: "skills/public/run.py", bytes: Buffer.from("except " + name + ":\n"), rules: fixtureRules(),
+    }), [], name);
+  }
+});
+
+test("a charged term is still a leak in any case and inside longer names (workspaces-qpp2r)", async () => {
+  const { scanInternalLeaks } = await loadScanner();
+  for (const text of [
+    "founder", "Founder", "FOUNDER", "FoundEr", "foundER", "fOuNdEr",
+    "founders", "Founders", "FoundErs", "FOUNDERS", "founder's", "FoundEr's",
+    "co-founder", "cofounder", "coFounder", "CoFounders",
+    "founderRegistry", "FounderQueueViewItem", "parkOnFounder", "FoundErQueue", "UFOUNDER", "U0FOUNDER",
+    "founder_id", "the_FoundEr_id", "FoundEr2", "2founder", "founder.md", "(founder)",
+    // An escape in source text puts a letter in front of the word.
+    String.raw`"\nfounder"`,
+    // No change of case shows where the words part, so these stay findings.
+    "filenotfounderror", "FILENOTFOUNDERROR",
+    // One allowed name does not clear the rest of its line.
+    "FileNotFoundError: ask the founder", "founder: FileNotFoundError", "FileNotFoundErrorFounder",
+    // Lowercasing this letter makes the line longer, so positions no longer line up.
+    "\u0130 FileNotFoundError founder", "\u0130 founderRegistry",
+  ]) {
+    assert.deepEqual(scanInternalLeaks({
+      path: "skills/public/SKILL.md", bytes: Buffer.from(text + "\n"), rules: fixtureRules(),
+    }).map(({ token }) => token), ["founder"], text);
+  }
+});
+
+test("every generated term is still found in any case, and path, seat and host names keep the plain match (workspaces-qpp2r)", async () => {
+  const { scanInternalLeaks } = await loadScanner();
+  const rules = JSON.parse(readFileSync(new URL("./internal-tokens.generated.json", import.meta.url), "utf8"));
+  /** @param {string} text */
+  const tokensIn = (text) => scanInternalLeaks({
+    path: "skills/public/SKILL.md", bytes: Buffer.from(text), rules,
+  }).map(({ token }) => token);
+  /** @type {string[]} */
+  const names = [...rules.path_prefixes, ...rules.seat_and_rig_patterns, ...rules.host_patterns];
+  assert.ok(names.length > 0 && rules.charged_terms.length > 0, "positive control: there are terms to check");
+  for (const term of [...names, ...rules.charged_terms]) {
+    for (const text of [term, term.toUpperCase(), term.toLowerCase(), "see " + term + " here"]) {
+      assert.ok(tokensIn(text).includes(term), text);
+    }
+  }
+  for (const term of names) assert.ok(tokensIn("x" + term + "x").includes(term), term);
+  assert.deepEqual(tokensIn("LinkPixel"), ["linkpix"]);
+});
+
+test("the shipped scripts that catch NotFoundError pass the generated rules (workspaces-qpp2r)", async () => {
+  const { scanInternalLeaks } = await loadScanner();
+  const rules = JSON.parse(readFileSync(new URL("./internal-tokens.generated.json", import.meta.url), "utf8"));
+  const skills = "../packages/daemon/assets/plugins/openrig-core/skills/";
+  for (const script of ["openrig-operating-model/scripts/compose.py", "refocusing/scripts/trace-to-root.py"]) {
+    const text = readFileSync(new URL(skills + script, import.meta.url), "utf8");
+    assert.match(text, /NotFoundError/, "positive control: the script still has the name");
+    assert.deepEqual(scanInternalLeaks({ path: script, bytes: Buffer.from(text), rules }), []);
+    const planted = Buffer.from(text + "# ask the founder\n");
+    assert.deepEqual(scanInternalLeaks({ path: script, bytes: planted, rules }).map(({ token }) => token), ["founder"]);
+  }
+});
+
 test("scanner returns findings in deterministic path/token/line order", async () => {
   const scanner = await loadScanner();
   const findings = scanner.scanInternalLeaks({
