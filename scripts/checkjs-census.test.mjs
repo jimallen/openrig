@@ -80,9 +80,10 @@ test("every exclude entry is a git-ignored path or a named exception", () => {
   assert.ok(Array.isArray(exclude) && exclude.length > 0, PROJECT + " must name its exclusions");
   const entries = exclude.map(String);
   const others = entries.filter((entry) => !OUTSIDE.has(entry));
-  // Asked of git without the files: a path under the entry must be ignored by a .gitignore rule. git reads a leading **/ as a
-  // directory of that name, which an unanchored rule (node_modules, dist/) matches at any depth.
-  const probes = new Map(others.map((entry) => [entry + "/checkjs-census-probe.js", entry]));
+  // Asked of git without the files: git must ignore the excluded path itself, a directory written with its trailing slash, so a
+  // rule that covers only some of a directory's children (tui/*.js) does not justify hiding the rest from the type check. git reads a
+  // leading **/ as a directory of that name, which an unanchored rule (node_modules, dist/) matches at any depth.
+  const probes = new Map(others.map((entry) => [/\.[cm]?js$/.test(entry) ? entry : entry + "/", entry]));
   const result = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-C", repo, "check-ignore", "--no-index", "--stdin"], { input: [...probes.keys()].join("\n") + "\n", encoding: "utf8" });
   assert.ok(result.status === 0 || result.status === 1, "git check-ignore failed: " + result.stderr);
   const ignored = new Set(result.stdout.split("\n").filter(Boolean));
