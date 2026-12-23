@@ -12,6 +12,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PROBE = join(REPO, "scripts", "verify-packaged-builtins.mjs");
