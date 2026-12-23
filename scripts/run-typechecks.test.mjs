@@ -90,7 +90,7 @@ test("resolveConcurrency parses CLI flag, env var, and rejects bad CLI values", 
   assert.throws(() => resolveConcurrency(["--concurrency", "9"], {}), /1\.\.8/);
 });
 
-test("buildTypecheckJobs includes daemon-tests first plus all 4 package tsconfigs, 3 test tsconfigs, ui-twin, the 3 declaration projects, and checkjs-skill-scripts (5773m, dizfe, oi4t.23.506)", () => {
+test("buildTypecheckJobs includes daemon-tests first plus all 4 package tsconfigs, 3 test tsconfigs, ui-twin, the 3 declaration projects, and checkjs (5773m, dizfe, oi4t.23.506, .519.21)", () => {
   const projects = parseProjectArgs(["--concurrency", "3", ...DEFAULT_PROJECTS]);
   assert.deepEqual(projects, DEFAULT_PROJECTS);
   const jobs = buildTypecheckJobs(projects, "/tsc");
@@ -99,7 +99,7 @@ test("buildTypecheckJobs includes daemon-tests first plus all 4 package tsconfig
   assert.deepEqual(jobs[0]?.args, ["scripts/check-daemon-test-types.mjs"]);
   assert.deepEqual(
     jobs.map((j) => j.name),
-    ["daemon-tests", "daemon", "ui", "cli", "tui", "ui-tests", "ui-twin", "tui-tests", "cli-tests", "scripts-mts", "cli-scripts-mts", "hook-transport-types", "checkjs-skill-scripts"],
+    ["daemon-tests", "daemon", "ui", "cli", "tui", "ui-tests", "ui-twin", "tui-tests", "cli-tests", "scripts-mts", "cli-scripts-mts", "hook-transport-types", "checkjs"],
   );
   for (const job of jobs.slice(1)) {
     assert.ok(job.args.includes("--noEmit"), `${job.name} must run --noEmit`);

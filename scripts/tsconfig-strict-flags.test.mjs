@@ -92,7 +92,7 @@ test("emitted projects inherit noEmitOnError and noEmit projects stay non-emitti
     "packages/ui/test/tsconfig.json",
     "scripts/tsconfig.json",
     "packages/cli/scripts/tsconfig.json",
-    "tsconfig.checkjs-skill-scripts.json",
+    "tsconfig.checkjs.json",
   ]) {
     const options = resolvedOptionsOf(rel);
     assert.equal(options.noEmit, true, `${rel} must preserve noEmit=true`);

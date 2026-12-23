@@ -14,7 +14,7 @@ const repo = fileURLToPath(new URL("..", import.meta.url));
 const ALLOW_JS_REFUSES_IT = 5053; // "Option 'allowJs' cannot be specified with option 'isolatedDeclarations'."
 const NOT_APPLICABLE = new Map([
   ["packages/cli/test/tsconfig.json", ALLOW_JS_REFUSES_IT],
-  ["tsconfig.checkjs-skill-scripts.json", ALLOW_JS_REFUSES_IT],
+  ["tsconfig.checkjs.json", ALLOW_JS_REFUSES_IT],
 ]);
 const configs = execFileSync("git", ["-C", repo, "ls-files", "*tsconfig*.json"], { encoding: "utf8" })
   .split("\n")

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// workspaces-uhju: runs OpenRig's 13 read-only typecheck projects (two added by workspaces-5773m, ui-twin added by workspaces-dizfe, hook-transport-types added by workspaces-oi4t.23.505, checkjs-skill-scripts added by workspaces-oi4t.23.506) in parallel after
+// workspaces-uhju: runs OpenRig's 13 read-only typecheck projects (two added by workspaces-5773m, ui-twin added by workspaces-dizfe, hook-transport-types added by workspaces-oi4t.23.505, checkjs added by workspaces-oi4t.23.506, every tracked JavaScript file since workspaces-oi4t.23.519.21) in parallel after
 // `typecheck:prep` (or `npm run build`) has emitted packages/daemon/dist.
 //
 // Every project runs to completion so a failure in one still reports the others;
@@ -37,8 +37,8 @@ export const TEST_TYPECHECK_PROJECTS = [
   { name: "scripts-mts", project: "scripts/tsconfig.json" },
   { name: "cli-scripts-mts", project: "packages/cli/scripts/tsconfig.json" },
   { name: "hook-transport-types", project: "packages/daemon/assets/plugins/openrig-core/hooks/scripts/tsconfig.json" },
-  // workspaces-oi4t.23.506: CheckJS type-checking for the 7 projected skill-edge .mjs scripts.
-  { name: "checkjs-skill-scripts", project: "tsconfig.checkjs-skill-scripts.json" },
+  // workspaces-oi4t.23.506, .519.21: CheckJS type-checking for every tracked JavaScript file (scripts/checkjs-census.test.mjs).
+  { name: "checkjs", project: "tsconfig.checkjs.json" },
 ];
 
 /**

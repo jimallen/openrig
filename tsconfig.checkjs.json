@@ -1,0 +1,38 @@
+{
+  "//": "Every tracked JavaScript file is type-checked here (workspaces-oi4t.23.519.21): include globs, so a new file is checked from the commit that adds it, and scripts/checkjs-census.test.mjs refuses tracked JavaScript outside the project except the files it names with their reason (the vendored acorn.cjs and the edg-exploratory-debug scorer fixture and its test). exclude names the git-ignored build output and generated mirrors that hold JavaScript. isolatedDeclarations is false because it cannot apply: this project type-checks JavaScript (allowJs), and the compiler refuses the two together (TS5053). allowImportingTsExtensions is true because three scripts that run under tsx import their TypeScript helpers by the real .ts name; it needs noEmit, which this project sets.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "declaration": false,
+    "isolatedDeclarations": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "**/*.js",
+    "**/*.mjs",
+    "**/*.cjs"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/dist",
+    "packages/cli/daemon",
+    "packages/cli/tui",
+    "packages/cli/ui",
+    "packages/daemon/context-packs",
+    "packages/daemon/assets/skills/rigs",
+    "skills/_canonical",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/vendor/acorn.cjs",
+    "packages/test-system/evals/fixtures/paired-repos/edg-exploratory-debug/src/scorer.mjs",
+    "packages/test-system/evals/fixtures/paired-repos/edg-exploratory-debug/test/scorer.test.mjs"
+  ]
+}
