@@ -10,6 +10,8 @@
 //   - Layer 4 (q0ygw.9b): Host IPC bridge serving `ws.gitRead` through the in-process confined reader
 //     (`runConfinedGitRead`): no git process and no child_process on that path; the reader opens only the workspace's
 //     own `.git` and work tree through the C4 opener, a secret path is invisible (C2), and every unread form fails closed.
+//   - workspaces-wm5tu: a seat in <repository>/.workspaces/<seat> also reads that repository and its .rig-worktrees trees
+//     (`enclosingRepositoryOf`), through the same layers. No other parent directory is ever a root.
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -20,6 +22,7 @@ import {
   buildWorkerSandboxGrant,
   capCodeModeExecOutput,
   clampCodeModeTimeout,
+  isRepositoryCopiesDir,
   isSecretPath,
   isSecretPathSegment,
   isSkippedWorkspaceDir,
@@ -35,7 +38,8 @@ import {
   type WorkerSandboxGrant,
 } from "../domain/code-mode-exec/ports.js";
 import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
-import { GIT_READ_LIMITS, runConfinedGitRead } from "./confined-repository-files.js";
+import { enclosingRepositoryOf, runSeatGitRead } from "./code-mode-seat-repository.js";
+import { GIT_READ_LIMITS } from "./confined-repository-files.js";
 import { getDarwinHeldDir, type DarwinHeldDirAddon } from "./darwin-held-dir.js";
 
 const requireCjs = createRequire(import.meta.url);
@@ -344,7 +348,12 @@ export function readWorkspaceFileC4(
   }
 }
 
-export function listWorkspaceFilesC4(workspaceRootReal: string, rawRelDir = "."): string[] {
+export function listWorkspaceFilesC4(
+  workspaceRootReal: string,
+  rawRelDir = ".",
+  /** Directories (relative to the root) a walk passes over unless it starts there. */
+  isLeftOut: (relativeDir: string) => boolean = () => false,
+): string[] {
   const startDir = walkSafePathUnderRoot(workspaceRootReal, rawRelDir, true);
   const startStat = fs.lstatSync(startDir);
   if (!startStat.isDirectory() || startStat.isSymbolicLink()) {
@@ -370,7 +379,7 @@ export function listWorkspaceFilesC4(workspaceRootReal: string, rawRelDir = ".")
       const check = validateWorkspaceRelativePath(workspaceRootReal, full, path.relative(workspaceRootReal, full));
       if (!check.ok) continue;
       if (ent.isDirectory()) {
-        stack.push(full);
+        if (!isLeftOut(check.relativePath)) stack.push(full);
       } else if (ent.isFile()) {
         results.push(check.relativePath);
       }
@@ -388,6 +397,7 @@ export function grepWorkspaceFilesC4(
     platform?: NodeJS.Platform | undefined;
     readlinkSync?: ((p: string) => string) | undefined;
     darwinAddon?: DarwinHeldDirAddon | null | undefined;
+    isLeftOut?: ((relativeDir: string) => boolean) | undefined;
   },
 ): { file: string; line: number; text: string }[] {
   const patternCheck = validateGrepPattern(pattern);
@@ -395,7 +405,7 @@ export function grepWorkspaceFilesC4(
     throw new Error(patternCheck.reason);
   }
   const re = patternCheck.regex;
-  const files = listWorkspaceFilesC4(workspaceRootReal, rawRelDir);
+  const files = listWorkspaceFilesC4(workspaceRootReal, rawRelDir, opts?.isLeftOut);
   const matches: { file: string; line: number; text: string }[] = [];
   for (const rel of files) {
     if (matches.length >= CODE_MODE_LIMITS.maxGrepMatches) break;
@@ -568,7 +578,8 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
 
     const timeoutMs = clampCodeModeTimeout(req.timeoutMs);
     const deadlineAt = startedAt + timeoutMs;
-    // Roots come from the trusted owner inventory, never from a model-supplied path.
+    // Roots come from the seat's own location and the trusted owner inventory, never from a model-supplied path.
+    const repository = enclosingRepositoryOf(workspaceRootReal);
     let ownedRoots: readonly string[] = [];
     if (this.ownedWorktreeRoots) {
       const resolveOwnedRoots = this.ownedWorktreeRoots;
@@ -677,7 +688,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
             return;
           }
           const remainingMs = Math.max(100, deadlineAt - Date.now());
-          void this.handleBridgeRequest(workspaceRootReal, ownedRoots, kind, payload, remainingMs)
+          void this.handleBridgeRequest(workspaceRootReal, repository, ownedRoots, kind, payload, remainingMs)
             .then((value) => {
               if (!settled && child.connected) child.send({ type: "bridge_res", id, ok: true, value });
             })
@@ -735,6 +746,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
 
   private async handleBridgeRequest(
     workspaceRootReal: string,
+    repository: string | null,
     ownedRoots: readonly string[],
     kind: unknown,
     payload: Record<string, unknown>,
@@ -746,13 +758,15 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
       const trimmed = input.trim();
       if (isSecretPath(trimmed)) throw new Error(`secret_path_denied: "${input}" matches secret-file denylist`);
       const target = path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(workspaceRootReal, trimmed);
-      const root = [workspaceRootReal, ...ownedRoots].find((candidate) =>
+      const root = [workspaceRootReal, ...(repository === null ? [] : [repository]), ...ownedRoots].find((candidate) =>
         target === candidate || target.startsWith(candidate + path.sep));
       if (!root) throw new Error(`outside_workspace: path "${input}" resolves outside authorized roots`);
       return { root, target: path.relative(root, target) || "." };
     };
     const fromRoot = (root: string, relative: string): string =>
       root === workspaceRootReal ? relative : path.relative(workspaceRootReal, path.join(root, relative));
+    const isLeftOutOf = (root: string): ((relativeDir: string) => boolean) | undefined =>
+      root === repository ? isRepositoryCopiesDir : undefined;
     switch (kind) {
       case "readText": {
         const relPath = payload["relPath"];
@@ -764,7 +778,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         const relDir = payload["relDir"];
         if (relDir !== undefined && typeof relDir !== "string") throw new Error("listFiles requires a string directory");
         const { root, target } = rootFor(relDir ?? ".");
-        return listWorkspaceFilesC4(root, target).map((entry) => fromRoot(root, entry));
+        return listWorkspaceFilesC4(root, target, isLeftOutOf(root)).map((entry) => fromRoot(root, entry));
       }
       case "grep": {
         const pattern = payload["pattern"];
@@ -772,7 +786,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         if (typeof pattern !== "string") throw new Error("grep requires a string pattern");
         if (relDir !== undefined && typeof relDir !== "string") throw new Error("grep relDir must be a string");
         const { root, target } = rootFor(relDir ?? ".");
-        return grepWorkspaceFilesC4(root, pattern, target, c4Opts).map((hit) => ({ ...hit, file: fromRoot(root, hit.file) }));
+        return grepWorkspaceFilesC4(root, pattern, target, { ...c4Opts, isLeftOut: isLeftOutOf(root) }).map((hit) => ({ ...hit, file: fromRoot(root, hit.file) }));
       }
       case "gitRead": {
         const args = payload["args"];
@@ -781,7 +795,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         }
         let result: { readonly stdout: string; readonly exitCode: number };
         try {
-          result = runConfinedGitRead(workspaceRootReal, args, { ...c4Opts, limits: { timeoutMs: Math.max(1, Math.min(remainingMs, GIT_READ_LIMITS.timeoutMs)) } });
+          result = runSeatGitRead(workspaceRootReal, repository, args, { ...c4Opts, limits: { timeoutMs: Math.max(1, Math.min(remainingMs, GIT_READ_LIMITS.timeoutMs)) } });
         } catch (error) {
           if (error instanceof GitReadError) throw new Error(`${error.code}: ${error.message}`, { cause: error });
           throw error;

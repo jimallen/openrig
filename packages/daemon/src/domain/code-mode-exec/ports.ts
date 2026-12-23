@@ -23,6 +23,8 @@ export {
   type WorkerSandboxGrant,
 } from "./policy.js";
 
+export { isAtOrUnder, isRepositoryCopiesDir, isRigWorktreePath, repositoryOfSeatLayout, seatGitCall } from "./seat-repository.js";
+
 export {
   CODE_MODE_EXEC_BODY_MAX_BYTES,
   CODE_MODE_EXEC_ERROR_CODES,

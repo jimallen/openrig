@@ -135,10 +135,13 @@ describe("Code Mode ownership inventory", () => {
         return JSON.parse(proc.stdout) as { result: { isError: boolean; content: { text: string }[] } };
       };
       expect(call(["--seat", "build-impl2@openrig"], path.join(owned, "f")).result.isError).toBe(false);
-      expect(call(["--seat", "build-impl2@openrig"], path.join(other, "f")).result.isError).toBe(true);
-      expect(call(["--seat", "build-impl2@openrig"], path.join(repo, "f")).result.isError).toBe(true);
-      expect(call([], path.join(owned, "f")).result.isError).toBe(true);
-      expect(call(["--seat", ""], path.join(owned, "f")).result.isError).toBe(true);
+      // workspaces-wm5tu: a seat in <repository>/.workspaces reads its repository and every tree in .rig-worktrees, whoever owns it
+      // and with or without a projected identity. A tree of the same repository that lies elsewhere stays out, owner marker or not.
+      for (const seatArgs of [["--seat", "build-impl2@openrig"], ["--seat", ""], []]) {
+        expect(call(seatArgs, path.join(other, "f")).result.isError).toBe(false);
+        expect(call(seatArgs, path.join(repo, "f")).result.isError).toBe(false);
+        expect(call(seatArgs, path.join(external, "f")).result.isError).toBe(true);
+      }
       expect(await ownedCodeModeWorktrees(seat, undefined)).toEqual([]);
       expect(await ownedCodeModeWorktrees(seat, "")).toEqual([]);
       fs.writeFileSync(marker(owned), "session=build-impl3@openrig\n");

@@ -2,9 +2,12 @@
 // (openWorkspaceFileC4: O_NOFOLLOW|O_NONBLOCK, regular files only, the open descriptor proved inside the workspace root), and every
 // byte is read from that descriptor. The repository must be the workspace's own `.git` directory: a `.git` file (gitdir:
 // indirection), a symlinked `.git`, or a missing one is refused, and the reader never walks up to a parent repository.
+// workspaces-wm5tu: `openWorktree` is the one reader of a `.git` file. It accepts only a registration in the repository's own
+// metadata directory that names the same worktree back, and it opens every file under the repository root.
 import fs from "node:fs";
 import path from "node:path";
 import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
+import { LinkedWorktreeFiles, assertRegisteredWorktree, worktreeRegistration } from "../domain/code-mode-exec/git-read/linked-worktree.js";
 import { Repository } from "../domain/code-mode-exec/git-read/repository.js";
 import { hasEdgeWhiteSpaceComponent, isDeniedRepositoryPath, isGitRelPath, type FileTime, type GitRelPath, type RepositoryFiles } from "../domain/code-mode-exec/git-read/repository-files.js";
 import { runGitRead, type GitReadResult } from "../domain/code-mode-exec/git-read/verbs.js";
@@ -51,13 +54,59 @@ function isMissing(error: unknown): boolean {
   return code === "ENOENT" || code === "ENOTDIR";
 }
 
+/** A worktree's .git file and its registration's pointers each hold one path. */
+const MAX_POINTER_BYTES = 8_192;
+
+function readExactly(fd: number, offset: number, length: number, rel: string): Buffer {
+  const buf = Buffer.alloc(length);
+  let done = 0;
+  while (done < length) {
+    const n = fs.readSync(fd, buf, done, length - done, offset + done);
+    if (n <= 0) throw new GitReadError("git_read_failed", `repository file ${rel} changed size during the read`);
+    done += n;
+  }
+  return buf;
+}
+
+/** The .git file of a linked worktree under `repositoryRootReal`, opened through the C4 opener with that one path allowed. */
+function readWorktreeGitFile(repositoryRootReal: string, worktreeRoot: string, opts: ConfinedRepositoryFilesOptions): Buffer {
+  const rel = path.join(path.relative(repositoryRootReal, worktreeRoot), ".git");
+  try {
+    const { fd, size } = openWorkspaceFileC4(repositoryRootReal, rel, { ...opts, isDenied: (candidate) => candidate !== rel });
+    try {
+      if (size > MAX_POINTER_BYTES) throw new GitReadError("git_repo_denied", "the linked worktree's .git file is too large");
+      return readExactly(fd, 0, size, ".git");
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (error) {
+    if (isMissing(error)) throw new GitReadError("git_repo_denied", "the directory is not a linked worktree: it has no .git file");
+    return translate(error, ".git");
+  }
+}
+
 export class ConfinedRepositoryFiles implements RepositoryFiles {
   private readonly root: string;
+  /** The directory every repository path is relative to: `.git`, or a worktree's registration inside it. */
+  private readonly gitDir: string;
   private readonly opts: ConfinedRepositoryFilesOptions;
 
-  private constructor(workspaceRootReal: string, opts: ConfinedRepositoryFilesOptions) {
+  private constructor(workspaceRootReal: string, opts: ConfinedRepositoryFilesOptions, gitDir = ".git") {
     this.root = workspaceRootReal;
+    this.gitDir = gitDir;
     this.opts = opts;
+  }
+
+  /** The files of a linked worktree of `repositoryRootReal`, or a refusal when its pointers name anything else. */
+  static openWorktree(repositoryRootReal: string, worktreeRoot: string, opts: ConfinedRepositoryFilesOptions = {}): RepositoryFiles {
+    const shared = ConfinedRepositoryFiles.open(repositoryRootReal, opts);
+    const registration = worktreeRegistration(repositoryRootReal, worktreeRoot, readWorktreeGitFile(repositoryRootReal, worktreeRoot, opts));
+    const own = new ConfinedRepositoryFiles(repositoryRootReal, opts, `.git/${registration}`);
+    assertRegisteredWorktree(repositoryRootReal, worktreeRoot, registration, {
+      gitdir: own.readGitFile("gitdir", MAX_POINTER_BYTES),
+      commondir: own.readGitFile("commondir", MAX_POINTER_BYTES),
+    });
+    return new LinkedWorktreeFiles(shared, own);
   }
 
   /** The workspace's own repository, or a refusal naming why it cannot be read. */
@@ -101,7 +150,7 @@ export class ConfinedRepositoryFiles implements RepositoryFiles {
     if (hasEdgeWhiteSpaceComponent(rel)) {
       throw new GitReadError("git_repo_unsupported", `repository path ${JSON.stringify(rel)} has a component that starts or ends with white space`);
     }
-    return `.git/${rel}`;
+    return `${this.gitDir}/${rel}`;
   }
 
   private withFile<T>(rel: GitRelPath, use: (fd: number, size: number) => T): T | null {
@@ -120,28 +169,17 @@ export class ConfinedRepositoryFiles implements RepositoryFiles {
     }
   }
 
-  private static readExactly(fd: number, offset: number, length: number, rel: string): Buffer {
-    const buf = Buffer.alloc(length);
-    let done = 0;
-    while (done < length) {
-      const n = fs.readSync(fd, buf, done, length - done, offset + done);
-      if (n <= 0) throw new GitReadError("git_read_failed", `repository file ${rel} changed size during the read`);
-      done += n;
-    }
-    return buf;
-  }
-
   readGitFile(rel: GitRelPath, maxBytes: number): Buffer | null {
     return this.withFile(rel, (fd, size) => {
       if (size > maxBytes) throw new GitReadError("git_budget_exceeded", `repository file ${rel} is over ${String(maxBytes)} bytes`);
-      return ConfinedRepositoryFiles.readExactly(fd, 0, size, rel);
+      return readExactly(fd, 0, size, rel);
     });
   }
 
   readGitRange(rel: GitRelPath, offset: number, length: number): Buffer {
     const bytes = this.withFile(rel, (fd, size) => {
       if (offset < 0 || length < 0 || offset + length > size) throw new GitReadError("git_read_failed", `repository file ${rel} is shorter than the read`);
-      return ConfinedRepositoryFiles.readExactly(fd, offset, length, rel);
+      return readExactly(fd, offset, length, rel);
     });
     if (!bytes) throw new GitReadError("git_read_failed", `repository file ${rel} disappeared`);
     return bytes;
@@ -199,15 +237,30 @@ export const GIT_READ_LIMITS: GitReadLimits = {
   timeoutMs: 5_000,
 };
 
+export interface ConfinedGitReadOptions extends ConfinedRepositoryFilesOptions {
+  readonly clock?: MonotonicClock | undefined;
+  readonly limits?: Partial<GitReadLimits>;
+}
+
 /** Run one read-only git verb against the workspace's own repository and work tree, with no git process. */
-export function runConfinedGitRead(
-  workspaceRootReal: string,
+export function runConfinedGitRead(workspaceRootReal: string, argv: readonly string[], opts: ConfinedGitReadOptions = {}): GitReadResult {
+  return readGit(() => ConfinedRepositoryFiles.open(workspaceRootReal, opts), workspaceRootReal, argv, opts);
+}
+
+/** The same for a linked worktree that lies inside `repositoryRootReal` and is registered in its metadata directory. */
+export function runConfinedWorktreeGitRead(
+  repositoryRootReal: string,
+  worktreeRoot: string,
   argv: readonly string[],
-  opts: ConfinedRepositoryFilesOptions & { readonly clock?: MonotonicClock | undefined; readonly limits?: Partial<GitReadLimits> } = {},
+  opts: ConfinedGitReadOptions = {},
 ): GitReadResult {
+  return readGit(() => ConfinedRepositoryFiles.openWorktree(repositoryRootReal, worktreeRoot, opts), worktreeRoot, argv, opts);
+}
+
+function readGit(open: () => RepositoryFiles, workTree: string, argv: readonly string[], opts: ConfinedGitReadOptions): GitReadResult {
   const limits: GitReadLimits = { ...GIT_READ_LIMITS, ...opts.limits };
   const clock = opts.clock ?? nodeMonotonicClock;
-  const files = ConfinedRepositoryFiles.open(workspaceRootReal, opts);
+  const files = open();
   const repo = Repository.open(files, {
     maxObjectBytes: limits.maxObjectBytes,
     maxDeltaDepth: limits.maxDeltaDepth,
@@ -215,5 +268,5 @@ export function runConfinedGitRead(
     deadlineMs: clock.nowMs() + limits.timeoutMs,
     clock,
   }, nodeZlibInflater);
-  return runGitRead({ repo, workTree: workspaceRootReal, workTreeFiles: new ConfinedWorkTreeFiles(workspaceRootReal, opts) }, argv);
+  return runGitRead({ repo, workTree, workTreeFiles: new ConfinedWorkTreeFiles(workTree, opts) }, argv);
 }

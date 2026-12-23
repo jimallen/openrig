@@ -10,6 +10,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Code Mode reads the repository a seat works in (workspaces-wm5tu)
+
+- Symptom: a Pi or Agy seat in `<repository>/.workspaces/<seat>` (the house layout) could not inspect its own project with `openrig_code_exec`. `ws.readText`, `ws.listFiles` and `ws.grep` answered `outside_workspace` for the repository and its `.rig-worktrees`, and `ws.gitRead` answered `git_repo_denied` in every form.
+- Now such a seat reads its enclosing repository and every tree in its `.rig-worktrees`, whichever seat owns the tree. `ws.gitRead` reads the enclosing repository as from its root (a seat folder that is its own repository keeps it), and a leading `-C <dir>` names the repository root or one `.rig-worktrees` tree.
+- Still read-only, with the same symlink, secret-path and open-descriptor checks. A linked worktree is read only when its `.git` file names a registration in the enclosing repository that names that tree back. Nothing is granted when the repository's `.git` is a link or a file, or when the repository is or holds the home directory. A seat outside this layout keeps the roots it had.
+- Listing or searching the repository root leaves out `.rig-worktrees` and `.workspaces`; name one to list it.
+
 ### An interrupted `rig graph run` stops its running step and says so (workspaces-wp0fx)
 
 - Symptom: Ctrl-C (or a `SIGTERM`, or a closed terminal) ended `rig graph run` at once, but the step it had started ran on to its end with nobody waiting for it, and `rig graph inspect` still showed the run as `running`. Under a wrapper that caps heavy work, the slot was freed while the heavy step kept working.

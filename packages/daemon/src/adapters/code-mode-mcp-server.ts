@@ -31,11 +31,13 @@ export const OPENRIG_CODE_EXEC_TOOL_SPEC: CodeModeMcpToolSpec = {
   name: OPENRIG_CODE_EXEC_TOOL_NAME,
   description:
     "Run short read-only JavaScript to batch workspace reads, searches, and git/rig inspections. " +
-    "No writes, shell, network, or secrets. Paths address the seat root and, when seat identity is projected, its owned worktrees.\n" +
+    "No writes, shell, network, or secrets. Paths address the seat root; for a seat in <repository>/.workspaces/<seat>, also that repository " +
+    "and its .rig-worktrees trees; and, when seat identity is projected, its owned worktrees. Relative paths start at the seat root.\n" +
     'ws.readText(path: string) — read one file; example: await ws.readText("README.md")\n' +
     'ws.listFiles(dir?: string) — list files; example: await ws.listFiles(".")\n' +
     'ws.grep(pattern: string, dir?: string) — search files; example: await ws.grep("needle", ".")\n' +
-    'ws.gitRead(args: string[]) — read confined git state; example: await ws.gitRead(["status", "--porcelain"])\n' +
+    'ws.gitRead(args: string[]) — read confined git state; example: await ws.gitRead(["status", "--porcelain"]); it reads the repository of the seat, ' +
+    'or the one a leading -C names: ["-C", "../../.rig-worktrees/<name>", "log", "--oneline"]\n' +
     'ws.rigRead(args: string[]) — run an allowlisted read-only rig query; example: await ws.rigRead(["ps"])',
   inputSchema: {
     type: "object",
