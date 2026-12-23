@@ -44,6 +44,9 @@ function safeComposerPaint(paint: string): string | null {
   const suffixStyle = new RegExp(`^${esc}\\[(?:[0-9;:]*m|>[0-9;]*m|=[0-9;]*u)$`);
   const suffixCharset = new RegExp(`^${esc}[()][0-~]$`);
   const suffixOsc = new RegExp(`^${esc}\\][^${bel}${esc}]*(?:${bel}|${esc}\\\\)$`);
+  // Win32 input mode off: a live seat's paint ends with it (hc 0.1.23, Claude 2.1.357). It sets how keys are encoded and draws nothing.
+  // Only this one mode, alone and off, was measured there; any other private mode still proves nothing (workspaces-i29ry).
+  const suffixKeyInput = `${esc}[?9001l`;
   const suffixCursor = new RegExp(`^${esc}\\[[0-9;]*[ABCDEFGHf\x60ade]$`);
   for (let i = rows.length - 1; i >= 0; i--) {
     const row = rows[i];
@@ -73,7 +76,7 @@ function safeComposerPaint(paint: string): string | null {
         if (!safeText(suffix.slice(offset, match.index))) return null;
         const seq = match[0];
         if (suffixCursor.test(seq)) moved = true;
-        else if (!suffixStyle.test(seq) && !suffixCharset.test(seq) && !suffixOsc.test(seq)) return null;
+        else if (!suffixStyle.test(seq) && !suffixCharset.test(seq) && !suffixOsc.test(seq) && seq !== suffixKeyInput) return null;
         offset = match.index + seq.length;
       }
       if (!safeText(suffix.slice(offset))) return null;

@@ -35,6 +35,7 @@ describe("captured Claude composer on hc", () => {
 
 import type { HcAttachHandlers, HcAttachOpener, HcAttachParams, HcAttachment } from "../src/adapters/hc-attach.js";
 import { HcCapture } from "../src/adapters/hc-capture.js";
+import { styledComposerOfPaint } from "../src/adapters/hc-claude-composer-style.js";
 import { FakeHc, terminal } from "./helpers/hc-fake-client.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -205,5 +206,72 @@ describe("i7zx4: the structural poller keeps a mixed-style composer a draft", ()
     const styled = plain.replace("yes run", "\x1b[2myes\x1b[0m \x1b[2mrun\x1b[0m");
     const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(plain), captureStyledComposer: () => Promise.resolve(styled) }, c1SystemClock);
     expect(await svc.pollSeat(mintSessionName("dev@rig"), undefined, "claude-code")).toMatchObject({ state: "attention" });
+  });
+});
+
+// workspaces-i29ry, 2026-12-23: a live Claude 2.1.357 seat on hc 0.1.23, one observer first paint and the hc read beside it. Unlike the
+// 7l7ai private core, a live seat's paint ends with CSI ?9001l (win32 input mode off) after its cursor move. Everything above the input
+// box is masked with x, and the suggestion, seat name and folder are replaced; every escape sequence is as captured.
+const live = (name: string) => readFileSync(new URL(`./fixtures/i29ry/${name}`, import.meta.url), "utf8");
+const SUGGESTION = "\x1b[2mrun the next check\x1b[0m";
+const WIN32_INPUT_OFF = "\x1b[?9001l";
+
+function replaceOnce(text: string, from: string, to: string): string {
+  expect(text.split(from)).toHaveLength(2);
+  return text.replace(from, () => to);
+}
+
+/** What the structural poll (rig ps) and a send each read from one screen, with the paint taken through the real hc capture. */
+async function verdicts(plain: string, paint: string): Promise<{ polled: string | undefined; sent: string }> {
+  const styled = await observedPaint(paint);
+  const adapter = new HcAdapter(new FakeHc({}), { clock: systemClock, monotonicClock: nodeMonotonicClock });
+  const capture = vi.spyOn(HcCapture.prototype, "capturePaneContent").mockImplementation((_pane, _lines, opts) => Promise.resolve(opts?.escapeSequences ? styled : plain));
+  vi.spyOn(adapter, "probeSession").mockResolvedValue({ state: "present" });
+  const sessionName = mintSessionName("dev@rig");
+  try {
+    const polled = await new SeatStructuralActivityService(adapter, c1SystemClock).pollSeat(sessionName, undefined, "claude-code");
+    const sent = await probeSessionActivity({ clock: systemClock, sessionName, runtime: "claude-code", attachmentType: "tmux", tmuxAdapter: adapter, host: fixedHostEnvironment() });
+    return { polled: polled?.state, sent: sent.state };
+  } finally { capture.mockRestore(); }
+}
+
+describe("i29ry: a live seat's own paint", () => {
+  // recap/ is the same seat a minute later, with Claude's own recap block just above the input box: the layout reported from stu.
+  it.each(["suggestion", "recap"])("an input line that holds only Claude's suggestion reads idle, to the poll and to a send (%s)", async (screen) => {
+    expect(await verdicts(live(screen + "/suggestion-read.txt"), live(screen + "/suggestion-paint.txt"))).toEqual({ polled: "agent_idle", sent: "idle" });
+  });
+
+  it.each(["suggestion", "recap"])("the same screen with the same words typed still holds messages (%s)", async (screen) => {
+    const typed = replaceOnce(live(screen + "/suggestion-paint.txt"), SUGGESTION, "run the next check");
+    expect(await observedPaint(typed)).not.toBeNull(); // the paint is read: it is the plain text that says draft
+    expect(await verdicts(live(screen + "/suggestion-read.txt"), typed)).toEqual({ polled: "attention", sent: "needs_input" });
+  });
+
+  it.each([
+    ["win32 input mode on", "\x1b[?9001h"],
+    ["the alternate screen off", "\x1b[?1049l"],
+    ["a list that holds more than win32 input mode", "\x1b[?9001;1049l"],
+    ["a mode whose number only starts the same", "\x1b[?90011l"],
+    ["text after the mode, where the cursor was left", `${WIN32_INPUT_OFF}typed`],
+    ["an erase after the mode", `${WIN32_INPUT_OFF}\x1b[2K`],
+  ])("a trailer with %s proves nothing, so the draft stands", async (_case, trailer) => {
+    const paint = replaceOnce(live("suggestion/suggestion-paint.txt"), WIN32_INPUT_OFF, trailer);
+    expect(await observedPaint(paint)).toBeNull();
+    expect(await verdicts(live("suggestion/suggestion-read.txt"), paint)).toEqual({ polled: "attention", sent: "needs_input" });
+  });
+
+  it("the recap screen shows the recap between the output and the input box", () => {
+    expect(live("recap/suggestion-read.txt")).toMatch(/\n※ recap: [^\n]+\n\s*\n─+ seat@rig ─\n❯/);
+  });
+
+  it.each(["suggestion", "recap"])("the reader that delivery uses before a paste agrees on both (%s)", (screen) => {
+    const paint = live(screen + "/suggestion-paint.txt");
+    expect(styledComposerOfPaint(paint)).toEqual({ kind: "read", composer: "run the next check", suggestion: true });
+    expect(styledComposerOfPaint(replaceOnce(paint, SUGGESTION, "run the next check"))).toEqual({ kind: "read", composer: "run the next check", suggestion: false });
+  });
+
+  it("win32 input mode inside the composer row proves nothing", async () => {
+    const paint = replaceOnce(live("suggestion/suggestion-paint.txt"), SUGGESTION, `${WIN32_INPUT_OFF}${SUGGESTION}`);
+    expect(await observedPaint(paint)).toBeNull();
   });
 });

@@ -1,0 +1,90 @@
+
+  ---
+  ↩ xxxxx: xxx xxxx xxxx-xxx@xxxxxxx@xxx '...'
+  [xxxxxxx-xxx xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+
+  xxxx xxxx xxxx xxxxxxx xxxxxx xxxxxxx — xxx xxxxx xx xxxx xxxx, xxx xxxx xxxxxx xxxxxxx xx xxxxx xxxxxx. xxxxx xx xx x xxxxxxxx'x xxxxxxx xxx xxx xx xx xxxxxx xxxx xxxxxxx'x xxx xxxxxxxxxx xxxxxxxx. x xxxx xxxxxx xxxxx xxxxxxxxxx: xxxxx xxxx xxxx xxxxxxxxxx xxxxxxxx, xxxxxx.xx, xx xxxxxx xxxxxxx x xxxx xxxxx; xxxxx xxxxx x xxxx xxxxxxx xx xxxx xxxx'x xxxxxxxx xxx x xxxxxxx xxxxxx; xxx xx xxx xxxx xxxx xx xxx xxxxxx xxxxxxxxxx xxx xx xxxxxx xxx xxxx xxx xx xx xx xxxxxxx, xxxxxx xxx xxxxxxx xx xx xxxx xxxx — xxxx'x xxxxxxxxxx xxxxxxxxxx.
+
+● xxxx(xx xxxx xxxxxxxxxx-xxxxx "$(xxxx -x +%xx%x:%xx) xxxx-xxx: xxxx xx xxxxx xx xxx xxxxxxx, xxxxx xxxx-xxx@xxxxxxx: xxxxx-xxxxx@xxxxxxx xxxx xx xxxxx xx xxx xxxx xx…)
+  ⎿  xxxx xx xxx (xxxx-xxx-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx): xx xxxxxxx xxx xxxxxxx xxxxx xxxx-xxx@xxxxxxx'x xxxx xxxxxxx xx. xxx xxx xxxxxxxxx.
+
+● xxxxxxx'x xxx xxxx xxx xxx xxxx xx xxxx xxxx xxxxx, xxx xxx xxxxxxxx xxxx. xxx xx xxxx (xxxxx-xxxxx@xxxxxxx) xxxxxxx xxx xxxxxxx xxxxxxx xxxxxx xxx'x xxxxxxx xxx xx xxxxxxx xxxxxxx xxxx xxxxx.x.x.x. xxx xxxxx xxxx xx xx xx xxxxxxxx xxx-xxxx, xx x xxxxxx xx xxxx xxxxxx xxxx xxx xxx xx xxxxx xxxxxxxx.
+
+  xxxx xxxx xxxx xx xxxxxx xxxx, xxx xxxx xxxx x xxxxx xxxxxxx. xxx xxxxx xxx xxxx xx xxx xxxx xxxx xxxx xxxx xxxxx xxxx xxxxx:
+  - x xxxx xx xxx xxxx xxxx;
+  - x xxxxxxxx'x xxxx xxxx;
+  - x xxxxxx xx xxx xxxx;
+  - xxx xxxxxx;
+  - xxx xxxxxx xx x xxxxxxxx.
+
+  xxxxxxx'x xxx xxxx xxxx xx xxxx xxxxxx xx xxx xxxxx xxxxx. x'xx xxxxx xxx xxxxxxx xxxxx xx xxx xxxxxx xxx'x xxxx (xxxxx). xx xx xxxxx, x'xx xxxx x xxx xxxx.
+
+✻ xxxxxx xxx xxx · xxxx x:xx xx
+
+❯ xxxxxxx xxxxxx xxxxxxx xxxx x xxxxxxx:
+  xxxx: xxxxxx-xxxx@xxxxxxx
+  xx: xxxx-xxx@xxxxxxx
+  xxxx: xx-xx xx:xxx
+  ---
+  xxxxxx-xxxx xxxxxxx xxxxxxx xxxxxxxx. x xxxxxxxx xxxxxxxxxx-xxxxx xxxxxx xxx xxxx xxxxxxxx xxxxx xxxx; xxxx xxx xxxx xxxxxxxxxxx. x xxxxxxx .xxxxxxxxxx/xxxxxxxx/xxxxxxxxxx-xxxxx.xx xxxx xxxx xx:xxx xxxxxxxxxx xxx xxxxxxxxxxx xxx xxx xxxxxx, xxxxxxx xxxxxx xx xxxxxxx xxxxxx xxxx xx xxxxxxxxxxx. xx xxx xxxxx-xxx xxx xxxxxxxx xxxxxxx xxxxxx xx. xxx xxxxxxxx xxxxx xxxxxxxx xxx xxxxxxx; xxxxx-xxxxxx xxx xxxxxxxx xx --xxx-xxx xxxxxxx x xxxxx, xxxx xxxx xxx xx xxxx xxxxx xxxxx xxxxx xxx xx xxxxxx-xxxx xxxxx xxxxx xxxx. xxx xxxxxx --xxxxxxxxx xx xxxxx. xxxxxx xxx xxxxxxxx xxxxxxxx xxx xxx xx xxxxxx
+  xxxxxx xx xxx xxxxxxx xxxxxxxxxxx xxx xxxxxxxx; x xxx xxx xxxxx xxxxx xxxx xxxxx. xxx xxxx xxx xx xxxxxxx.
+
+  ---
+  ↩ xxxxx: xxx xxxx xxxxxx-xxxx@xxxxxxx '...'
+  [xxxxxxx-xxx xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+
+  xxxx xxxx xxxx xxxxxxx xxxxxx xxxxxxx — xxx xxxxx xx xxxx xxxx, xxx xxxx xxxxxx xxxxxxx xx xxxxx xxxxxx. xxxxx xx xx x xxxxxxxx'x xxxxxxx xxx xxx xx xx xxxxxx xxxx xxxxxxx'x xxx xxxxxxxxxx xxxxxxxx. x xxxx xxxxxx xxxxx xxxxxxxxxx: xxxxx xxxx xxxx xxxxxxxxxx xxxxxxxx, xxxxxx.xx, xx xxxxxx xxxxxxx x xxxx xxxxx; xxxxx xxxxx x xxxx xxxxxxx xx xxxx xxxx'x xxxxxxxx xxx x xxxxxxx xxxxxx; xxx xx xxx xxxx xxxx xx xxx xxxxxx xxxxxxxxxx xxx xx xxxxxx xxx xxxx xxx xx xx xx xxxxxxx, xxxxxx xxx xxxxxxx xx xx xxxx xxxx — xxxx'x xxxxxxxxxx xxxxxxxxxx.
+
+● xxxx(xx /xxxx/xxxx/xxxx/xxxxxxx && xxx xxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxx xxxxxx.xxxx --xxxxxxxx xxxx-xxx@xxxxxxx x>&x | xxxx -x; xxx-xxxx xxx-xxxx xxxxx xxxxx --xxxx…)
+  ⎿  xxxxxxx xxxx xxxxxx.xxxx xxxx xxx xxxxxxxxxxxxxxxxxxxxxxxxxx (x xxxxxxx xxxxxx)
+     xxx-xxxx: xxxxxx xxxxx-xxxxx@xxxxxxx xx xxxxx xxx 'xxxxx'
+     xxxxxxxx xxx xxxxx-xxxxx@xxxxxxx (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx). xxxxxxxx, xxx xxx xxxxxxxx: xxxxxxx xxxxxxx xx xxxxx xxx xxxx'x xxxx xxxxxxx xx. (xxxx xxxx: xxxx xxxx xxxx xx:xxx)
+     … +x xxxxx (xxxx+x xx xxxxxx)
+
+● xxxxxx-xxxx xxx xxxxxxx xx, xx x xxxxxxx xxx xxxx. xxx xxxxxxx xxx xxxxxxxx xxxxxxxx xxx xxx xxxxxxxx xxxxxx xxxx xx xxxx xx xxxx xxxxxxxx xx xxxxxx.
+
+  xxxxx xxx xxxxxxx xx xxxx, x xxxxxx x xxxxxxx xxx xxx xxxxxxxxxx-xxxx xxx (xxxxx, xx). xxxxxx xxxx xxxxx x xxxx xxxxxxxxx xxxx xxxxxx, xxx xxxxxxx xx xxxxx xxxxxxxx xx xx xx xxxxxx xxxxx xxx xxxxxxx xxxxx xxxxxxx. xxxxx-xxxxx xx xx xx.
+  - xxx xxx: x xxxx xxxxxxx xxxx x xxxxxxxxxx xxxxxx xxxx xx xxxx, xxxxx x xxxx xxxxx xxxxx xxxxx xxxxx xxxxxxxx. xxx xxxx xx xxx xxx xxxxxx xxxx xxxxx, xxxx xxx xxxxx xxxxx xxxxx xxx xxxxx xxxx, xxx xxx xxxxxxx xxx (xxxxx) xxxx xxxx xxxxxxx. xx xxxx xx x xxxxx xxxxxxxx.
+  - xxxxxx xxx, xxxxxx xxxx: xxxxxxx xxxxxxx xxxxx xx xxxxxxx xxxxxx xxxx x xxxx'x xxxxxx xxxxxxx xxx'x xxxxxxxxx xxxxxxxxxx. xxxx xxx xxx xxxxxx xxxxx xx xxxxx'x xxxxxxx xxxxx.
+
+  xxx xxx xx xxx xxxx-xxx xxx xxxxx-xxxxx.
+
+  xxxxx xxxx xxxxxxxxx xxxx xxxxxx:
+  - xxx: xx xxx xx xxxxx xxxx xxxx xxx xxxxxx xx xxx. xxxxx-xxxx xxxx xxxx x xxxxxx xx xx xx xxx xxxx xx xxxxx, xxx xxxxxx-xxx xxx xxxx, xxxxx xx xxxxxxxx xxx xxx xxxx.
+  - xxxx xxxx: xx xxx xx xxxxx xxxxxx xxx xxxxx xxxx xxxxx xxxx xxxxxxx'x xxx, xxxxx xxxx xxxxxxx xx xxxx xxxx xxxx.
+  - xx xxxx: xxx xxx xxxx xxx xx xxxxx-xxxxx@xxxxxxx, xxxxx xxxx xxxx xxxxx xx xxxxx x. xxx xxx xxxx xxxxxx xxxxx xx xx xxxx, xxx xx xxxx'x xxxx xxxxxxxxx xx x xxxx xxx. xxxx xxxxx xxxxx xxxxx xxx xx xxxx'x xxxxxxx xxxx.
+
+✻ xxxxxx xxx xx xxx · xxxx x:xx xx
+
+❯ xxxxxxx xxxxxx xxxxxxx xxxx x xxxxxxx:
+  xxxx: xxxxx-xxxxx@xxxxxxx
+  xx: xxxx-xxx@xxxxxxx
+  xxxx: xx-xx xx:xxx
+  ---
+  xxxxx-xxxxx -> xxxx-xxx. xxxxxxxxxx-xxxxx: xxx xxxxxxxx, xxxx xxxxxxxxx xxxxxxx xx.
+  xxxxx xxxxx xxx xxxxxxxxxx xx xxxxxxxxxx xx xxxxxxxx xxxx xxxxx: xxx xxxxx xxxxxx xx-xxxxx (xx-xxxxxxx.xx xxxxxxxxxxxxxxxxx) xxxxxxx xxx xxxxx xxxxx xxxxxxx xxxxx xxx[?xxxxx (xxxxx xxxxx xxxx xxx). xxxx xxxxx xxxx xx; xxx xxxxx xxxxxxx-xxxx xxxxxxxx xxx xxx. xx xx x xxxx xxxx xxx xx-xxxxx xxxxxxx xxxx xxx xxx xxxxxxxxxx xxxxx x xxxxx. xxxxxxx xxxx xxx xxxxxxxx xxx xxxx xxxxx xxxxx xxxx.
+  xxx xxx xxxxxx: xxxx xxx xxxxx xxxxx xxxx xx xxxxxx xxxxx. x xx xxxxxxxx xx xxx xxxxxxxx xxx x xxxx xxxxx + xxxxxxxxxx xxxxxx.
+  xxxxxxxx: xx xxxx xx xxx xxxx xxxx xxx xxxx xxx, xxx x xxxx xxx xxxx-xxxx xxxxxxxx xxxxx xx x xxxx xxxxxx xxxx xxxx xxxx (xxxx-xxx@xxxxxxx xxxx, xx xxxx-xxx@xxxxxxx xx xxx)? xx xxxx, xx xxxxxx; x xxxxx xxxxxxx xxx xxxxxxxxxxxx xxxx xx xxx xxxxxxx. xx xx xxx xxxx x xxxxx xxxxxx xxxxxxx xxxx xxx?
+
+  ---
+  ↩ xxxxx: xxx xxxx xxxxx-xxxxx@xxxxxxx '...'
+  [xxxxxxx-xxx xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
+
+  xxxx xxxx xxxx xxxxxxx xxxxxx xxxxxxx — xxx xxxxx xx xxxx xxxx, xxx xxxx xxxxxx xxxxxxx xx xxxxx xxxxxx. xxxxx xx xx x xxxxxxxx'x xxxxxxx xxx xxx xx xx xxxxxx xxxx xxxxxxx'x xxx xxxxxxxxxx xxxxxxxx. x xxxx xxxxxx xxxxx xxxxxxxxxx: xxxxx xxxx xxxx xxxxxxxxxx xxxxxxxx, xxxxxx.xx, xx xxxxxx xxxxxxx x xxxx xxxxx; xxxxx xxxxx x xxxx xxxxxxx xx xxxx xxxx'x xxxxxxxx xxx x xxxxxxx xxxxxx; xxx xx xxx xxxx xxxx xx xxx xxxxxx xxxxxxxxxx xxx xx xxxxxx xxx xxxx xxx xx xx xx xxxxxxx, xxxxxx xxx xxxxxxx xx xx xxxx xxxx — xxxx'x xxxxxxxxxx xxxxxxxxxx.
+
+● xxxx(xxx xxxx xxxxx-xxxxx@xxxxxxx 'xxxx-xxx: xxx xxx xxxx-xxx@xxxxxxx xxxx: xxxx-xxxx xxxxxxxx xxxxxx xx xx xxxx, xx xxxx, xx xxxxxx, xxxxxxxxxxxx xxxx xxxxxxxx xx x…)
+  ⎿  xxxxxxxx xxx xxxxx-xxxxx@xxxxxxx (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx). xxxxxxxx, xxx xxx xxxxxxxx: xxxxxxx xxxxxxx xx xxxxx xxx xxxx'x xxxx xxxxxxx xx. (xxxx xxxx: xxxx xxxxxxx, xxxx xxxx xxxxxxxxxxx xx:xxx)
+
+● xxxxx-xxxxx xxx xxxxx xxx xxxxx xx xxx xxxxxxxxxx-xxxx xxx (xxxxx). xxx xxxxxxx xxx (xxxxx) xx-xxxxxx xxx xxxxx xxxx'x xxxxxxx xxxxxx xxxxxxxx xxxxxxx xx xxxxx x xxxxx. xxxx xx-xxxxx xxxxx xx xxxxxxxx xxx xxxxxx xxxxxx xxxx xxxx xxx xxxxxxxxxx xxxxxxxx xxxxxxx xxxxxxxx, xxxxx xxxx xxxxxx xxxxx xxxx. xxx xxxxxxx xxx'x xxxx xxxxxxx xxxx'x xxxxxxx xx, xx xxx xxxx xxxxxx xxxxx xxxx xxxxx xxxxxx.
+
+  xxxxx-xxxxx xxxxxxxxxx xxxx xx xxxxxxxx xxxx xxxxxx xxxxxx: xxxx xxxx xxxxxxxx, xxx xxxxxxxxxx xxxxx xx x xxxxx; xxxxxxx xx, xxx xxxx xxxxxx xxxxx xx xxxx. xx xxxx'x xxx xxxxx xxx xxx xxxxx xxxxx xxxxx xxx xxxxx xxxx xx x xxxxxx xxxxx.
+
+  xx xxxxx xxxx, xx xxxxx x xxxx xxxxxx xxxxxxx x xxxxx xxx x xxxxxxxxxx. x xxxxxxx xxxx-xxxx xxxxxxxx xx xx xxx xxxx, xxxx xxx xxxxxxxxxxxx xxxx xxxxxxxx xx xxx xxxx xxxx, xxx xx xxxx xx xxxxxx. x xxxxxxx xxx xxxx xxx xxxxxxx'x xxx, xxxxxxx xx xxxxxxx xx xxxxxxx xxx xxx xxx xxxx xxxxxxxxxx. x xxxx xx xxxxx xxxxxx xxxxxxx xxxx xxx, xxxx xxxxx xxxx.
+
+✻ xxxxxxx xxx xx · xxxx x:xx xx
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── seat@rig ─
+❯ run the next check
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      auto-compact next
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   /rc

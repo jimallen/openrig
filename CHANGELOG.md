@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A Claude seat showing only its prompt suggestion reads idle again (workspaces-i29ry)
+
+- Symptom: after a finished turn, Claude Code shows a grey suggestion in its input line. `rig ps` read it as a typed draft (`needs_input`, `prompt_draft`), so the seat looked like it needed a person, and anything that waits for the seat to be idle kept waiting. Message delivery reads the input line another way and already knew the suggestion.
+- Cause: OpenRig tells a suggestion from a draft by its text styling, and discards a screen that holds a terminal sequence it does not know. A live seat's screen ends with one that the earlier fix had not seen (win32 input mode off), so the check never answered there.
+- Now that one sequence is accepted. Typed text still reads as a draft and still holds messages, and any other unknown sequence still leaves the draft standing.
+
 ### rig usage edg says when a native Code Mode total is partial (workspaces-7k6e8)
 
 - Symptom: `GET /api/graphs/summary` (`rig usage edg --json`) said `claudeNativeReplAvailability: "complete"` while some transcripts were read only in part. An all-time count could be smaller than the 24-hour count asked for right after it, because each request reads a bounded amount and the next one reads further back. Codex totals had the same fault, and the text printed them as exact.
