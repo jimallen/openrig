@@ -52,7 +52,7 @@ beforeEach(() => {
   launch = "claude --settings {}";
   pid += 1;
   const now = pid;
-  vi.spyOn(SeatClaudeProcesses.prototype, "inPanes").mockImplementation(() => Promise.resolve([{ seat: SEAT, rigId, process: { pid: now, startedAt: STARTED } }]));
+  vi.spyOn(SeatClaudeProcesses.prototype, "inPanes").mockImplementation(() => Promise.resolve([{ seat: SEAT, rigId, process: { pid: now, startedAt: STARTED, startIsPsFallback: false } }]));
   vi.spyOn(SeatClaudeProcesses.prototype, "argumentsOf").mockImplementation(() => Promise.resolve(new Map([[now, launch]])));
   db.prepare("DELETE FROM outbox_entries").run();
   db.prepare("DELETE FROM queue_items WHERE body LIKE '%accept setting%'").run();
@@ -90,7 +90,7 @@ describe("a running Claude seat without the accept setting, and no message waiti
     vi.stubEnv("OPENRIG_TRANSPORT_NATIVE_CLAUDE", "true");
     await twoPasses();
     // A daemon that starts again remembers nothing: the item's id is what keeps it one.
-    await new QueueBlockedSeatTeller(must(deps.queueRepo)).tellLacksSetting({ seat: SEAT, process: { pid, startedAt: STARTED }, destination: "human@kernel", toHuman: true });
+    await new QueueBlockedSeatTeller(must(deps.queueRepo)).tellLacksSetting({ seat: SEAT, process: { pid, startedAt: STARTED, startIsPsFallback: false }, destination: "human@kernel", toHuman: true });
     expect(notices()).toEqual([{
       destination_session: "human@kernel", source_session: "daemon@kernel", summary: `${SEAT}: Claude launched without the accept setting`,
       body: `${SEAT} (Claude process ${String(pid)}, started ${STARTED}): ${WHOLE}.\nRelaunch it: ${RELAUNCH}\nThat stops the conversation there and starts a blank one. See what it would do first: add --plan. What waits for it now: rig seat queued ${SEAT}`,
@@ -99,7 +99,7 @@ describe("a running Claude seat without the accept setting, and no message waiti
 
   it("a later process without the setting gets a notice of its own", async () => {
     await twoPasses();
-    vi.spyOn(SeatClaudeProcesses.prototype, "inPanes").mockImplementation(() => Promise.resolve([{ seat: SEAT, rigId, process: { pid: 5151, startedAt: STARTED } }]));
+    vi.spyOn(SeatClaudeProcesses.prototype, "inPanes").mockImplementation(() => Promise.resolve([{ seat: SEAT, rigId, process: { pid: 5151, startedAt: STARTED, startIsPsFallback: false } }]));
     vi.spyOn(SeatClaudeProcesses.prototype, "argumentsOf").mockImplementation(() => Promise.resolve(new Map([[5151, launch]])));
     await twoPasses();
     expect(notices().map((row) => String(row["body"]).slice(0, 60))).toEqual([expect.stringContaining(`Claude process ${String(pid)},`), expect.stringContaining("Claude process 5151,")]);
@@ -151,7 +151,12 @@ describe("the Claude in a seat's own pane", () => {
 
   it("is the one in the foreground there; a claude elsewhere on the host or in the background is not", async () => {
     const { claudes } = processes([SHELL, proc(200, 100, 200, "claude --a", "claude"), proc(300, 1, 300, "claude --b", "claude"), proc(400, 100, 400, "claude --c", "claude")]);
-    expect(await claudes.inPanes()).toEqual([{ seat: "dev@r", rigId: "r", process: { pid: 200, startedAt: STARTED } }]);
+    expect(await claudes.inPanes()).toEqual([{ seat: "dev@r", rigId: "r", process: { pid: 200, startedAt: STARTED, startIsPsFallback: false } }]);
+  });
+
+  it("says when its start is only the second ps named", async () => {
+    const { claudes } = processes([SHELL, { ...proc(200, 100, 200, "claude --a", "claude"), startIsPsFallback: true }]);
+    expect((await claudes.inPanes())[0]?.process).toEqual({ pid: 200, startedAt: STARTED, startIsPsFallback: true });
   });
 
   it("is not told when the pane has none, or two", async () => {

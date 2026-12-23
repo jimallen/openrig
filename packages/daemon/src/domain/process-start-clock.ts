@@ -1,6 +1,6 @@
 // OF-220 — when a process really started, as a port the domain owns.
 import {
-  instantOfProcessStartStamp, processStartInstantOrNull, type ProcessStartInstant,
+  instantOfProcessStartStamp, processStartInstantOrNull, type ProcessStartInstant, type ProcessStartStamp,
 } from "./process-start-stamp.js";
 //
 // The domain stores a process's start time as part of its identity (`pid` + start: a reused pid starts later) and
@@ -94,33 +94,55 @@ export function sameProcessIdentity(a: ProcessIdentity, b: ProcessIdentity): boo
   return leftMs !== null && rightMs !== null && Math.abs(leftMs - rightMs) <= SAME_PROCESS_START_TOLERANCE_MS;
 }
 
-/**
- * Whether two readings name one process when either start may be the second `ps` named, because the clock could not date it that once
- * (`withTrueStartTimes` lets the `ps` start stand). The two seconds then differ by at most CLOCK_START_MAX_AFTER_PS_MS, in whole seconds.
- * For a reader that looks at live processes again and again. A stored identity is compared with the narrower `sameProcessIdentity`.
- */
-export function sameProcessWhenClockMayFail(a: { readonly pid: number; readonly startedAt: string }, b: { readonly pid: number; readonly startedAt: string }): boolean {
-  if (a.pid !== b.pid) return false;
-  if (a.startedAt === b.startedAt) return true;
-  const left = instantOfProcessStartStamp(a.startedAt);
-  const right = instantOfProcessStartStamp(b.startedAt);
-  return left !== null && right !== null && Math.abs(left - right) <= Math.floor(CLOCK_START_MAX_AFTER_PS_MS / 1000) * 1000;
+/** A live process as one look at the process table saw it: its pid, its start, and where the start came from. */
+export interface ObservedProcess {
+  readonly pid: number;
+  readonly startedAt: ProcessStartStamp;
+  /** A clock is installed but could not date the process at this look, so the start is the second ps named: at or up to 2 s before the true one. */
+  readonly startIsPsFallback: boolean;
 }
 
 /**
- * The same rows with each `startedAt` re-dated by the installed clock where it names the same process, to the second it truly began
- * in (the second the stored stamp names: the re-dated start is never finer than the stamp written from it). Rows the clock cannot
- * date, and every row when no clock is installed or it fails, keep the start `ps` named. Never throws.
+ * Whether two looks saw one process. Two starts from one source are its identity: equal is the same, anything else is another process (a reused pid).
+ * With a ps fallback on either side a match is never proof. The true second lies in the range the clock is accepted in (clockStartForPsStart), so a
+ * start outside it is another process, and one inside it is undetermined: the caller needs other evidence before it carries anything over.
  */
-export async function withTrueStartTimes<T extends { pid: number; startedAt?: ProcessStartInstant | undefined }>(rows: T[]): Promise<T[]> {
+export function matchObservedProcess(known: ObservedProcess, seen: ObservedProcess): "same" | "other" | "undetermined" {
+  if (known.pid !== seen.pid) return "other";
+  if (known.startIsPsFallback === seen.startIsPsFallback) {
+    if (known.startedAt !== seen.startedAt) return "other";
+    return known.startIsPsFallback ? "undetermined" : "same";
+  }
+  const [clock, ps] = known.startIsPsFallback ? [seen, known] : [known, seen];
+  const clockSecond = instantOfProcessStartStamp(clock.startedAt);
+  const psSecond = instantOfProcessStartStamp(ps.startedAt);
+  if (clockSecond === null || psSecond === null) return "other";
+  const after = clockSecond - psSecond;
+  return after >= wholeSecond(-CLOCK_START_MAX_BEFORE_PS_MS) && after <= wholeSecond(CLOCK_START_MAX_AFTER_PS_MS) ? "undetermined" : "other";
+}
+
+const wholeSecond = (ms: number): number => Math.floor(ms / 1000) * 1000;
+
+/**
+ * Each row with its `startedAt` re-dated by the installed clock where it names the same process, to the second it truly began in (the second the
+ * stored stamp names: the re-dated start is never finer than the stamp written from it), and whether an installed clock could not date it, so that
+ * the start `ps` named stands. With no clock installed the start `ps` names is the true one, and no row is a fallback. Never throws.
+ */
+export async function dateProcessStarts<T extends { pid: number; startedAt?: ProcessStartInstant | undefined }>(rows: readonly T[]): Promise<{ readonly row: T; readonly psFallback: boolean }[]> {
   const clock = installed;
-  if (!clock || rows.length === 0) return rows;
+  if (!clock || rows.length === 0) return rows.map((row) => ({ row, psFallback: false }));
   let starts: ReadonlyMap<number, number>;
-  try { starts = await clock.startedAtMs(rows.map((row) => row.pid)); } catch { return rows; }
+  try { starts = await clock.startedAtMs(rows.map((row) => row.pid)); } catch { starts = new Map(); }
   return rows.map((row) => {
-    if (row.startedAt === undefined) return row;
+    if (row.startedAt === undefined) return { row, psFallback: false };
     const dated = clockStartForPsStart(row.startedAt, starts.get(row.pid));
     const second = dated === null ? null : processStartInstantOrNull(Math.floor(dated / 1000) * 1000);
-    return second === null ? row : { ...row, startedAt: second };
+    return second === null ? { row, psFallback: true } : { row: { ...row, startedAt: second }, psFallback: false };
   });
+}
+
+/** The rows of `dateProcessStarts` alone, for a reader that does not ask where a start came from. The same array when no clock dated any. */
+export async function withTrueStartTimes<T extends { pid: number; startedAt?: ProcessStartInstant | undefined }>(rows: T[]): Promise<T[]> {
+  const dated = await dateProcessStarts(rows);
+  return dated.some(({ row }, i) => row !== rows[i]) ? dated.map(({ row }) => row) : rows;
 }

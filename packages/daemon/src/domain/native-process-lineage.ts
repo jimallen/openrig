@@ -3,7 +3,7 @@ export { PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLarge
 import { isShellForeground } from "./shell-classifier.js";
 import type { PanePidReads } from "./seat-terminal.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
-import { sameProcessIdentity, withTrueStartTimes } from "./process-start-clock.js";
+import { dateProcessStarts, sameProcessIdentity } from "./process-start-clock.js";
 import { processStartStampOf, processStartStampOrNull, type ProcessStartStamp } from "./process-start-stamp.js";
 import { type NativeRuntime, programOfNative, vendorOf } from "./runtime.js";
 
@@ -36,6 +36,8 @@ export interface NativeProcessRow {
   executablePath?: string | undefined;
   /** The start half of the process's identity, in the stamp layout (domain/process-start-stamp.ts), from the table's instant. */
   startedAt?: string | undefined;
+  /** Set when an installed clock could not date the process at this read, so `startedAt` is the second ps named (process-start-clock.ts). */
+  startIsPsFallback?: true;
 }
 
 export type { NativeRuntime };
@@ -498,7 +500,7 @@ export async function listNativeProcesses(table: ProcessTable): Promise<NativePr
     });
     reportProcessTableRead("codex.runtime.list_processes");
     // The table dates each process; the domain's view of a row carries the start as its identity stamp (workspaces-43k2.99).
-    const rows: NativeProcessRow[] = (await withTrueStartTimes(output)).map((row) => ({ ...row, startedAt: processStartStampOf(row.startedAt) }));
+    const rows: NativeProcessRow[] = (await dateProcessStarts(output)).map(({ row, psFallback }) => ({ ...row, startedAt: processStartStampOf(row.startedAt), ...(psFallback ? { startIsPsFallback: true } : {}) }));
     const candidates = rows.filter(needsClaudeExecutablePath);
     if (candidates.length > 0) {
       const paths = await table.executablePathsOf(candidates.map(row => row.pid));

@@ -28,7 +28,11 @@ export class SeatClaudeProcesses implements SeatClaudes {
     for (const entry of this.deps.inventory()) {
       if (entry.runtime !== "claude-code" || entry.sessionStatus !== "running" || !entry.canonicalSessionName) continue;
       const found = await observeClaudePaneRuntime({ target: entry.canonicalSessionName, tmux: this.deps.tmux, listProcesses });
-      seats.push({ seat: entry.canonicalSessionName, rigId: entry.rigId, process: found === null ? null : launchedProcessOf(found.process) });
+      const launched = found === null ? null : launchedProcessOf(found.process);
+      seats.push({
+        seat: entry.canonicalSessionName, rigId: entry.rigId,
+        process: launched === null ? null : { ...launched, startIsPsFallback: found?.process.startIsPsFallback === true },
+      });
     }
     return seats;
   }

@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACCEPT_SETTING_PASS_MS, AcceptSettingWatch, type LacksSettingNote, type SeatClaude } from "../src/domain/seat-messaging/accept-setting-watch.js";
 import { nodeTimerPort } from "../src/adapters/node-timer.js";
-import type { ClaudeLaunchedProcess } from "../src/domain/native-process-lineage.js";
+import type { ObservedProcess } from "../src/domain/process-start-clock.js";
 import { processStartStampOrNull } from "../src/domain/process-start-stamp.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { must } from "./helpers/must.js";
@@ -12,7 +12,7 @@ const RIG = rigId("rig-1");
 const HUMAN = "human@kernel";
 const COS = "exec-cos@r";
 const DEV = "dev@r";
-const process = (pid: number, started = "Tue Mar  4 09:00:00 2031"): ClaudeLaunchedProcess => ({ pid, startedAt: must(processStartStampOrNull(started)) });
+const process = (pid: number, started = "Tue Mar  4 09:00:00 2031", startIsPsFallback = false): ObservedProcess => ({ pid, startedAt: must(processStartStampOrNull(started)), startIsPsFallback });
 
 let panes: SeatClaude[];
 let args: Map<number, string>;
@@ -26,7 +26,7 @@ let unreadable: boolean;
 let panesUnreadable: boolean;
 let looks: number;
 
-const seat = (name: string, at: ClaudeLaunchedProcess | null): SeatClaude => ({ seat: name, rigId: RIG, process: at });
+const seat = (name: string, at: ObservedProcess | null): SeatClaude => ({ seat: name, rigId: RIG, process: at });
 function watch(): AcceptSettingWatch {
   return new AcceptSettingWatch({
     claudes: {
@@ -125,7 +125,7 @@ describe("what is never reported", () => {
     await expect(w.pass()).resolves.toBeUndefined();
     await w.pass();
     expect([w.lacksSetting(DEV), told]).toEqual([false, []]);
-    expect(logged[0]).toBe("accept setting: the arguments of 1 new process(es) could not be read: ps failed");
+    expect(logged[0]).toBe("accept setting: the arguments of 1 process(es) could not be read: ps failed");
     unreadable = false;
     await w.pass(); await w.pass();
     expect(w.lacksSetting(DEV)).toBe(true);
@@ -163,7 +163,7 @@ describe("a verdict is only of the process it was made for (review-365 F1)", () 
     expect(w.lacksSetting(DEV)).toBe(false);
     await w.pass();
     expect(w.lacksSetting(DEV)).toBe(false);
-    expect(logged).toEqual(["accept setting: the arguments of 1 new process(es) could not be read: ps failed", "accept setting: the arguments of 1 new process(es) could not be read: ps failed"]);
+    expect(logged).toEqual(["accept setting: the arguments of 1 process(es) could not be read: ps failed", "accept setting: the arguments of 1 process(es) could not be read: ps failed"]);
     unreadable = false;
     await w.pass();
     expect(w.lacksSetting(DEV)).toBe(false);
@@ -198,43 +198,102 @@ describe("a verdict is only of the process it was made for (review-365 F1)", () 
 });
 
 // On Linux a start comes from the kernel's clock; when that read fails it is the second ps names, up to 2 s earlier.
-describe("a start time that shifts by up to two seconds is the same process", () => {
-  const at = (second: string) => process(10, "Tue Mar  4 09:00:" + second + " 2031");
+describe("a start time the clock could not give for once", () => {
+  const clock = (second: string) => process(10, "Tue Mar  4 09:00:" + second + " 2031");
+  const ps = (second: string) => process(10, "Tue Mar  4 09:00:" + second + " 2031", true);
 
-  it.each([["one second earlier", "04"], ["two seconds earlier", "03"], ["two seconds later", "07"]])("%s, for one look or for two in a row: still reported, not told again, not read again", async (_how, second) => {
-    panes = [seat(DEV, at("05"))];
+  it.each([
+    ["the clock first, then ps one second earlier", clock("05"), ps("04")],
+    ["the clock first, then ps two seconds earlier", clock("05"), ps("03")],
+    ["the clock first, then ps in the same second", clock("05"), ps("05")],
+    ["ps first, then the clock two seconds later", ps("05"), clock("07")],
+  ])("%s, for one look or for two in a row: still reported and not told again", async (_how, first, second) => {
+    panes = [seat(DEV, first)];
     const w = watch();
     await w.pass(); await w.pass();
-    for (const now of [second, "05", second, second, "05"]) {
-      panes = [seat(DEV, at(now))];
+    for (const now of [second, first, second, second, first]) {
+      panes = [seat(DEV, now)];
       await w.pass();
       expect(w.lacksSetting(DEV)).toBe(true);
     }
-    expect(told.map((note) => [note.destination, note.process])).toEqual([[COS, at("05")], [HUMAN, at("05")]]);
-    expect(asked).toEqual([[10]]);
+    expect(told.map((note) => note.destination)).toEqual([COS, HUMAN]);
   });
 
-  it("also across a look that saw no Claude: judged again, but not told again", async () => {
-    panes = [seat(DEV, at("05"))];
+  it("is no proof on its own: the arguments are read again before the verdict stands", async () => {
+    panes = [seat(DEV, clock("05"))];
     const w = watch();
     await w.pass(); await w.pass();
-    panes = [seat(DEV, null)];
+    panes = [seat(DEV, ps("04"))];
     await w.pass();
-    panes = [seat(DEV, at("04"))];
+    expect(asked).toEqual([[10], [10]]);
+    args.set(10, "claude ACCEPT"); // another Claude took the pid, and the clock failed at the same look
+    await w.pass();
+    expect(w.lacksSetting(DEV)).toBe(false);
+  });
+
+  it("with the arguments unreadable at the same look, nothing is reported; it comes back and is not told again", async () => {
+    panes = [seat(DEV, clock("05"))];
+    const w = watch();
+    await w.pass(); await w.pass();
+    panes = [seat(DEV, ps("04"))];
+    unreadable = true;
+    await w.pass();
+    expect(w.lacksSetting(DEV)).toBe(false);
+    panes = [seat(DEV, clock("05"))];
+    unreadable = false;
     await w.pass(); await w.pass();
     expect(w.lacksSetting(DEV)).toBe(true);
     expect(told).toHaveLength(2);
   });
 
-  it("three seconds apart is another process on the same pid", async () => {
+  it("also across a look that saw no Claude: judged again, but not told again", async () => {
+    panes = [seat(DEV, clock("05"))];
+    const w = watch();
+    await w.pass(); await w.pass();
+    panes = [seat(DEV, null)];
+    await w.pass();
+    panes = [seat(DEV, ps("04"))];
+    await w.pass(); await w.pass();
+    expect(w.lacksSetting(DEV)).toBe(true);
+    expect(told).toHaveLength(2);
+  });
+});
+
+describe("another process on the same pid (review-365b F2)", () => {
+  const at = (second: string) => process(10, "Tue Mar  4 09:00:" + second + " 2031");
+
+  it.each(["06", "07", "08"])("one that lacks the setting is reported and told, though the one before it at :05 carried it (:%s)", async (second) => {
+    args.set(10, "claude ACCEPT");
     panes = [seat(DEV, at("05"))];
     const w = watch();
     await w.pass(); await w.pass();
-    panes = [seat(DEV, at("08"))];
+    args.set(10, "claude");
+    panes = [seat(DEV, at(second))];
+    await w.pass(); await w.pass();
+    expect(w.lacksSetting(DEV)).toBe(true);
+    expect(asked).toEqual([[10], [10]]);
+    expect(told.map((note) => note.process)).toEqual([at(second), at(second)]);
+  });
+
+  it.each(["06", "07", "08"])("one that carries it is not reported, though the one before it at :05 lacked it (:%s)", async (second) => {
+    panes = [seat(DEV, at("05"))];
+    const w = watch();
+    await w.pass(); await w.pass();
+    args.set(10, "claude ACCEPT");
+    panes = [seat(DEV, at(second))];
     await w.pass();
     expect(w.lacksSetting(DEV)).toBe(false);
-    expect(asked).toEqual([[10], [10]]);
+  });
+
+  it("one that lacks it too gets a notice of its own, also when the first was first seen by ps", async () => {
+    panes = [seat(DEV, process(10, "Tue Mar  4 09:00:04 2031", true))];
+    const w = watch();
+    await w.pass(); await w.pass();
+    panes = [seat(DEV, at("05"))]; // the same process, now dated by the clock
     await w.pass();
+    expect(told).toHaveLength(2);
+    panes = [seat(DEV, at("06"))];
+    await w.pass(); await w.pass();
     expect(told).toHaveLength(4);
   });
 });

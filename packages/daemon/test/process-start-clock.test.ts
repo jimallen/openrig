@@ -22,7 +22,7 @@ import { readNativeEffort } from "../src/domain/seat-effort.js";
 import { readNodeTranscriptTail } from "../src/adapters/node-seat-effort-reader.js";
 import {
   clockStartForPsStart, installProcessStartClock,
-  sameProcessIdentity, withTrueStartTimes, type ProcessStartClock,
+  dateProcessStarts, matchObservedProcess, sameProcessIdentity, withTrueStartTimes, type ObservedProcess, type ProcessStartClock,
 } from "../src/domain/process-start-clock.js";
 import { processStart } from "../src/adapters/native-inbox-os.js";
 import { LinuxProcStartClock, createProcessStartClock } from "../src/adapters/linux-proc-start-clock.js";
@@ -135,6 +135,46 @@ describe("the clock's reading is accepted only as the same process", () => {
   it("with no clock installed returns the rows untouched", async () => {
     const rows = [{ pid: 1, startedAt: processStartInstantOfText(PS_SAYS) }];
     expect(await withTrueStartTimes(rows)).toBe(rows);
+  });
+});
+
+describe("where a start came from, and what two looks prove (workspaces-9oyay, review-365b F2)", () => {
+  const PS_ROW = () => ({ pid: 101, startedAt: processStartInstantOfText(PS_SAYS) });
+  const seen = (second: number, startIsPsFallback: boolean, pid = 10): ObservedProcess => ({ pid, startIsPsFallback, startedAt: processStartStampOf(processStartInstant(PS_SECOND_MS + second * 1_000)) });
+
+  it("a start is a fallback only when an installed clock could not date that process", async () => {
+    const source = async () => (await dateProcessStarts([PS_ROW()])).map(({ row, psFallback }) => [processStartStampOf(row.startedAt), psFallback]);
+    expect(await source()).toEqual([[PS_SAYS, false]]); // no clock on this host: ps is right
+    installProcessStartClock(clockOf({ 101: TRUE_START_MS }));
+    expect(await source()).toEqual([[TRUE_SECOND, false]]);
+    installProcessStartClock(clockOf({}));
+    expect(await source()).toEqual([[PS_SAYS, true]]);
+    installProcessStartClock({ startedAtMs: () => Promise.reject(new Error("no /proc")) });
+    expect(await source()).toEqual([[PS_SAYS, true]]);
+  });
+
+  it("the lister marks those rows, and only those", async () => {
+    installEarlyPs();
+    installProcessStartClock(clockOf({ 101: TRUE_START_MS }));
+    const rows = await listNativeProcesses(createNodeProcessTable());
+    expect(must(rows.find((r) => r.pid === 101))).not.toHaveProperty("startIsPsFallback");
+    expect(must(rows.find((r) => r.pid === 102)).startIsPsFallback).toBe(true);
+  });
+
+  it.each<[string, ObservedProcess, ObservedProcess, ReturnType<typeof matchObservedProcess>]>([
+    ["two clock starts in one second", seen(5, false), seen(5, false), "same"],
+    ["two clock starts one second apart", seen(5, false), seen(6, false), "other"],
+    ["two clock starts two seconds apart", seen(5, false), seen(7, false), "other"],
+    ["the clock after ps by two seconds", seen(5, true), seen(7, false), "undetermined"],
+    ["the clock after ps by three seconds", seen(5, true), seen(8, false), "other"],
+    ["the clock before ps by one second, the read error", seen(6, false), seen(7, true), "undetermined"],
+    ["the clock before ps by two seconds", seen(5, false), seen(7, true), "other"],
+    ["one second, from both sources", seen(5, false), seen(5, true), "undetermined"],
+    ["two ps starts in one second", seen(5, true), seen(5, true), "undetermined"],
+    ["two ps starts one second apart", seen(5, true), seen(6, true), "other"],
+    ["another pid", seen(5, false, 10), seen(5, false, 11), "other"],
+  ])("%s: %#", (_what, known, now, verdict) => {
+    expect(matchObservedProcess(known, now)).toBe(verdict);
   });
 });
 
