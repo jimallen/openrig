@@ -187,7 +187,7 @@ async function refusesWithheldCredential(response: Response): Promise<boolean> {
   if (response.status === 401) return true;
   if (response.status !== 403) return false;
   const body: unknown = await response.clone().json().catch(() => null);
-  return typeof body === "object" && body !== null && (body as { error?: unknown }).error === "seat_credential_required";
+  return typeof body === "object" && body !== null && "error" in body && body.error === "seat_credential_required";
 }
 
 export interface RedirectPolicy { stopAt(response: Response): Promise<boolean> }
@@ -271,7 +271,7 @@ async function followRedirects(input: string | URL | Request, init: RequestInit,
     try {
       response = stripped ? await fallback(url, { ...options, headers, redirect: "manual" }) : await hop(url, options, new Headers(headers));
     } catch (error) {
-      if (redirects > 0 && typeof error === "object" && error !== null && (error as { code?: unknown }).code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
+      if (redirects > 0 && typeof error === "object" && error !== null && "code" in error && error.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
         throw Object.assign(new Error("Credential destination ownership could not be verified after redirect. An earlier redirect request reached a server; check its outcome before repeating the command.", { cause: error }),
           { code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" });
       }
@@ -405,7 +405,12 @@ function connectedFetch(
             const decoder = encoding === "gzip" || encoding === "x-gzip" ? createGunzip()
               : encoding === "deflate" ? createInflate() : encoding === "br" ? createBrotliDecompress() : null;
             const responseBody: unknown = empty ? null : Readable.toWeb(decoder ? response.pipe(decoder) : response);
-            resolve(new Response(responseBody as ConstructorParameters<typeof Response>[0], { status, statusText: response.statusMessage ?? "", headers: out }));
+            if (responseBody !== null && !(responseBody instanceof ReadableStream)) {
+              response.destroy();
+              reject(new TypeError("fetch failed", { cause: new Error("The response body is not a web stream") }));
+              return;
+            }
+            resolve(new Response(responseBody, { status, statusText: response.statusMessage ?? "", headers: out }));
           });
           request.once("error", (cause) => { reject(new TypeError("fetch failed", { cause })); });
           request.end(body);

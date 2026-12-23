@@ -198,7 +198,7 @@ class InspectionError extends Error {
 
 /** lsof's run, judged: any spawn error, non-zero exit or stderr output fails closed, each with its own reason (warnings are not ignored). */
 export function checkedLsofOutput(result: { error?: Error; status: number | null; stderr: string; stdout: string }): string {
-  if (result.error) throw new InspectionError((result.error as NodeJS.ErrnoException).code === "ETIMEDOUT" ? "inspection-timeout" : "inspection-spawn-failed");
+  if (result.error) throw new InspectionError("code" in result.error && result.error.code === "ETIMEDOUT" ? "inspection-timeout" : "inspection-spawn-failed");
   if (result.status !== 0) throw new InspectionError("inspection-nonzero");
   if (result.stderr.trim()) throw new InspectionError("inspection-stderr");
   return result.stdout;

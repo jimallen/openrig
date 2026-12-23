@@ -1,36 +1,99 @@
+/** @import { ListeningSocket } from "../../../../../src/domain/connection-ownership.js" */
+/** @import { SocketEndpoint } from "../../../../../src/domain/connection-ownership.js" */
+/** @import { ConnectedSocket } from "../../../../../src/domain/connection-ownership.js" */
+/** @import { ObservedSocket } from "../../../../../src/domain/connection-ownership.js" */
+/** @import { InspectionResult } from "../../../../../src/domain/connection-ownership.js" */
+/** @import { WithheldReason } from "../../../../../src/domain/connection-ownership.js" */
+/** @import { ConnectionInspection } from "../../../../../src/adapters/connection-ownership.js" */
+/** @import { ConnectionOwnership } from "../../../../../src/domain/connection-ownership.js" */
+/** @import { ListenerObservation } from "../../../../../src/domain/connection-ownership.js" */
+/** @import { InspectionReason } from "../../../../../src/domain/connection-ownership.js" */
+/** @import { ConnectionLocality } from "../../../../../src/domain/connection-ownership.js" */
+/** @import { PeerProofResponse } from "../../../../../src/domain/seat-identity/peer-proof.js" */
+/** @import { ConnectionEnds } from "../../../../../src/domain/seat-identity/peer-proof.js" */
+/** @import { ConnectionEnd } from "../../../../../src/domain/seat-identity/peer-proof.js" */
+/** @import { PeerProofVerdict } from "../../../../../src/domain/seat-identity/peer-proof.js" */
+/** @import { RedirectPolicy } from "../../../../../src/adapters/verified-credential-fetch.js" */
+/** @import { CredentialProtection } from "../../../../../src/adapters/verified-credential-fetch.js" */
+/** @import { OwnershipRetryTiming } from "../../../../../src/adapters/verified-credential-fetch.js" */
+/** @typedef {(url: URL, options: RequestInit, headers: Headers) => Promise<Response>} RedirectHop */
+/** @import { Socket } from "node:net" */
+/** @typedef {{ readonly connected: Socket; readonly agent: http.Agent }} ProofConnection */
+/** @typedef {{ aborted(): boolean; onAbort(): void; onSocketGone(): void; setRetryTimer(timer: ReturnType<typeof setTimeout> | undefined): void; done(verified: boolean, reason: WithheldReason, timing?: OwnershipRetryTiming): void }} OwnershipVerificationHooks */
 // packages/daemon/src/domain/connection-ownership.ts
 const WILDCARD_ADDRESSES = /* @__PURE__ */ new Set(["0.0.0.0", "::", "*"]);
+/**
+ * @param {readonly ListeningSocket[]} rows
+ * @param {SocketEndpoint} peer
+ * @returns {ListeningSocket[]}
+ */
 function listenersFor(rows, peer) {
   return rows.filter((row) => row.port === peer.port && (row.address === peer.address || WILDCARD_ADDRESSES.has(row.address)));
 }
+/**
+ * @param {ConnectedSocket} connection
+ * @param {readonly ObservedSocket[]} rows
+ * @param {number} uid
+ * @returns {InspectionResult}
+ */
 function ownershipVerdict(connection, rows, uid) {
   const matches = rows.filter((row) => row.local.address === connection.peer.address && row.local.port === connection.peer.port && row.remote.address === connection.local.address && row.remote.port === connection.local.port);
   if (matches.length === 1 && matches[0]?.uid === uid) return { ok: true };
   return { ok: false, reason: matches.length > 1 ? "ambiguous-socket" : matches.length === 1 ? "uid-mismatch" : "no-matching-socket" };
 }
+/**
+ * @param {ConnectedSocket} connection
+ * @param {readonly ObservedSocket[]} rows
+ * @param {number} uid
+ * @returns {boolean}
+ */
 function serverOwnedByUser(connection, rows, uid) {
   return ownershipVerdict(connection, rows, uid).ok;
 }
+/**
+ * @param {WithheldReason} reason
+ * @returns {boolean}
+ */
 function isUnfinishedPeerProof(reason) {
   return reason === "peer-proof-timeout" || reason === "peer-proof-connection-lost";
 }
+/**
+ * @param {string | undefined} method
+ * @param {boolean} hasCredential
+ * @returns {boolean}
+ */
 function requiresCredentialProtection(method, hasCredential) {
   const verb = (method ?? "GET").toUpperCase();
   return hasCredential && verb !== "GET" && verb !== "HEAD";
 }
 const OWNER_VERIFICATION_RETRY_BUDGET_MS = 1e4;
 const OWNER_VERIFICATION_HTTP_HEADROOM_MS = 5e3;
+/** @type {typeof OWNER_VERIFICATION_RETRY_BUDGET_MS} */
 const NO_MATCHING_SOCKET_RETRY_BUDGET_MS = OWNER_VERIFICATION_RETRY_BUDGET_MS;
 const NO_MATCHING_SOCKET_INITIAL_DELAY_MS = 25;
 const NO_MATCHING_SOCKET_MAX_DELAY_MS = 800;
 const DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 5e3;
+/**
+ * @param {WithheldReason} reason
+ * @returns {boolean}
+ */
 function isTransientOwnershipReason(reason) {
   return reason === "no-matching-socket" || reason === "inspection-timeout" || reason === "ambiguous-socket";
 }
+/**
+ * @param {number} [budgetMs]
+ * @returns {number}
+ */
 function normalizeOwnershipRetryBudgetMs(budgetMs) {
   if (budgetMs === void 0 || !Number.isFinite(budgetMs)) return OWNER_VERIFICATION_RETRY_BUDGET_MS;
   return Math.max(1, Math.min(OWNER_VERIFICATION_RETRY_BUDGET_MS, Math.trunc(budgetMs)));
 }
+/**
+ * @param {number} clientTimeoutMs
+ * @param {boolean} callerSpecifiedTimeout
+ * @param {number} [requestedBudgetMs]
+ * @returns {{ effectiveTimeoutMs: number; verifyBudgetMs: number; }}
+ */
 function ownerVerificationBudgetForClientTimeout(clientTimeoutMs, callerSpecifiedTimeout, requestedBudgetMs) {
   const defaultBudget = normalizeOwnershipRetryBudgetMs(requestedBudgetMs);
   if (!callerSpecifiedTimeout) {
@@ -46,9 +109,20 @@ function ownerVerificationBudgetForClientTimeout(clientTimeoutMs, callerSpecifie
   const verifyBudgetMs = Math.max(1, Math.min(defaultBudget, Math.trunc(clientTimeoutMs - reserveMs)));
   return { effectiveTimeoutMs: clientTimeoutMs, verifyBudgetMs };
 }
+/**
+ * @param {number} elapsedMs
+ * @param {number} [budgetMs]
+ * @returns {number}
+ */
 function remainingInspectionTimeoutMs(elapsedMs, budgetMs = OWNER_VERIFICATION_RETRY_BUDGET_MS) {
   return Math.max(0, Math.min(budgetMs, Math.ceil(budgetMs - elapsedMs)));
 }
+/**
+ * @param {number} attempt
+ * @param {number} elapsedMs
+ * @param {number} [budgetMs]
+ * @returns {number | null}
+ */
 function nextNoMatchingSocketRetryDelayMs(attempt, elapsedMs, budgetMs = OWNER_VERIFICATION_RETRY_BUDGET_MS) {
   const remaining = budgetMs - elapsedMs;
   if (remaining <= 0) return null;
@@ -63,6 +137,10 @@ import { isIP } from "node:net";
 import { endianness, networkInterfaces } from "node:os";
 
 // packages/daemon/src/domain/network/loopback-address.ts
+/**
+ * @param {string | null | undefined} address
+ * @returns {boolean}
+ */
 function isLoopbackAddress(address) {
   if (!address) return false;
   const a = address.trim().toLowerCase().replace(/^\[|\]$/g, "");
@@ -72,6 +150,10 @@ function isLoopbackAddress(address) {
 }
 
 // packages/daemon/src/adapters/connection-ownership.ts
+/**
+ * @param {string} address
+ * @returns {string}
+ */
 function canonicalAddress(address) {
   const ip = address.replace(/^\[|\]$/g, "");
   const family = isIP(ip);
@@ -84,6 +166,11 @@ function canonicalAddress(address) {
   const a = Number.parseInt(highHex, 16), b = Number.parseInt(lowHex, 16);
   return `${String(a >> 8)}.${String(a & 255)}.${String(b >> 8)}.${String(b & 255)}`;
 }
+/**
+ * @param {string} value
+ * @param {"LE" | "BE"} byteOrder
+ * @returns {SocketEndpoint}
+ */
 function procEndpoint(value, byteOrder) {
   const match = /^([0-9a-fA-F]{8}|[0-9a-fA-F]{32}):([0-9a-fA-F]{4})$/.exec(value);
   const [, hex, portHex] = match ?? [];
@@ -102,7 +189,13 @@ function procEndpoint(value, byteOrder) {
   }).join(":");
   return { address: canonicalAddress(address), port: Number.parseInt(portHex, 16) };
 }
+/**
+ * @param {readonly string[]} tables
+ * @param {"LE" | "BE"} [byteOrder]
+ * @returns {ObservedSocket[]}
+ */
 function procEstablished(tables, byteOrder = endianness()) {
+  /** @type {ObservedSocket[]} */
   const rows = [];
   for (const table of tables) {
     const lines = table.trim().split("\n");
@@ -118,7 +211,13 @@ function procEstablished(tables, byteOrder = endianness()) {
   }
   return rows;
 }
+/**
+ * @param {readonly string[]} tables
+ * @param {"LE" | "BE"} [byteOrder]
+ * @returns {ListeningSocket[]}
+ */
 function procListening(tables, byteOrder = endianness()) {
+  /** @type {ListeningSocket[]} */
   const rows = [];
   for (const table of tables) {
     const lines = table.trim().split("\n");
@@ -133,9 +232,16 @@ function procListening(tables, byteOrder = endianness()) {
   }
   return rows;
 }
+/**
+ * @param {string} output
+ * @returns {ListeningSocket[]}
+ */
 function lsofListening(output) {
+  /** @type {ListeningSocket[]} */
   const rows = [];
+  /** @type {number | undefined} */
   let pid;
+  /** @type {number | undefined} */
   let uid;
   for (const line of output.split("\n")) {
     if (/^p\d+$/.test(line)) {
@@ -157,6 +263,10 @@ function lsofListening(output) {
   }
   return rows;
 }
+/**
+ * @param {string} value
+ * @returns {SocketEndpoint}
+ */
 function lsofEndpoint(value) {
   const match = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(value);
   const [, ipv6, host, portStr] = match ?? [];
@@ -166,8 +276,14 @@ function lsofEndpoint(value) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid lsof port");
   return { address: canonicalAddress(raw), port };
 }
+/**
+ * @param {string} output
+ * @returns {ObservedSocket[]}
+ */
 function lsofEstablished(output) {
+  /** @type {ObservedSocket[]} */
   const rows = [];
+  /** @type {number | undefined} */
   let uid;
   let processOpen = false;
   let fdOpen = false;
@@ -203,16 +319,28 @@ function lsofEstablished(output) {
   if (fdOpen) throw new Error("Missing lsof socket");
   return rows;
 }
+/**
+ * @param {ConnectionInspection} inspection
+ * @returns {ConnectionOwnership}
+ */
 function connectionOwnership(inspection) {
+  /** @type {WeakMap<ConnectedSocket, InspectionResult>} */
   const recorded = /* @__PURE__ */ new WeakMap();
+  /**
+   * @param {ConnectedSocket} connection
+   * @param {number} [timeoutMs]
+   * @returns {InspectionResult}
+   */
   const inspect = (connection, timeoutMs) => {
     try {
       const uid = inspection.uid();
       if (uid === void 0) return { ok: false, reason: "uid-unavailable" };
+      /** @type {ConnectedSocket} */
       const normalized = {
         local: { ...connection.local, address: canonicalAddress(connection.local.address) },
         peer: { ...connection.peer, address: canonicalAddress(connection.peer.address) }
       };
+      /** @type {ObservedSocket[]} */
       let rows;
       if (inspection.platform === "linux") {
         rows = procEstablished([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
@@ -229,9 +357,16 @@ function connectionOwnership(inspection) {
       return { ok: false, reason: error instanceof InspectionError ? error.reason : "inspection-unavailable" };
     }
   };
+  /**
+   * @param {SocketEndpoint} peer
+   * @param {number} [timeoutMs]
+   * @returns {ListenerObservation}
+   */
   const listeners = (peer, timeoutMs) => {
     try {
+      /** @type {SocketEndpoint} */
       const target = { address: canonicalAddress(peer.address), port: peer.port };
+      /** @type {ListeningSocket[]} */
       let rows;
       if (inspection.platform === "linux") rows = procListening([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
       else if (inspection.platform === "darwin" && inspection.listDarwinListeners) rows = lsofListening(inspection.listDarwinListeners(target.port, timeoutMs));
@@ -253,19 +388,26 @@ function connectionOwnership(inspection) {
   };
 }
 const InspectionError = class extends Error {
+  /** @type {InspectionReason} */
   reason;
+  /** @param {InspectionReason} reason */
   constructor(reason) {
     super(reason);
     this.reason = reason;
   }
 };
+/**
+ * @param {{ error?: Error; status: number | null; stderr: string; stdout: string; }} result
+ * @returns {string}
+ */
 function checkedLsofOutput(result) {
-  if (result.error) throw new InspectionError(result.error.code === "ETIMEDOUT" ? "inspection-timeout" : "inspection-spawn-failed");
+  if (result.error) throw new InspectionError("code" in result.error && result.error.code === "ETIMEDOUT" ? "inspection-timeout" : "inspection-spawn-failed");
   if (result.status !== 0) throw new InspectionError("inspection-nonzero");
   if (result.stderr.trim()) throw new InspectionError("inspection-stderr");
   return result.stdout;
 }
 const DARWIN_LSOF = "/usr/sbin/lsof";
+/** @type {ConnectionOwnership} */
 const localConnectionOwnership = connectionOwnership({
   platform: process.platform,
   uid: () => process.getuid?.(),
@@ -282,6 +424,7 @@ const localConnectionOwnership = connectionOwnership({
     return checkedLsofOutput(result);
   }
 });
+/** @type {ConnectionLocality} */
 const localConnectionLocality = {
   isLocal(connection) {
     const peer = canonicalAddress(connection.peer.address);
@@ -302,6 +445,10 @@ import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
 // packages/daemon/src/domain/active-occupant.ts
+/**
+ * @param {string} command
+ * @returns {string}
+ */
 function setOff(command) {
   if (!command.includes("'")) return `'${command}'`;
   const longest = Math.max(0, ...(command.match(/`+/g) ?? []).map((run) => run.length));
@@ -311,9 +458,13 @@ function setOff(command) {
 }
 
 // packages/daemon/src/domain/refusal-guidance.ts
+/**
+ * @param {unknown} body
+ * @returns {boolean}
+ */
 function carriesGuidance(body) {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
-  const guidance = body["what_to_do"];
+  const guidance = "what_to_do" in body ? body.what_to_do : void 0;
   return typeof guidance === "string" && guidance.trim() !== "";
 }
 
@@ -323,28 +474,41 @@ const SEAT_CREDENTIAL_PREFIX = "orseat1_";
 const SEAT_CREDENTIAL_BODY_LENGTH = 43;
 const SEAT_CREDENTIAL_SHAPE = /^orseat1_[A-Za-z0-9_-]{43}$/;
 const SeatCredential = class _SeatCredential {
+  /** @type {string} */
   value;
+  /** @param {string} value */
   constructor(value) {
     this.value = value;
   }
   /** From the random source's output (43 base64url characters). Throws on any other shape: a source that returns the wrong length is a bug. */
+  /**
+   * @param {string} body
+   * @returns {SeatCredential}
+   */
   static fromRandom(body) {
     if (body.length !== SEAT_CREDENTIAL_BODY_LENGTH || !/^[A-Za-z0-9_-]+$/.test(body)) throw new Error("seat credential source returned a malformed value");
     return new _SeatCredential(`${SEAT_CREDENTIAL_PREFIX}${body}`);
   }
   /** A presented value, or null when it is not a seat credential at all (wrong prefix, length or alphabet): such a value names no seat and is
    *  never looked up. */
+  /**
+   * @param {string | null | undefined} presented
+   * @returns {SeatCredential | null}
+   */
   static parse(presented) {
     const value = presented?.trim();
     return value && SEAT_CREDENTIAL_SHAPE.test(value) ? new _SeatCredential(value) : null;
   }
   /** The value itself, for the one place that needs it: the launch environment of the seat it was minted for, and the store's digest. */
+  /** @returns {string} */
   reveal() {
     return this.value;
   }
+  /** @returns {string} */
   toString() {
     return `${SEAT_CREDENTIAL_PREFIX}\u2026redacted`;
   }
+  /** @returns {string} */
   toJSON() {
     return this.toString();
   }
@@ -353,9 +517,18 @@ const SeatCredential = class _SeatCredential {
 // packages/daemon/src/adapters/peer-proof-http.ts
 const PEER_PROOF_PATH = "/api/peer-proof";
 const PEER_PROOF_UNKNOWN_KEY = "peer-proof-unknown-key";
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+/**
+ * @param {number} status
+ * @param {unknown} body
+ * @returns {PeerProofResponse}
+ */
 function decodePeerProofHttpResponse(status, body) {
   if (status === 404) return { kind: "route-absent" };
   if (status === 403 && isRecord(body) && body["error"] === PEER_PROOF_UNKNOWN_KEY) {
@@ -372,71 +545,134 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 const PEER_PROOF_LABEL = "openrig-peer-proof/1";
 const NONCE_BYTES = 32;
 const HEX_256 = /^[0-9a-f]{64}$/;
+/**
+ * @param {string} address
+ * @returns {string}
+ */
 function plainPeerAddress(address) {
   return address.replace(/^::ffff:(?=\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$)/i, "");
 }
 const PeerProofNonce = class _PeerProofNonce {
+  /** @type {string} */
   hex;
+  /** @param {string} hex */
   constructor(hex) {
     this.hex = hex;
   }
+  /**
+   * @param {Uint8Array} bytes
+   * @returns {PeerProofNonce}
+   */
   static fromBytes(bytes) {
     if (bytes.length !== NONCE_BYTES) throw new Error("peer proof nonce must be 32 bytes");
     return new _PeerProofNonce(Buffer.from(bytes).toString("hex"));
   }
   /** A presented nonce, or null when it is not 64 lowercase hex characters. */
+  /**
+   * @param {unknown} presented
+   * @returns {PeerProofNonce | null}
+   */
   static parse(presented) {
     return typeof presented === "string" && HEX_256.test(presented) ? new _PeerProofNonce(presented) : null;
   }
 };
 const PeerProofKey = class _PeerProofKey {
+  /** @type {Buffer} */
   key;
+  /** @param {Buffer} key */
   constructor(key) {
     this.key = key;
   }
   /** The seat side: the credential it is about to send. */
+  /**
+   * @param {SeatCredential} credential
+   * @returns {PeerProofKey}
+   */
   static fromCredential(credential) {
     return new _PeerProofKey(createHash("sha256").update(credential.reveal()).digest());
   }
   /** The daemon side: the hex digest it stored when it minted the credential; null when the stored value is not one. */
+  /**
+   * @param {string} digestHex
+   * @returns {PeerProofKey | null}
+   */
   static fromStoredDigest(digestHex) {
     return HEX_256.test(digestHex) ? new _PeerProofKey(Buffer.from(digestHex, "hex")) : null;
   }
   /** The key's public name, sha256(K) as hex: what the client sends so the daemon can find K. */
+  /** @returns {string} */
   name() {
     return createHash("sha256").update(this.key).digest("hex");
   }
   /** The daemon's answer for this nonce on this connection. */
+  /**
+   * @param {PeerProofNonce} nonce
+   * @param {ConnectionEnds} ends
+   * @returns {string}
+   */
   answer(nonce, ends) {
     return createHmac("sha256", this.key).update(proofMessage(nonce, ends)).digest("hex");
   }
   /** Whether a presented answer is this key's answer for this nonce on this connection, compared in constant time. */
+  /**
+   * @param {PeerProofNonce} nonce
+   * @param {ConnectionEnds} ends
+   * @param {unknown} presented
+   * @returns {boolean}
+   */
   accepts(nonce, ends, presented) {
     if (typeof presented !== "string" || !HEX_256.test(presented)) return false;
     return timingSafeEqual(Buffer.from(this.answer(nonce, ends), "hex"), Buffer.from(presented, "hex"));
   }
+  /** @returns {string} */
   toString() {
     return "PeerProofKey(\u2026redacted)";
   }
+  /** @returns {string} */
   toJSON() {
     return this.toString();
   }
 };
+/**
+ * @param {PeerProofNonce} nonce
+ * @param {ConnectionEnds} ends
+ * @returns {string}
+ */
 function proofMessage(nonce, ends) {
+  /**
+   * @param {ConnectionEnd} e
+   * @returns {string}
+   */
   const end = (e) => `${plainPeerAddress(e.address)}:${String(e.port)}`;
   return `${PEER_PROOF_LABEL}
 nonce=${nonce.hex}
 client=${end(ends.client)}
 server=${end(ends.server)}`;
 }
+/**
+ * @param {PeerProofKey} key
+ * @param {PeerProofNonce} nonce
+ * @returns {{ readonly key: string; readonly nonce: string; }}
+ */
 function peerProofRequest(key, nonce) {
   return { key: key.name(), nonce: nonce.hex };
 }
+/**
+ * @param {Exclude<PeerProofVerdict, { kind: "proven" | "route-absent"; }>} verdict
+ * @returns {WithheldReason}
+ */
 function peerProofWithheldReason(verdict) {
   if (verdict.kind === "unknown-credential") return "peer-proof-unknown-credential";
   if (verdict.kind === "failed") return "peer-proof-failed";
   return verdict.cause === "timeout" ? "peer-proof-timeout" : "peer-proof-connection-lost";
 }
+/**
+ * @param {PeerProofResponse} response
+ * @param {PeerProofKey} key
+ * @param {PeerProofNonce} nonce
+ * @param {ConnectionEnds} ends
+ * @returns {PeerProofVerdict}
+ */
 function peerProofVerdict(response, key, nonce, ends) {
   if (response.kind === "route-absent") return { kind: "route-absent" };
   if (response.kind === "unknown-credential") return { kind: "unknown-credential" };
@@ -447,17 +683,48 @@ function peerProofVerdict(response, key, nonce, ends) {
 // packages/daemon/src/adapters/verified-credential-fetch.ts
 const PEER_PROOF_ABSENT_TRUSTS_LOOPBACK = false;
 const PEER_PROOF_BODY_LIMIT = 4 * 1024;
+/** @type {WeakMap<Response, WithheldReason>} */
 const withheldResponses = /* @__PURE__ */ new WeakMap();
+/**
+ * @param {Response} response
+ * @returns {WithheldReason | undefined}
+ */
 function responseWithheldReason(response) {
   return withheldResponses.get(response);
 }
+/**
+ * @param {typeof fetch} [fallback]
+ * @param {ConnectionOwnership} [ownership]
+ * @param {RedirectPolicy} [policy]
+ * @param {number} [retryBudgetMs]
+ * @returns {typeof fetch}
+ */
 function verifiedHomeFetch(fallback = fetch, ownership = localConnectionOwnership, policy, retryBudgetMs) {
   return credentialFetch(fallback, ownership, void 0, true, policy, retryBudgetMs);
 }
+/**
+ * @param {typeof fetch} [fallback]
+ * @param {ConnectionOwnership} [ownership]
+ * @param {ConnectionLocality} [locality]
+ * @param {RedirectPolicy} [policy]
+ * @param {number} [retryBudgetMs]
+ * @returns {typeof fetch}
+ */
 function verifiedLocalFetch(fallback = fetch, ownership = localConnectionOwnership, locality = localConnectionLocality, trustLoopback = false, policy, retryBudgetMs) {
   return credentialFetch(fallback, ownership, locality, trustLoopback, policy, retryBudgetMs);
 }
+/**
+ * @param {typeof fetch} [transport]
+ * @param {CredentialProtection} [protection]
+ * @param {{ trustLoopback?: boolean; redirectPolicy?: RedirectPolicy | undefined; retryBudgetMs?: number | undefined; }} [options]
+ * @returns {typeof fetch}
+ */
 function safeCredentialFetch(transport = globalThis.fetch, protection, options) {
+  /**
+   * @template T
+   * @param {T} value
+   * @returns {T | undefined}
+   */
   const optionalField = (value) => value;
   const ownership = optionalField(protection?.ownership);
   if (protection && ownership && typeof ownership.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
@@ -471,12 +738,20 @@ function safeCredentialFetch(transport = globalThis.fetch, protection, options) 
     return options?.redirectPolicy ? redirectPolicyFetch(transport, options.redirectPolicy)(input, init) : transport(input, init);
   };
 }
+/**
+ * @param {OwnershipRetryTiming | undefined} timing
+ * @returns {string}
+ */
 function attemptsDetail(timing) {
   if (!timing) return "";
   const counts = timing.reasonCounts ? Object.entries(timing.reasonCounts).map(([reason, n]) => `${reason} ${String(n)}`).join(", ") : "";
   const listener = timing.listener === void 0 ? "" : timing.listener.kind === "unavailable" ? `; listening socket owner unavailable (${timing.listener.reason})` : timing.listener.listeners.length === 0 ? "; no listening socket found on that port" : `; listening socket: ${timing.listener.listeners.map((l) => `${l.address}:${String(l.port)} uid ${String(l.uid)}${l.pid === void 0 ? "" : ` pid ${String(l.pid)}`}`).join(", ")}`;
   return `${counts ? `; attempts by reason: ${counts}` : ""}${listener}`;
 }
+/**
+ * @param {WithheldReason} reason
+ * @returns {string}
+ */
 function withheldNextStep(reason) {
   if (reason === "ambiguous-socket") {
     return "The connection matched more than one socket on every check, so its owner stayed ambiguous: list the established sockets on the daemon's port (Linux: ss -tnpe; macOS: lsof -nP -iTCP -sTCP:ESTABLISHED), stop any second process holding the same connection, then repeat the command.";
@@ -490,16 +765,30 @@ function withheldNextStep(reason) {
   return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
 }
 const PeerUidUnverifiedError = class extends Error {
+  /** @type {WithheldReason} */
   reason;
+  /** @type {string | undefined} */
   source;
+  /** @readonly */
   code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
+  /** @type {number | undefined} */
   attempts;
+  /** @type {number | undefined} */
   elapsedMs;
+  /** @type {number | undefined} */
   budgetMs;
   /** workspaces-0xcq: the attempts by reason, and on a no-matching-socket expiry the listening socket's owner (diagnostic only). */
+  /** @type {Readonly<Partial<Record<WithheldReason, number>>> | undefined} */
   reasonCounts;
+  /** @type {ListenerObservation | undefined} */
   listener;
   /** workspaces-clkz / workspaces-ng4h: why it was withheld, where the credential came from, and how long verification tried. */
+  /**
+   * @param {string} origin
+   * @param {WithheldReason} [reason]
+   * @param {string} [source]
+   * @param {OwnershipRetryTiming} [timing]
+   */
   constructor(origin, afterRedirect = false, reason = "inspection-unavailable", source, timing) {
     const tried = timing ? `; tried ${String(timing.attempts)} attempt${timing.attempts === 1 ? "" : "s"} over ${String(timing.elapsedMs)}ms (budget ${String(timing.budgetMs)}ms)` : "";
     const detail = `${reason}${source ? `; source: ${source}` : ""}${tried}${attemptsDetail(timing)}`;
@@ -518,18 +807,30 @@ const PeerUidUnverifiedError = class extends Error {
     }
   }
 };
+/**
+ * @param {WithheldReason} [reason]
+ * @param {OwnershipRetryTiming} [timing]
+ * @returns {PeerUidUnverifiedError}
+ */
 function unverifiedConnection(origin = "the requested destination", reason = "inspection-unavailable", timing) {
   return new PeerUidUnverifiedError(origin, false, reason, void 0, timing);
 }
+/**
+ * @param {Response} response
+ * @returns {Promise<boolean>}
+ */
 async function refusesWithheldCredential(response) {
   if (response.status === 401) return true;
   if (response.status !== 403) return false;
+  /** @type {unknown} */
   const body = await response.clone().json().catch(() => null);
-  return typeof body === "object" && body !== null && body.error === "seat_credential_required";
+  return typeof body === "object" && body !== null && "error" in body && body.error === "seat_credential_required";
 }
 const GUIDANCE_INSPECTION_LIMIT = 64 * 1024;
+/** @type {RedirectPolicy} */
 const guidedRedirectPolicy = {
   async stopAt(response) {
+    /** @type {Response} */
     let clone;
     try {
       clone = response.clone();
@@ -538,6 +839,7 @@ const guidedRedirectPolicy = {
     }
     if (!clone.body) return false;
     const reader = clone.body.getReader();
+    /** @type {Uint8Array[]} */
     const chunks = [];
     let size = 0;
     try {
@@ -546,6 +848,7 @@ const guidedRedirectPolicy = {
         if (done) break;
         size += value.byteLength;
         if (size > GUIDANCE_INSPECTION_LIMIT) {
+          /** @returns {void} */
           const ignoreReaderCancelError = () => void 0;
           void reader.cancel().catch(ignoreReaderCancelError);
           return false;
@@ -566,9 +869,19 @@ const guidedRedirectPolicy = {
     }
   }
 };
+/**
+ * @param {string | URL | Request} input
+ * @param {RequestInit} init
+ * @returns {RequestInit["headers"]}
+ */
 function requestHeaderSource(input, init) {
   return init.headers ?? (input instanceof Request ? input.headers : void 0);
 }
+/**
+ * @param {typeof fetch} transport
+ * @param {RedirectPolicy} policy
+ * @returns {typeof fetch}
+ */
 function redirectPolicyFetch(transport, policy) {
   return async (input, init = {}) => {
     if (input instanceof Request && input.body !== null && init.body === void 0) throw new TypeError("A protected Request body must be supplied explicitly");
@@ -582,6 +895,14 @@ function redirectPolicyFetch(transport, policy) {
     }, transport, new Headers(source), policy);
   };
 }
+/**
+ * @param {typeof fetch} fallback
+ * @param {ConnectionOwnership} ownership
+ * @param {ConnectionLocality} [locality]
+ * @param {RedirectPolicy} [policy]
+ * @param {number} [retryBudgetMs]
+ * @returns {typeof fetch}
+ */
 function credentialFetch(fallback, ownership, locality, trustLoopback = false, policy, retryBudgetMs) {
   return async (input, init = {}) => {
     const initialUrl = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
@@ -593,20 +914,32 @@ function credentialFetch(fallback, ownership, locality, trustLoopback = false, p
     return followRedirects(input, init, (url, options, hopHeaders) => connectedFetch(url, options, hopHeaders, ownership, locality, trustLoopback, retryBudgetMs), fallback, headers, policy, true, initialUrl);
   };
 }
+/**
+ * @param {string | URL | Request} input
+ * @param {RequestInit} init
+ * @param {RedirectHop} hop
+ * @param {typeof fetch} fallback
+ * @param {Headers} headers
+ * @param {RedirectPolicy} [policy]
+ * @param {URL} [initialUrl]
+ * @returns {Promise<Response>}
+ */
 async function followRedirects(input, init, hop, fallback, headers, policy, credentialed = false, initialUrl) {
   let url = initialUrl ?? new URL(typeof input === "string" || input instanceof URL ? input : input.url);
   const signal = init.signal ?? (input instanceof Request ? input.signal : void 0);
+  /** @type {RequestInit} */
   let options = { ...init, method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase() };
   if (signal === void 0) delete options.signal;
   else options.signal = signal;
   const redirect = init.redirect ?? (input instanceof Request ? input.redirect : "follow");
   let stripped = false;
   for (let redirects = 0; ; redirects++) {
+    /** @type {Response} */
     let response;
     try {
       response = stripped ? await fallback(url, { ...options, headers, redirect: "manual" }) : await hop(url, options, new Headers(headers));
     } catch (error) {
-      if (redirects > 0 && typeof error === "object" && error !== null && error.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
+      if (redirects > 0 && typeof error === "object" && error !== null && "code" in error && error.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
         throw Object.assign(
           new Error("Credential destination ownership could not be verified after redirect. An earlier redirect request reached a server; check its outcome before repeating the command.", { cause: error }),
           { code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" }
@@ -644,6 +977,15 @@ async function followRedirects(input, init, hop, fallback, headers, policy, cred
     }
   }
 }
+/**
+ * @param {Socket} socket
+ * @param {string} host
+ * @param {ConnectionOwnership} ownership
+ * @param {ConnectionLocality | undefined} locality
+ * @param {boolean} trustLoopback
+ * @param {number} [timeoutMs]
+ * @returns {{ verified: boolean; reason: WithheldReason; }}
+ */
 function checkSocketOwnership(socket, host, ownership, locality, trustLoopback, timeoutMs) {
   const localAddress = socket.localAddress, localPort = socket.localPort;
   const remoteAddress = socket.remoteAddress, remotePort = socket.remotePort;
@@ -667,9 +1009,19 @@ function checkSocketOwnership(socket, host, ownership, locality, trustLoopback, 
     return { verified: false, reason: "inspection-unavailable" };
   }
 }
+/**
+ * @param {URL} url
+ * @param {RequestInit} init
+ * @param {Headers} headers
+ * @param {ConnectionOwnership} ownership
+ * @param {ConnectionLocality} [locality]
+ * @param {number} [retryBudgetMs]
+ * @returns {Promise<Response>}
+ */
 function connectedFetch(url, init, headers, ownership, locality, trustLoopback = false, retryBudgetMs) {
   return new Promise((resolve, reject) => {
     const signal = init.signal ?? void 0;
+    /** @returns {Error} */
     const abortError = () => signal?.reason instanceof Error ? signal.reason : Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
     if (signal?.aborted) {
       reject(abortError());
@@ -687,8 +1039,11 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
     const socket = connect({ host, port });
+    /** @type {http.ClientRequest | undefined} */
     let request;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
     let retryTimer;
+    /** @returns {void} */
     const abort = () => {
       if (retryTimer !== void 0) {
         clearTimeout(retryTimer);
@@ -700,6 +1055,10 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
     };
     signal?.addEventListener("abort", abort, { once: true });
     let proving = false;
+    /**
+     * @param {Error} error
+     * @returns {void}
+     */
     const connectionFailed = (error) => {
       if (!proving) reject(error);
     };
@@ -707,6 +1066,13 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
       connectionFailed(new TypeError("fetch failed", { cause }));
     });
     socket.once("connect", () => {
+      /**
+       * @param {boolean} verified
+       * @param {WithheldReason} reason
+       * @param {OwnershipRetryTiming} [timing]
+       * @param {ProofConnection} [proven]
+       * @returns {void}
+       */
       const finish = (verified, reason, timing, proven) => {
         if (signal?.aborted) {
           abort();
@@ -732,6 +1098,11 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
           headers.delete("authorization");
           headers.delete(SEAT_CREDENTIAL_HEADER);
         }
+        /**
+         * @param {Socket} connected
+         * @param {http.Agent} [held]
+         * @returns {void}
+         */
         const send = (connected, held) => {
           if (signal?.aborted) {
             abort();
@@ -759,7 +1130,13 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
             signal?.addEventListener("abort", () => response.destroy(abortError()), { once: true });
             const encoding = response.headers["content-encoding"]?.trim().toLowerCase();
             const decoder = encoding === "gzip" || encoding === "x-gzip" ? createGunzip() : encoding === "deflate" ? createInflate() : encoding === "br" ? createBrotliDecompress() : null;
+            /** @type {unknown} */
             const responseBody = empty ? null : Readable.toWeb(decoder ? response.pipe(decoder) : response);
+            if (responseBody !== null && !(responseBody instanceof ReadableStream)) {
+              response.destroy();
+              reject(new TypeError("fetch failed", { cause: new Error("The response body is not a web stream") }));
+              return;
+            }
             resolve(new Response(responseBody, { status, statusText: response.statusMessage ?? "", headers: out }));
           });
           request.once("error", (cause) => {
@@ -770,6 +1147,11 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
         if (proven) send(proven.connected, proven.agent);
         else establish(url, host, socket, reject, send);
       };
+      /**
+       * @param {boolean} trust
+       * @param {ProofConnection} [proven]
+       * @returns {void}
+       */
       const verifyOwner = (trust, proven) => {
         verifyOwnershipWithinBudget(socket, host, ownership, locality, trust, retryBudgetMs, {
           aborted: () => signal?.aborted === true,
@@ -817,6 +1199,14 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
     });
   });
 }
+/**
+ * @param {URL} url
+ * @param {string} host
+ * @param {Socket} socket
+ * @param {(error: Error) => void} reject
+ * @param {(connected: Socket) => void} then
+ * @returns {void}
+ */
 function establish(url, host, socket, reject, then) {
   if (url.protocol !== "https:") {
     then(socket);
@@ -830,6 +1220,11 @@ function establish(url, host, socket, reject, then) {
     then(secure);
   });
 }
+/**
+ * @param {URL} url
+ * @param {Socket} connected
+ * @returns {ProofConnection}
+ */
 function proofConnection(url, connected) {
   const options = { keepAlive: true, maxSockets: 1 };
   const agent = url.protocol === "https:" ? new https.Agent(options) : new http.Agent(options);
@@ -844,9 +1239,22 @@ function proofConnection(url, connected) {
   };
   return { connected, agent };
 }
+/**
+ * @param {Error & { code?: unknown; }} error
+ * @returns {PeerProofVerdict}
+ */
 function proofRequestFailure(error) {
   return typeof error.code === "string" && error.code.startsWith("HPE_") ? { kind: "failed" } : { kind: "unanswered", cause: "connection-lost" };
 }
+/**
+ * @param {ProofConnection} proof
+ * @param {URL} url
+ * @param {Socket} socket
+ * @param {PeerProofKey} key
+ * @param {number} deadlineMs
+ * @param {(verdict: PeerProofVerdict) => void} done
+ * @returns {void}
+ */
 function requestPeerProof(proof, url, socket, key, deadlineMs, done) {
   const { localAddress, localPort, remoteAddress, remotePort } = socket;
   if (!localAddress || !localPort || !remoteAddress || !remotePort) {
@@ -854,6 +1262,10 @@ function requestPeerProof(proof, url, socket, key, deadlineMs, done) {
     return;
   }
   let settled = false;
+  /**
+   * @param {PeerProofVerdict} verdict
+   * @returns {void}
+   */
   const settle = (verdict) => {
     if (!settled) {
       settled = true;
@@ -872,9 +1284,10 @@ function requestPeerProof(proof, url, socket, key, deadlineMs, done) {
     headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) },
     agent: proof.agent
   }, (response) => {
+    /** @type {Buffer[]} */
     const chunks = [];
     let size = 0;
-    response.on("data", (chunk) => {
+    response.on("data", /** @param {Buffer} chunk */ (chunk) => {
       size += chunk.length;
       if (size > PEER_PROOF_BODY_LIMIT) {
         response.destroy();
@@ -887,6 +1300,7 @@ function requestPeerProof(proof, url, socket, key, deadlineMs, done) {
       settle(proofRequestFailure(error));
     });
     response.once("end", () => {
+      /** @type {unknown} */
       let parsed;
       try {
         parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
@@ -901,7 +1315,13 @@ function requestPeerProof(proof, url, socket, key, deadlineMs, done) {
   });
   request.end(body);
 }
+/**
+ * @param {Readonly<Partial<Record<WithheldReason, number>>>} counts
+ * @param {WithheldReason} finalReason
+ * @returns {WithheldReason}
+ */
 function dominantReason(counts, finalReason) {
+  /** @type {readonly (number | undefined)[]} */
   const values = Object.values(counts);
   const most = Math.max(0, ...values.map((n) => n ?? 0));
   if (most === 0) return finalReason;
@@ -909,18 +1329,36 @@ function dominantReason(counts, finalReason) {
   if ((counts[finalReason] ?? 0) === most) return finalReason;
   return TRANSIENT_REASONS.find((reason) => (counts[reason] ?? 0) === most) ?? finalReason;
 }
+/** @type {readonly WithheldReason[]} */
 const TRANSIENT_REASONS = ["no-matching-socket", "inspection-timeout", "ambiguous-socket"];
 const PROBE_CONNECT_TIMEOUT_MS = 1e4;
 const LISTENER_LOOKUP_TIMEOUT_MS = 1e3;
+/**
+ * @param {Socket} socket
+ * @param {string} host
+ * @param {ConnectionOwnership} ownership
+ * @param {ConnectionLocality | undefined} locality
+ * @param {boolean} trustLoopback
+ * @param {number | undefined} retryBudgetMs
+ * @param {OwnershipVerificationHooks} hooks
+ * @returns {void}
+ */
 function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoopback, retryBudgetMs, hooks) {
   const budgetMs = normalizeOwnershipRetryBudgetMs(retryBudgetMs);
   const startedAt = Date.now();
   let attempts = 0;
+  /** @type {WithheldReason} */
   let lastReason = "no-matching-socket";
+  /** @type {Partial<Record<WithheldReason, number>>} */
   const reasonCounts = {};
+  /**
+   * @param {WithheldReason} finalReason
+   * @returns {void}
+   */
   const finishUnverified = (finalReason) => {
     const elapsedMs = Math.max(0, Date.now() - startedAt);
     const reason = isTransientOwnershipReason(finalReason) ? dominantReason(reasonCounts, finalReason) : finalReason;
+    /** @type {ListenerObservation | undefined} */
     let listener;
     if ((reasonCounts["no-matching-socket"] ?? 0) > 0 && typeof ownership.listeners === "function" && socket.remoteAddress && socket.remotePort) {
       try {
@@ -931,6 +1369,10 @@ function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoo
     }
     hooks.done(false, reason, { attempts, elapsedMs, budgetMs, reasonCounts: { ...reasonCounts }, ...listener ? { listener } : {} });
   };
+  /**
+   * @param {number} attempt
+   * @returns {void}
+   */
   const verify = (attempt) => {
     hooks.setRetryTimer(void 0);
     if (hooks.aborted()) {
@@ -969,6 +1411,13 @@ function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoo
   };
   verify(0);
 }
+/**
+ * @param {string | URL} target
+ * @param {ConnectionOwnership} [ownership]
+ * @param {number} [retryBudgetMs]
+ * @param {{ connectTimeoutMs?: number; open?: (host: string, port: number) => Socket; }} [connection]
+ * @returns {Promise<void>}
+ */
 function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBudgetMs, trustLoopback = true, connection = {}) {
   return new Promise((resolve, reject) => {
     const url = new URL(target);
@@ -979,12 +1428,15 @@ function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBu
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
     const socket = (connection.open ?? ((h, p) => connect({ host: h, port: p })))(host, port);
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
     let retryTimer;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
     let connectTimer = setTimeout(() => {
       close();
       reject(new TypeError("fetch failed", { cause: Object.assign(new Error(`connect timed out after ${String(connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS)}ms`), { code: "UND_ERR_CONNECT_TIMEOUT" }) }));
     }, connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS);
     connectTimer.unref();
+    /** @returns {void} */
     const close = () => {
       if (connectTimer !== void 0) {
         clearTimeout(connectTimer);
@@ -1007,6 +1459,7 @@ function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBu
       }
       verifyOwnershipWithinBudget(socket, host, ownership, void 0, trustLoopback, retryBudgetMs, {
         aborted: () => false,
+        /** @returns {void} */
         onAbort: () => void 0,
         onSocketGone: () => {
           close();

@@ -1,7 +1,8 @@
 import { build } from "esbuild";
 import { Linter } from "eslint";
 import { readFile, writeFile } from "node:fs/promises";
-import { dirname, relative, sep } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
+import { withSourceTypes } from "./credential-transport-types.mjs";
 
 const output = "packages/daemon/assets/plugins/openrig-core/hooks/scripts/credential-transport.mjs";
 const entrypoint = "packages/daemon/src/credential-transport-surface.ts";
@@ -15,11 +16,17 @@ const result = await build({
   target: "node22",
   format: "esm",
   outfile: output,
+  sourcemap: "external",
   write: false,
 });
+const code = result.outputFiles.find((file) => file.path.endsWith(".mjs"))?.text;
+const map = result.outputFiles.find((file) => file.path.endsWith(".mjs.map"))?.text;
+if (code === undefined || map === undefined) throw new Error("esbuild wrote no bundle or no source map");
+const typed = withSourceTypes({ code, map, outputDirectory: resolve(dirname(output)) });
+/** @type {Linter.Config[]} */
 const config = [{ languageOptions: { ecmaVersion: "latest", sourceType: "module" }, rules: { "no-var": "error", "prefer-const": "error" } }];
 const linter = new Linter();
-const lexical = linter.verifyAndFix(result.outputFiles[0].text, config).output;
+const lexical = linter.verifyAndFix(typed, config).output;
 // These bindings are referenced only in deferred functions before their
 // declarations. The transport tests exercise the affected error paths.
 let generated = lexical;
