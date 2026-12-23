@@ -112,6 +112,7 @@ const OUTSIDE_THE_SET: Readonly<Record<string, { readonly class: CensusClass; re
   "packages/daemon/test/simulator-lifecycle.test.ts": { class: "not-a-repo-scan", why: "recursive readdirSync of temp claims and queue folders" },
   "packages/daemon/test/vas2-pre-migration-backup.test.ts": { class: "not-a-repo-scan", why: "readdirSync of temp DB backup folder" },
   "packages/tui/test/imsb-workflow-receipt-provenance.test.ts": { class: "module-local", why: "one module's imports (workflow-model.ts)" },
+  "packages/daemon/test/yqlx2-git-status-large-file.test.ts": { class: "not-a-repo-scan", why: "git ls-files -m in a mkdtemp fixture repo" },
   "packages/tui/test/opho-startup-shape-types.test.ts": { class: "not-a-repo-scan", why: "ts.createProgram on one named file, startup-lines.ts" },
   "packages/tui/test/socket-concurrency.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp socket root" },
   "packages/tui/test/tui-harness.test.ts": { class: "not-a-repo-scan", why: "readdirSync of process.cwd() before/after, compares listings only" },

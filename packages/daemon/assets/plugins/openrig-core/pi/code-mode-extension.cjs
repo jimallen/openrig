@@ -53,7 +53,8 @@ const TOOL_DEFINITION = {
     "Run a short read-only JavaScript snippet inside a confined OpenRig workspace sandbox with async `ws` helpers " +
     "(`ws.readText`, `ws.listFiles`, `ws.grep`, `ws.gitRead`, `ws.rigRead`) to inspect multiple files and git/rig state in one turn. " +
     "Paths start at the seat root; a seat in <repository>/.workspaces/<seat> also reads that repository (../../) and its .rig-worktrees " +
-    "trees, and `ws.gitRead` takes a leading `-C <repository or tree>`.",
+    "trees. `ws.gitRead` takes one array of string arguments, for example ['status', '--porcelain'], with an optional leading " +
+    "`-C <repository or tree>`; status needs --porcelain or -s (the long format is not read).",
   parameters: {
     type: "object",
     properties: {

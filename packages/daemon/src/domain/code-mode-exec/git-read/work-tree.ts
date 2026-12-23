@@ -6,7 +6,8 @@
 // - D3: a gitlink (submodule) in the index is refused;
 // - D4: no rename detection;
 // - D5: core.ignoreCase is honoured, core.symlinks=false is refused, and core.precomposeUnicode is refused on a non-NFC name.
-// Pure: every byte arrives through the WorkTreeFiles and RepositoryFiles ports and is charged to the call's budget.
+// Pure: every byte arrives through the WorkTreeFiles and RepositoryFiles ports. A byte held in memory is charged to the call's byte
+// budget; a work-tree file that is only hashed is read in pieces, whatever its size, inside the call's time budget (workspaces-yqlx2).
 import { createHash } from "node:crypto";
 import { isSecretPath } from "../policy.js";
 import { GitReadError, ObjectId, isTreeMode, type ObjectFormat } from "./git-objects.js";
@@ -93,8 +94,8 @@ export class WorkTree {
   /** Every index entry, secret paths included: they decide what is tracked, never what is shown. */
   private readonly entries: readonly IndexEntry[];
   private readonly indexTime: FileTime | null;
-  /** Work-tree blobs the reader hashed, by id, for the patch renderer. Never holds a secret path's content. */
-  private readonly hashed: Map<string, Buffer> = new Map();
+  /** What the reader hashed in the work tree, by id, for the patch renderer: a link's text, or a file's path. Never a secret path's. */
+  private readonly hashed: Map<string, { readonly link: Buffer } | { readonly file: string }> = new Map();
   private paths = 0;
 
   private constructor(repo: Repository, files: WorkTreeFiles, entries: readonly IndexEntry[], indexTime: FileTime | null) {
@@ -137,9 +138,30 @@ export class WorkTree {
     return [...stages].map(([path, set]) => ({ path, code: unmergedCode(set) })).sort((a, b) => compareBytes(a.path, b.path));
   }
 
-  /** A blob hashed from the work tree, for the patch renderer; null for an id the store holds. */
+  /** The bytes of a blob hashed from the work tree, for the patch renderer; null for an id the store holds. */
   content(id: ObjectId): Buffer | null {
-    return this.hashed.get(id.hex) ?? null;
+    const found = this.hashed.get(id.hex);
+    if (found === undefined) return null;
+    if ("link" in found) return found.link;
+    const bytes = this.files.readFile(found.file, this.repo.maxObjectBytes);
+    if (bytes === null || !hashBlob(bytes, this.repo.format).equals(id)) {
+      throw new GitReadError("git_read_failed", `work-tree file ${found.file} changed during the read`);
+    }
+    this.repo.objects.charge(bytes.length);
+    return bytes;
+  }
+
+  /** The blob id of a work-tree file of any size, or null when it is absent. Only the time budget bounds it: no content is kept. */
+  private hashFile(path: string): ObjectId | null {
+    const digest = createHash(this.repo.format);
+    const read = this.files.readFileInPieces(path, {
+      begin: (size) => { digest.update(`blob ${String(size)}\0`); },
+      piece: (bytes) => {
+        this.repo.objects.charge(0);
+        digest.update(bytes);
+      },
+    });
+    return read ? ObjectId.fromBytes(digest.digest(), this.repo.format) : null;
   }
 
   /** The index side (stage 0, visible, not intent-to-add) of every path, as a flat map. */
@@ -215,11 +237,17 @@ export class WorkTree {
     if (stat.kind === "other") throw new GitReadError("git_repo_unsupported", `${entry.path} is a special file; the reader compares files and links only`);
     const mode = this.workTreeMode(entry, stat);
     if (!entry.intentToAdd && mode === entry.mode && this.statClean(entry, stat)) return { mode, id: entry.id };
-    const bytes = stat.kind === "symlink" ? this.files.readLink(entry.path) : this.files.readFile(entry.path, this.repo.maxObjectBytes);
-    if (bytes === null) return null;
-    this.repo.objects.charge(bytes.length);
-    const id = hashBlob(bytes, this.repo.format);
-    this.hashed.set(id.hex, bytes);
+    if (stat.kind === "file") {
+      const id = this.hashFile(entry.path);
+      if (id === null) return null;
+      this.hashed.set(id.hex, { file: entry.path });
+      return { mode, id };
+    }
+    const link = this.files.readLink(entry.path);
+    if (link === null) return null;
+    this.repo.objects.charge(link.length);
+    const id = hashBlob(link, this.repo.format);
+    this.hashed.set(id.hex, { link });
     return { mode, id };
   }
 

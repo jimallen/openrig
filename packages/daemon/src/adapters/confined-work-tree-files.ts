@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
 import { hasEdgeWhiteSpaceComponent } from "../domain/code-mode-exec/git-read/repository-files.js";
-import { isWorkTreePath, type WorkTreeEntry, type WorkTreeFiles, type WorkTreeKind, type WorkTreePath, type WorkTreeStat } from "../domain/code-mode-exec/git-read/work-tree-files.js";
+import { isWorkTreePath, type WorkTreeEntry, type WorkTreeFileSink, type WorkTreeFiles, type WorkTreeKind, type WorkTreePath, type WorkTreeStat } from "../domain/code-mode-exec/git-read/work-tree-files.js";
 import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
 import {
   darwinListHeldDir,
@@ -24,6 +24,7 @@ export interface ConfinedWorkTreeFilesOptions {
   readonly onHeldHook?: (() => void) | undefined;
 }
 
+const PIECE_BYTES = 65_536;
 const UINT32 = 0xffffffffn;
 const NS_PER_SEC = 1_000_000_000n;
 
@@ -60,6 +61,13 @@ function kindOf(stat: { isFile(): boolean; isSymbolicLink(): boolean; isDirector
   if (stat.isFile()) return "file";
   if (stat.isDirectory()) return "dir";
   return "other";
+}
+
+/** Read at least one byte of an open work-tree file, or refuse: the file is shorter than it was when it was opened. */
+function readSome(fd: number, into: Buffer, offset: number, length: number, position: number, rel: string): number {
+  const n = fs.readSync(fd, into, offset, length, position);
+  if (n <= 0) throw new GitReadError("git_read_failed", `work-tree file ${rel} changed size during the read`);
+  return n;
 }
 
 export class ConfinedWorkTreeFiles implements WorkTreeFiles {
@@ -128,7 +136,8 @@ export class ConfinedWorkTreeFiles implements WorkTreeFiles {
     };
   }
 
-  readFile(rel: WorkTreePath, maxBytes: number): Buffer | null {
+  /** Run the callback on a regular file's descriptor, opened through the C4 opener and closed after; null when the file is absent. */
+  private withFile<T>(rel: WorkTreePath, use: (fd: number, size: number) => T): T | null {
     this.checked(rel);
     let opened: { readonly fd: number; readonly size: number };
     try {
@@ -138,18 +147,35 @@ export class ConfinedWorkTreeFiles implements WorkTreeFiles {
       return translate(error, rel);
     }
     try {
-      if (opened.size > maxBytes) throw new GitReadError("git_budget_exceeded", `work-tree file ${rel} is over ${String(maxBytes)} bytes`);
-      const buf = Buffer.alloc(opened.size);
-      let done = 0;
-      while (done < opened.size) {
-        const n = fs.readSync(opened.fd, buf, done, opened.size - done, done);
-        if (n <= 0) throw new GitReadError("git_read_failed", `work-tree file ${rel} changed size during the read`);
-        done += n;
-      }
-      return buf;
+      return use(opened.fd, opened.size);
     } finally {
       fs.closeSync(opened.fd);
     }
+  }
+
+  readFile(rel: WorkTreePath, maxBytes: number): Buffer | null {
+    return this.withFile(rel, (fd, size) => {
+      if (size > maxBytes) throw new GitReadError("git_budget_exceeded", `work-tree file ${rel} is over ${String(maxBytes)} bytes`);
+      const buf = Buffer.alloc(size);
+      let done = 0;
+      while (done < size) done += readSome(fd, buf, done, size - done, done, rel);
+      return buf;
+    });
+  }
+
+  readFileInPieces(rel: WorkTreePath, sink: WorkTreeFileSink): boolean {
+    const read = this.withFile(rel, (fd, size) => {
+      sink.begin(size);
+      const buf = Buffer.alloc(Math.min(size, PIECE_BYTES));
+      let done = 0;
+      while (done < size) {
+        const n = readSome(fd, buf, 0, Math.min(buf.length, size - done), done, rel);
+        sink.piece(buf.subarray(0, n));
+        done += n;
+      }
+      return true;
+    });
+    return read ?? false;
   }
 
   readLink(rel: WorkTreePath): Buffer | null {

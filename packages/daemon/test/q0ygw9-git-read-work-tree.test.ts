@@ -73,6 +73,10 @@ function workTreeOf(repo: FixtureRepo, opened: string[] = []): WorkTreeFiles {
       opened.push(`read ${rel}`);
       return inner.readFile(rel, max);
     },
+    readFileInPieces: (rel, sink) => {
+      opened.push(`read ${rel}`);
+      return inner.readFileInPieces(rel, sink);
+    },
     readLink: (rel) => {
       opened.push(`link ${rel}`);
       return inner.readLink(rel);

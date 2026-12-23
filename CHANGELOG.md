@@ -17,6 +17,14 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - `rig seat queued` prints the full cause and what ends it once above the list, in the words `rig health` uses. When only a relaunch brings the socket back, it adds the `rig seat launch` command and says that this starts a blank conversation. `--json` has them as `blocked` and `relaunchCommand`.
 - Not covered: a seat with nothing waiting is still not checked.
 
+### Code Mode reads git status in a repository with a large tracked file (workspaces-yqlx2)
+
+- Symptom: `ws.gitRead(["status", "--porcelain"])` answered `git_budget_exceeded: work-tree file ... is over 8388608 bytes` in a repository that tracks a file over 8 MiB, so a seat could not read its status at all. It could work in one work tree and not in another of the same repository.
+- Cause: a file whose recorded time does not match exactly is read again to compare it, and that read had an 8 MiB limit. The reader compares times to the nanosecond where git compares seconds, so git could call the file clean and never refresh the record, and the refusal stayed.
+- Now such a file is compared in small pieces, whatever its size, within the call's 5 second limit. The same goes for `ls-files -m` and for a `diff` in which the large file did not change.
+- A `diff` that has to show the content of a file over 8 MiB still refuses, and names the file.
+- The tool description now says that `ws.gitRead` takes one array of string arguments, and that `status` needs `--porcelain` or `-s`.
+
 ### A Claude seat showing only its prompt suggestion reads idle again (workspaces-i29ry)
 
 - Symptom: after a finished turn, Claude Code shows a grey suggestion in its input line. `rig ps` read it as a typed draft (`needs_input`, `prompt_draft`), so the seat looked like it needed a person, and anything that waits for the seat to be idle kept waiting. Message delivery reads the input line another way and already knew the suggestion.

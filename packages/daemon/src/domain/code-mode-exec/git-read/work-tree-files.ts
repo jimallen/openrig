@@ -28,11 +28,19 @@ export interface WorkTreeEntry {
   readonly kind: WorkTreeKind;
 }
 
+/** What receives a file read in pieces: its size, once and first, then its bytes in order. A piece is valid only during the call. */
+export interface WorkTreeFileSink {
+  begin(size: number): void;
+  piece(bytes: Uint8Array): void;
+}
+
 export interface WorkTreeFiles {
   /** The entry's own status (never through a link), or null when it, or a directory above it, is absent or is not a directory. */
   stat(rel: WorkTreePath): WorkTreeStat | null;
   /** A regular file's bytes, or null when absent. Over `maxBytes`: git_budget_exceeded. */
   readFile(rel: WorkTreePath, maxBytes: number): Buffer | null;
+  /** A regular file of any size, handed to `sink` in bounded pieces; false, with the sink untouched, when absent. */
+  readFileInPieces(rel: WorkTreePath, sink: WorkTreeFileSink): boolean;
   /** A symbolic link's own text (its target, unresolved), or null when absent or not a link. */
   readLink(rel: WorkTreePath): Buffer | null;
   /** A directory's entries ("" is the root), sorted by name, or null when absent. At most `maxEntries`, else git_budget_exceeded. */
