@@ -7,10 +7,12 @@
 // removal itself is the caller's, behind its own port (`git worktree remove` without --force).
 //
 // The rule (z3's safety posture, unchanged): a tree is removable only when it is unlocked, present, not the main checkout, not in use by any
-// process, contains no other checkout, has a clean and readable status, has no secret-looking ignored file outside a real dependency tree and no nested repo in an ignored path,
+// process, contains no other checkout, has a clean and readable status, has no secret-looking ignored file outside a real dependency tree that is not derived from a tracked file, and no nested repo in an ignored path,
 // no hidden index flags, no git operation in progress, is older than the age floor, and its HEAD is an ancestor of the merge target. Every fact
 // that could not be read is a KEEP with its reason, never "absent, so proceed". The reasons are listed in this order, with these words: the
 // CLI prints them verbatim.
+
+import type { TrackedDerivation } from "./tracked-derivation.js";
 
 export type KeepCode =
   | "locked"
@@ -238,6 +240,8 @@ export interface PresentTreeFacts {
     files: readonly string[];
     packageJsonDirs: readonly string[];
     pythonDependencyDirs?: readonly string[];
+    /** Those of `files` proved to hold only tracked content (tracked-derivation.ts); one that could not be proved is left out. */
+    derived?: readonly TrackedDerivation[];
     nestedRepos: readonly string[];
     error: string | null;
   };
@@ -287,8 +291,9 @@ export function removalKeepReasons(facts: WorktreeRemovalFacts, policy: RemovalP
   if (t.ignored.error !== null) keep("ignored-files-unreadable", t.ignored.error);
   const hasPackageJson = new Set(t.ignored.packageJsonDirs);
   const hasPythonDeps = new Set(t.ignored.pythonDependencyDirs ?? []);
+  const derived = new Set((t.ignored.derived ?? []).map((d) => d.file));
   const secrets = t.ignored.files.filter(
-    (f) => looksSecret(f) && !isUnderDependencyTree(f, (dir) => hasPackageJson.has(dir), (root) => hasPythonDeps.has(root)),
+    (f) => looksSecret(f) && !derived.has(f) && !isUnderDependencyTree(f, (dir) => hasPackageJson.has(dir), (root) => hasPythonDeps.has(root)),
   );
   if (secrets.length > 0) keep("secret-looking-ignored-file", firstFive(secrets));
   const nested = t.ignored.nestedRepos;

@@ -345,6 +345,27 @@ describe("z3 worktree sweep: what it must never remove", () => {
     },
   );
 
+  it("removes a merged worktree whose secret-looking files are copies of a tracked file, and keeps it beside a real one (workspaces-5k4o4)", async () => {
+    const f = makeFixture();
+    fs.writeFileSync(path.join(f.repo, "credentials.md"), "# How credentials are read\n");
+    git(f.repo, "add", ".");
+    git(f.repo, "commit", "-m", "docs");
+    git(f.repo, "push", "origin", "main");
+    const gone = f.addWorktree("unit-a");
+    const stays = f.addWorktree("unit-b");
+    exclude(f, ".build/", ".env.local");
+    for (const p of [gone, stays]) {
+      fs.mkdirSync(path.join(p, ".build"));
+      fs.copyFileSync(path.join(p, "credentials.md"), path.join(p, ".build", "credentials.md"));
+    }
+    fs.writeFileSync(path.join(stays, ".env.local"), "SECRET=1\n");
+    const rep = await sweep(f, { apply: true });
+    expect(verdict(rep, gone).outcome).toBe("removed");
+    expect(fs.existsSync(gone)).toBe(false);
+    expect(verdict(rep, stays).reasons).toEqual([{ code: "secret-looking-ignored-file", detail: ".env.local" }]);
+    expect(fs.existsSync(path.join(stays, ".env.local"))).toBe(true);
+  });
+
   it("keeps a worktree with a commit that is not on the target ref", async () => {
     const f = makeFixture();
     const p = f.addWorktree("unit-a");

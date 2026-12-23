@@ -3,7 +3,9 @@ import { execFile } from "node:child_process";
 import { type Dirent, promises as fs } from "node:fs";
 import * as path from "node:path";
 import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type DependencyTreeCandidate, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree/worktree-removal.js";
+import type { TrackedDerivation } from "../domain/worktree/tracked-derivation.js";
 import { hostProcessCwds } from "./host-process-cwds.js";
+import { derivedFromTracked } from "./node-tracked-derivation.js";
 import type { WorktreeProcess } from "../domain/worktree-sweep.js";
 
 export interface CwdProbeResult {
@@ -237,23 +239,26 @@ interface IgnoredScan {
   secrets: string[];
   packageJsonDirs: string[];
   pythonDependencyDirs: string[];
+  derived: TrackedDerivation[];
   nestedRepos: string[];
   error: string | null;
 }
 
 async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> {
-  const out: IgnoredScan = { secrets: [], packageJsonDirs: [], pythonDependencyDirs: [], nestedRepos: [], error: null };
+  const out: IgnoredScan = { secrets: [], packageJsonDirs: [], pythonDependencyDirs: [], derived: [], nestedRepos: [], error: null };
   const files = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree);
   if (files.code !== 0) return { ...out, error: files.stderr.trim() || `git ls-files exited ${String(files.code)}` };
   const dirs = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], worktree);
   if (dirs.code !== 0) return { ...out, error: dirs.stderr.trim() || `git ls-files --directory exited ${String(dirs.code)}` };
   const verifiedCache: Map<string, boolean> = new Map();
+  const undecided: string[] = [];
   try {
     for (const f of files.stdout.split("\0")) {
       if (!f || !looksSecret(f)) continue;
       const dep = await firstDependencyTree(worktree, f, verifiedCache); // before the push: a stat that throws lists neither, as z3 did
       out.secrets.push(f);
-      if (dep !== null) {
+      if (dep === null) undecided.push(f);
+      else {
         if (dep.kind === "node_modules") {
           if (!out.packageJsonDirs.includes(dep.ownerDir)) out.packageJsonDirs.push(dep.ownerDir);
         } else if (!out.pythonDependencyDirs.includes(dep.rootDir)) {
@@ -261,6 +266,7 @@ async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> 
         }
       }
     }
+    out.derived = await derivedFromTracked(worktree, undecided, git);
     const budget = { left: cap, cap };
     const ignoredDirs = dirs.stdout
       .split("\0")
@@ -343,6 +349,7 @@ export async function readTreeFacts(
     files: scan.secrets,
     packageJsonDirs: scan.packageJsonDirs,
     pythonDependencyDirs: scan.pythonDependencyDirs,
+    derived: scan.derived,
     nestedRepos: scan.nestedRepos,
     error: scan.error,
   };

@@ -116,6 +116,16 @@ as `.env.example` included), `.envrc`, `*.env`, `*.pem`, `*.key`, `*.p12`, `*.pf
 `secrets`. Only real dependency trees (a `node_modules`
 directly inside a directory holding a `package.json`) are skipped.
 
+Such a file does not keep the worktree when it is proved to hold only committed content (workspaces-5k4o4):
+
+- It is a byte copy of a tracked file with the same file name, or of an earlier version that the history of `HEAD` holds under that name.
+- It is a compiler's product of a tracked source: its name is that of a `credentials*` or `token*` source (`.swift`, `.c`, `.cc`, `.cpp`, `.cxx`,
+  `.m`, `.mm`, `.s`) with a product extension, and its bytes are of that type. The types are `.o` (ELF or Mach-O), `.d` (it lists the source as
+  a prerequisite), `.dia`, `.swiftdeps`, the Swift index files (`.swift-<hash>`, `.o-<hash>`), and `.swiftconstvalues` when it is the empty list.
+
+Everything else still keeps it: a file that cannot be read, a symbolic link, a file over 64 MiB, any other product type (JavaScript
+included), and any other name in the list above, such as `.env.local` or a key file, that is not such a copy.
+
 ### In-use probe
 
 On Linux the probe reads `/proc/<pid>/cwd` and counts processes it cannot read (reported as a note). On macOS and

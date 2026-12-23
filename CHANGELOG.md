@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Merged trees are no longer kept over copies and build products of a tracked source (workspaces-5k4o4)
+
+- Symptom: `rig worktree gc` kept a merged tree for good as `secret-looking-ignored-file` because of files such as `CredentialSourcePolicy.o`, or copies of `CredentialSourcePolicy.swift` in an ignored build folder. The check went by name only.
+- Now such a file does not keep the tree when it is a byte copy of a tracked file with the same name (or of an earlier version in the tree's own history), or a compiler's product of a tracked source with that name whose bytes are of that type. `rig worktree sweep` follows the same rule.
+- A real secret still keeps the tree: `.env.local`, a key file, a credentials file that matches no tracked content. So does any file the check cannot read or classify.
+
 ### Code Mode says when a listing or a search is incomplete (workspaces-q7124)
 
 - Symptom: `ws.listFiles` stops at 2000 files and `ws.grep` at 500 matches, and `ws.grep` searches only the files that listing holds and none over 256 KiB. Nothing in the result said so, so a seat reported 2000 files for a folder of 2433 and 5 matches where there were 9, both as complete.
