@@ -4,6 +4,7 @@
 // identity tie-breaker: a deliberately retained predecessor may keep writing forever.
 
 import { dirname, join } from "node:path";
+import { commandHead } from "../command-head.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import type { SessionName } from "../session-name.js";
 import { programOfNative } from "../runtime.js";
@@ -79,8 +80,7 @@ function findDescendants(processes: ProcessRow[], parentPid: number, matches: (c
 }
 
 function commandBasenameIs(name: string): (command: string) => boolean {
-  // A line that does not hold the name is not split: this is asked of every process beneath a pane, a build included (workspaces-bh7w0).
-  return (command) => command.includes(name) && command.trim().split(/\s+/).filter(Boolean).some((token) => {
+  return (command) => commandHead(command).trim().split(/\s+/).filter(Boolean).some((token) => {
     const unquoted = token.replace(/^['"]|['"]$/g, "");
     return unquoted.split("/").pop() === name;
   });

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { commandHead } from "./command-head.js";
 import type { NativeProcessRow } from "./native-process-lineage.js";
 import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js";
 import type { LogicalId } from "./logical-id.js";
@@ -218,9 +219,9 @@ export function judgeLeases(read: () => SeatLeaseObservation[], despite: readonl
   return { verdict: "clear", stale };
 }
 
-/** The words of a command line, each read when it is asked for: a compiler names every source file of its module there (workspaces-bh7w0). */
+/** The words of the head of a command line, each read when it is asked for. */
 function* wordsOf(command: string): Generator<string, void> {
-  for (const [word] of command.matchAll(/\S+/g)) yield word;
+  for (const [word] of commandHead(command).matchAll(/\S+/g)) yield word;
 }
 
 function executableOf(row: NativeProcessRow): string {

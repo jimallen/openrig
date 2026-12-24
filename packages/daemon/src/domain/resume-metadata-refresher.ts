@@ -1,5 +1,6 @@
 import type { HostEnvironment } from "./host-environment.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
+import { commandHead } from "./command-head.js";
 import nodePath from "node:path";
 import type { SessionRecords } from "./session-records.js";
 import { isForkClaimingHeldToken } from "./resume-identity.js";
@@ -19,7 +20,6 @@ import { observeClaudePaneRuntime, reportProcessTableFailure, reportProcessTable
 import { validateResumeToken, isTypedResumeWord, observedResumeTokenToWrite } from "./resume-token-validation.js";
 import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import type { SessionName } from "./session-name.js";
-import { programOfNative } from "./runtime.js";
 import type { MonotonicClock } from "./monotonic-clock.js";
 import type { Clock } from "./time-values.js";
 
@@ -477,9 +477,7 @@ export function findCodexDescendantPids(
 }
 
 function commandLooksLikeCodex(command: string): boolean {
-  // A line that does not hold the name is not split: this is asked of every process beneath a pane, a build included (workspaces-bh7w0).
-  if (!command.includes(programOfNative("codex"))) return false;
-  const tokens = command.trim().split(/\s+/).filter(Boolean);
+  const tokens = commandHead(command).trim().split(/\s+/).filter(Boolean);
   return tokens.some((token) => {
     const unquoted = token.replace(/^['"]|['"]$/g, "");
     const base = nodePath.basename(unquoted);

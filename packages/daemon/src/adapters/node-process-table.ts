@@ -9,6 +9,7 @@ import {
   type DarwinProcessFactsIo,
 } from "./darwin-process-facts.js";
 import { readNativeExecutablePaths } from "./node-process-executable.js";
+import { commandHead } from "../domain/command-head.js";
 import { runAsyncSite } from "../domain/sync-site-wrap.js";
 import {
   PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, type CodexProcessEnvironment, type ProcessTable,
@@ -274,7 +275,7 @@ export function parseForegroundGroup(ps: string, pgid: number): import("../domai
     if (!m || Number(m[1]) !== pgid || Number(m[2]) !== pgid) continue;
     const rest = m[3];
     if (rest === undefined) throw new Error("unreachable: foreground group regex match missing command group");
-    const [name = "", argv0 = ""] = rest.trim().split(/\s+/, 2);
+    const [name = "", argv0 = ""] = commandHead(rest.trimStart()).split(/\s+/, 2);
     out.push({ name, argv0: argv0 === "" ? name : argv0 });
   }
   return out;

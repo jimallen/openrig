@@ -27,8 +27,8 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 ### Checks of a seat no longer read the whole command line of every process (workspaces-bh7w0)
 
 - Symptom: on a host whose processes had very long command lines, for example many Swift compilers, one check of a seat could keep the daemon from answering for seconds. A compiler names every source file of its module on its command line, and the checks split all of it.
-- Now a check that looks at many processes reads the first words of a command line, and splits the whole line only when it holds the name or the conversation it looks for. This covers the identity, occupancy, resume, relaunch and Codex process checks.
-- Which process counts as a seat's agent is unchanged. A daemon that stops answering for another reason is not helped by this.
+- Now such a check tells which program a process runs from the first 4,096 characters of its command line, whatever the rest holds, and reads the whole line only of a process that runs the agent looked for. This covers the identity, occupancy, resume, relaunch and Codex process checks.
+- A program named only after the first 4,096 characters of a command line is no longer recognised. Which process counts as a seat's agent is otherwise unchanged. A daemon that stops answering for another reason is not helped by this.
 
 ### `rig usage edg` answers in time on a busy host (workspaces-3ap17)
 

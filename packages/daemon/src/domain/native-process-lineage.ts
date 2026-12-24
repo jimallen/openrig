@@ -1,5 +1,6 @@
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable, PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError } from "./process-table.js";
 export { PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError };
+import { commandHead } from "./command-head.js";
 import { isShellForeground } from "./shell-classifier.js";
 import type { PanePidReads } from "./seat-terminal.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
@@ -89,9 +90,10 @@ function isWhitespaceAt(command: string, index: number): boolean {
   return (code <= 32 || code >= 127) && /\s/.test(command.charAt(index));
 }
 
-/** The words of a ps command line, the first limit of them at most. A compiler names every source file of its module on its command line (hundreds of KB) and
- *  a host that builds runs dozens of them, so a reader of every process says how many words it needs (workspaces-bh7w0). */
-function tokens(command: string, limit: number = Infinity): string[] {
+/** The words of a ps command line, the first limit of them at most. A reader of processes that are not known to be the runtime looked for gives a limit, or the
+ *  head of the line alone (command-head.ts): the rest of such a line can be hundreds of KB. */
+function tokens(line: string, limit: number = Infinity): string[] {
+  const command = limit === Infinity ? line : commandHead(line);
   // ps flattens argv: inline settings JSON retains its string delimiters.
   // A quote inside a name or filename is literal, not a shell span delimiter.
   const result: string[] = [];
@@ -190,13 +192,11 @@ function needsClaudeExecutablePath(row: NativeProcessRow): boolean {
 }
 
 function commandUsesExpectedToken(command: string, runtime: NativeRuntime, expectedToken: string): boolean {
-  // Every word is a piece of the line, so a line that holds the token nowhere is not split.
-  if (!command.includes(expectedToken)) return false;
-  const argv = tokens(command);
   const executable = vendorOf(runtime);
-  const executableIndex = argv.findIndex((token) => runtime === "claude-code" ? claudeExecutable(token) : executableName(token) === executable);
+  const isRuntime = (token: string): boolean => runtime === "claude-code" ? claudeExecutable(token) : executableName(token) === executable;
+  const executableIndex = tokens(commandHead(command)).findIndex(isRuntime);
   if (executableIndex < 0) return false;
-  const args = argv.slice(executableIndex + 1);
+  const args = tokens(command).slice(executableIndex + 1);
   if (runtime === "claude-code") {
     for (let index = 0; index < args.length; index += 1) {
       const arg = args[index];
@@ -502,14 +502,13 @@ function claudeBeneath(top: NativeProcessRow, byParent: Map<number, NativeProces
 /** Any process that may be a Claude runtime. This only refuses a proof, so it is broader than the
  *  identity check: a verified native Claude, any argv0 naming claude (including an older entry with
  *  no OS executable name), and Node with any argument naming a Claude executable or the npm
- *  package's cli.js/cli.mjs. Node's own options are not parsed, so none can hide the script. */
+ *  package's cli.js/cli.mjs. Node's own options are not parsed, so none can hide the script unless
+ *  they fill the whole head of the line (command-head.ts). */
 function mayBeClaudeRuntime(row: NativeProcessRow): boolean {
   if (claudeProcess(row)) return true;
   const argv0 = argv0Of(row.command);
   if (claudeExecutable(argv0)) return true;
-  // Every argument looked for spells claude, so a Node line that does not is not split (review-368: a build beneath the seat).
-  if (executableName(argv0) !== "node" || !/claude/i.test(row.command)) return false;
-  return tokens(row.command).slice(1).some(arg => claudeExecutable(arg) || /\/@anthropic-ai\/claude-code\/cli\.m?js$/.test(arg));
+  return executableName(argv0) === "node" && tokens(commandHead(row.command)).slice(1).some(arg => claudeExecutable(arg) || /\/@anthropic-ai\/claude-code\/cli\.m?js$/.test(arg));
 }
 
 /** The same OS observation serves menu input, restore proof and periodic identity.
