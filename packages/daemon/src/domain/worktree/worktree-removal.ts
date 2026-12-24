@@ -7,7 +7,7 @@
 // removal itself is the caller's, behind its own port (`git worktree remove` without --force).
 //
 // The rule (z3's safety posture, unchanged): a tree is removable only when it is unlocked, present, not the main checkout, not in use by any
-// process, contains no other checkout, has a clean and readable status, has no secret-looking ignored file outside a real dependency tree that is not derived from a tracked file, and no nested repo in an ignored path,
+// process, contains no other checkout, has a clean and readable status, has no secret-looking ignored file outside a real dependency tree that is not derived from a tracked file, and no nested repo in an ignored path that is not a pinned dependency,
 // no hidden index flags, no git operation in progress, is older than the age floor, and its HEAD is an ancestor of the merge target. Every fact
 // that could not be read is a KEEP with its reason, never "absent, so proceed". The reasons are listed in this order, with these words: the
 // CLI prints them verbatim.
@@ -243,6 +243,8 @@ export interface PresentTreeFacts {
     /** Those of `files` proved to hold only tracked content (tracked-derivation.ts); one that could not be proved is left out. */
     derived?: readonly TrackedDerivation[];
     nestedRepos: readonly string[];
+    /** Those of nestedRepos proved to be a pinned dependency that the next build fetches again (swift-package-checkout.ts); one that could not be proved is left out. */
+    rebuildableRepos?: readonly string[];
     error: string | null;
   };
   /** Index entries whose `git ls-files -v` tag is not "H" would be hidden edits; every entry's tag and path. */
@@ -296,7 +298,8 @@ export function removalKeepReasons(facts: WorktreeRemovalFacts, policy: RemovalP
     (f) => looksSecret(f) && !derived.has(f) && !isUnderDependencyTree(f, (dir) => hasPackageJson.has(dir), (root) => hasPythonDeps.has(root)),
   );
   if (secrets.length > 0) keep("secret-looking-ignored-file", firstFive(secrets));
-  const nested = t.ignored.nestedRepos;
+  const rebuildable = new Set(t.ignored.rebuildableRepos ?? []);
+  const nested = t.ignored.nestedRepos.filter((repo) => !rebuildable.has(repo));
   if (nested.length > 0) keep("nested-repo-in-ignored-path", `${firstFive(nested)}; its files are invisible to git here`);
 
   // Edits hidden from `git status`: --assume-unchanged ('h') and --skip-worktree ('S') files look clean to status AND to `git worktree remove`.

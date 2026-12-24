@@ -10,6 +10,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Merged trees that built a Swift package can be removed (workspaces-z95ks)
+
+- Symptom: `rig worktree gc` kept a merged tree for good once SwiftPM had built a package with dependencies in it. The clones in `.build/checkouts` and `.build/index-build/checkouts` counted as nested repositories, and build products such as `TokenConsumer.o` of swift-syntax or `CredentialSourcePolicy~partial.swiftmodule` counted as secrets.
+- Now such a clone does not keep the tree when it is at the revision its package's `Package.resolved` pins and holds nothing else. `rig worktree sweep` follows the same rule.
+- The build products of those dependencies' sources, and `~partial.swiftmodule` files of tracked sources, are recognised by name and by their bytes, as other build products already were.
+- Any other nested repository still keeps the tree: one that somebody changed, that holds a stash, an own commit or a secret-looking ignored file, that is at another revision, or that lies anywhere else. So does a real secret beside the build products.
+
 ### `rig usage edg` answers in time on a busy host (workspaces-3ap17)
 
 - Symptom: on a host under load `rig usage edg` could fail with `timed out after 5000ms`, more often as the Codex seats ran more Code Mode cells. The daemon parsed every live Codex seat's cells again for every summary.

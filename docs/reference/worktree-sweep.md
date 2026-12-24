@@ -86,7 +86,7 @@ applies. The summary line counts removable worktrees and a best-effort size; the
 | `uncommitted-changes` | Tracked edits or untracked files exist. |
 | `secret-looking-ignored-file` | An ignored file looks like a secret (below). The file is named in the reason. |
 | `ignored-files-unreadable` | The ignored files could not be listed or walked (including a very large ignored tree). |
-| `nested-repo-in-ignored-path` | An ignored directory contains another git repository whose files git cannot see from here. |
+| `nested-repo-in-ignored-path` | An ignored directory contains another git repository whose files git cannot see from here. A pinned Swift dependency does not count (below). |
 | `hidden-index-flags` | A file is flagged `assume-unchanged` or `skip-worktree`, so edits to it are invisible to `git status` and to `git worktree remove`. |
 | `index-flags-unreadable` | `git ls-files -v` failed. |
 | `operation-in-progress` | A rebase, merge, cherry-pick, revert, bisect or sequencer operation is under way, or its marker could not be checked. |
@@ -121,13 +121,28 @@ Such a file does not keep the worktree when it is proved to hold only committed 
 - It is a byte copy of a tracked file with the same file name, or of an earlier version that the history of `HEAD` holds under that name.
 - It is a compiler's product of a tracked source: its name is that of a `credentials*` or `token*` source (`.swift`, `.c`, `.cc`, `.cpp`, `.cxx`,
   `.m`, `.mm`, `.s`) with a product extension, and its bytes are of that type. The types are `.o` (ELF or Mach-O), `.d` (it lists the source as
-  a prerequisite), `.dia`, `.swiftdeps`, the Swift index files (`.swift-<hash>`, `.o-<hash>`), and `.swiftconstvalues` when it is the empty list.
+  a prerequisite), `.dia`, `.swiftdeps`, `~partial.swiftmodule`, the Swift index files (`.swift-<hash>`, `.o-<hash>`), and `.swiftconstvalues` when it is the empty list.
+
+For a file in a Swift package's `.build` folder, the committed files of that package's pinned dependencies (next section) count as tracked
+sources too, so `TokenConsumer.o` from swift-syntax is recognised.
 
 The check of one worktree stops after 1000 such files, 256 MiB read or 20 seconds. The worktree is then kept as
 `ignored-files-unreadable`, with the limit it reached.
 
 Everything else still keeps it: a file that cannot be read, a symbolic link, a file over 64 MiB, any other product type (JavaScript
 included), and any other name in the list above, such as `.env.local` or a key file, that is not such a copy.
+
+### Swift package dependencies
+
+SwiftPM keeps a clone of every dependency in `<package>/.build/checkouts/<name>` and `<package>/.build/index-build/checkouts/<name>`. Such a clone
+does not keep the worktree when it is proved to hold only what the next build fetches again (workspaces-z95ks):
+
+- `<package>/Package.resolved` pins one revision for the dependency of that name, and the clone's HEAD is that revision.
+- Its status is clean, no index entry is flagged `assume-unchanged` or `skip-worktree`, and no ignored file in it looks like a secret.
+- No branch and no stash in it holds a commit that did not come from the remote.
+
+Any other nested repository still keeps the worktree: one at another revision, one that somebody changed, one in any other folder, a submodule of a
+dependency, or one that cannot be read. This check has 20 seconds of its own per worktree; after that the worktree is kept as `ignored-files-unreadable`.
 
 ### In-use probe
 

@@ -1,107 +1,22 @@
 // workspaces-5k4o4: proves on disk which secret-looking ignored files hold only committed content (domain/worktree/tracked-derivation.ts).
 // Every doubt (a link, an unreadable or very large file, a listing that failed) leaves the file out, and the removal rule then keeps the tree.
 import { createHash } from "node:crypto";
-import { constants, promises as fs } from "node:fs";
 import * as path from "node:path";
 import { buildProductName, isBuildProductOf, type TrackedDerivation } from "../domain/worktree/tracked-derivation.js";
-import type { MonotonicClock } from "../domain/monotonic-clock.js";
-import { nodeMonotonicClock } from "./node-monotonic-clock.js";
-import type { GitResult } from "./node-worktree-removal-facts.js";
+import { buildsInto, type PinnedCheckout } from "../domain/worktree/swift-package-checkout.js";
+import { DerivationWork, type DerivationOptions, type RunGit } from "./node-derivation-work.js";
+import { inCheckout } from "./node-swift-package-checkouts.js";
 
-/** Runs the CLI; a call still running after timeoutMs is ended and reported as timedOut. */
-type RunGit = (args: string[], cwd: string, timeoutMs: number) => Promise<GitResult>;
-
-const LIST_HEAD = ["ls-tree", "-r", "-z", "HEAD"];
+const LIST_FILES = ["ls-tree", "-r", "-z"];
 const HISTORY_OF_NAMES = ["log", "--full-history", "--format=", "--raw", "--no-abbrev", "--no-renames", "-z", "HEAD", "--"];
 /** Characters a glob pathspec would read as a pattern. */
 const GLOB_CHARACTERS = /[*?[\]\\]/;
 
-/** What one tree's proof may cost. */
-export interface DerivationLimits {
-  /** Secret-looking files to check. */
-  readonly files: number;
-  /** Bytes read, over all of them. */
-  readonly bytes: number;
-  /** One file's size; a larger one is not read, and keeps the tree by itself. */
-  readonly fileBytes: number;
-  /** Time for all of it, CLI calls included. */
-  readonly ms: number;
-}
+/** The regular files a commit holds, by basename: each one's path by its blob id. */
+type CommittedFiles = ReadonlyMap<string, ReadonlyMap<string, string>>;
 
-export interface DerivationOptions extends Partial<DerivationLimits> {
-  readonly clock?: MonotonicClock;
-}
-
-const MIB = 1024 * 1024;
-export const DERIVATION_LIMITS: DerivationLimits = { files: 1_000, bytes: 256 * MIB, fileBytes: 64 * MIB, ms: 20_000 };
-
-/** The budget of one tree's proof ran out. The caller reports it, and the tree is kept. */
-class DerivationStopped extends Error {
-  constructor(why: string) {
-    super("secret-looking files not checked: " + why);
-  }
-}
-
-/** One tree's budget: every read and every CLI call goes through it, and it throws when a limit is passed. */
-class DerivationWork {
-  private readonly limits: DerivationLimits;
-  private readonly clock: MonotonicClock;
-  private readonly deadline: number;
-  private readonly runGit: RunGit;
-  private bytes = 0;
-
-  constructor(files: number, runGit: RunGit, options: DerivationOptions) {
-    const { clock, ...limits } = options;
-    this.limits = { ...DERIVATION_LIMITS, ...limits };
-    this.clock = clock ?? nodeMonotonicClock;
-    this.runGit = runGit;
-    if (files > this.limits.files) throw new DerivationStopped("more than " + String(this.limits.files) + " files");
-    this.deadline = this.clock.nowMs() + this.limits.ms;
-  }
-
-  private overTime(): DerivationStopped {
-    return new DerivationStopped("over " + String(this.limits.ms) + " ms");
-  }
-
-  private msLeft(): number {
-    const left = this.deadline - this.clock.nowMs();
-    if (left <= 0) throw this.overTime();
-    return Math.ceil(left);
-  }
-
-  async git(args: string[], cwd: string): Promise<GitResult> {
-    const result = await this.runGit(args, cwd, this.msLeft());
-    if (result.timedOut === true) throw this.overTime();
-    return result;
-  }
-
-  /** A regular file's bytes, never through a link; null when it is anything else, too large, or cannot be read. */
-  async read(file: string): Promise<Buffer | null> {
-    const signal = AbortSignal.timeout(this.msLeft());
-    try {
-      const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      try {
-        const stat = await handle.stat();
-        if (!stat.isFile() || stat.size > this.limits.fileBytes) return null;
-        this.bytes += stat.size;
-        if (this.bytes > this.limits.bytes) throw new DerivationStopped("more than " + String(this.limits.bytes) + " bytes");
-        return await handle.readFile({ signal });
-      } finally {
-        await handle.close();
-      }
-    } catch (error) {
-      if (error instanceof DerivationStopped) throw error;
-      if (signal.aborted) throw this.overTime();
-      return null;
-    }
-  }
-}
-
-/** The regular files HEAD holds, by basename: each one's path by its blob id. */
-type HeadFiles = ReadonlyMap<string, ReadonlyMap<string, string>>;
-
-async function headFiles(worktree: string, work: DerivationWork): Promise<HeadFiles | null> {
-  const listed = await work.git(LIST_HEAD, worktree);
+async function committedFiles(cwd: string, listing: string[], work: DerivationWork): Promise<CommittedFiles | null> {
+  const listed = await work.git(listing, cwd);
   if (listed.code !== 0) return null;
   const byBase: Map<string, Map<string, string>> = new Map();
   for (const line of listed.stdout.split("\0")) {
@@ -135,13 +50,20 @@ function blobIds(bytes: Buffer): string[] {
 
 /**
  * Which of the files (relative to the tree) hold only committed content. Throws, with the reason, when the budget runs out: nothing is
- * then proved, and the caller keeps the tree.
+ * then proved, and the caller keeps the tree. A pinned checkout's sources count for the files under its own package's .build folder.
  */
-export async function derivedFromTracked(worktree: string, files: readonly string[], runGit: RunGit, options: DerivationOptions = {}): Promise<TrackedDerivation[]> {
+export async function derivedFromTracked(worktree: string, files: readonly string[], runGit: RunGit, options: DerivationOptions = {}, checkouts: readonly PinnedCheckout[] = []): Promise<TrackedDerivation[]> {
   if (files.length === 0) return [];
-  const work = new DerivationWork(files.length, runGit, options);
-  const head = await headFiles(worktree, work);
+  const work = new DerivationWork("secret-looking files", files.length, runGit, options);
+  const head = await committedFiles(worktree, [...LIST_FILES, "HEAD"], work);
   if (head === null) return [];
+  const dependencies: Dependency[] = [];
+  for (const checkout of checkouts) {
+    if (!files.some((file) => buildsInto(checkout, file))) continue;
+    const root = path.join(worktree, checkout.dir);
+    const committed = await committedFiles(root, inCheckout(root, [...LIST_FILES, checkout.revision]), work);
+    if (committed !== null) dependencies.push({ checkout, committed });
+  }
   const derived: TrackedDerivation[] = [];
   const unsettled: { readonly file: string; readonly base: string; readonly ids: readonly string[] }[] = [];
   for (const file of files) {
@@ -149,7 +71,7 @@ export async function derivedFromTracked(worktree: string, files: readonly strin
     if (bytes === null) continue;
     const ids = blobIds(bytes);
     const base = path.basename(file);
-    const source = sourceInHead(head, file, base, ids, bytes);
+    const source = sourceIn(head, file, base, ids, bytes) ?? sourceInDependencies(dependencies, file, base, ids, bytes);
     if (source === null) unsettled.push({ file, base, ids });
     else derived.push({ file, source });
   }
@@ -158,16 +80,30 @@ export async function derivedFromTracked(worktree: string, files: readonly strin
   return derived;
 }
 
-/** The tracked file these bytes are a copy or a product of, as HEAD holds it now, or null. */
-function sourceInHead(head: HeadFiles, file: string, base: string, ids: readonly string[], bytes: Buffer): string | null {
+/** One pinned dependency and its committed files. */
+interface Dependency {
+  readonly checkout: PinnedCheckout;
+  readonly committed: CommittedFiles;
+}
+
+function sourceInDependencies(dependencies: readonly Dependency[], file: string, base: string, ids: readonly string[], bytes: Buffer): string | null {
+  for (const { checkout, committed } of dependencies) {
+    const source = buildsInto(checkout, file) ? sourceIn(committed, file, base, ids, bytes) : null;
+    if (source !== null) return checkout.dir + "/" + source;
+  }
+  return null;
+}
+
+/** The committed file these bytes are a copy or a product of, or null. */
+function sourceIn(committed: CommittedFiles, file: string, base: string, ids: readonly string[], bytes: Buffer): string | null {
   // A copy keeps its source's name: equal bytes under another name are a coincidence, and prove nothing about a file named .env.
   for (const id of ids) {
-    const copied = head.get(base)?.get(id);
+    const copied = committed.get(base)?.get(id);
     if (copied !== undefined) return copied;
   }
   const product = buildProductName(file);
   if (product === null) return null;
-  for (const [sourceBase, named] of head) {
+  for (const [sourceBase, named] of committed) {
     const [source] = named.values();
     if (source !== undefined && product.fits(sourceBase) && isBuildProductOf(product.kind, bytes, sourceBase)) return source;
   }

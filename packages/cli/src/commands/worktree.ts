@@ -25,7 +25,7 @@ export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
   cmd
     .command("sweep")
     .description(
-      "Report (default) or remove (--apply) linked git worktrees that are merged into the target ref, clean, unlocked, not in use and not recently touched. Keeps trees with an existing or unverifiable owner using the local daemon. Never touches the main checkout, uncommitted work, unmerged commits, or a worktree holding ignored secret-looking files (.env, .env.*, *.pem, *.key) that are not copies or build products of tracked files. A repo without origin/HEAD (for example eztrack) needs --into <ref>.",
+      "Report (default) or remove (--apply) linked git worktrees that are merged into the target ref, clean, unlocked, not in use and not recently touched. Keeps trees with an existing or unverifiable owner using the local daemon. Never touches the main checkout, uncommitted work, unmerged commits, or a worktree holding ignored secret-looking files (.env, .env.*, *.pem, *.key) that are not copies or build products of tracked files or of pinned Swift dependencies. A repo without origin/HEAD (for example eztrack) needs --into <ref>.",
     )
     .option("--repo <path>", "Repository to sweep (repeatable; defaults to the repo containing the current directory)", (v: string, acc: string[]) => [...acc, v], [] as string[])
     .option("--into <ref>", "Ref a worktree's HEAD must be merged into (default: the remote default branch, origin/HEAD; required when the repo has none; a local branch is never guessed)")

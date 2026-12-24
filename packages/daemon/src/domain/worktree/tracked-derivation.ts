@@ -1,7 +1,8 @@
 // workspaces-5k4o4: when an ignored file whose name looks secret is known to hold nothing but committed content: it is a byte copy of a
 // tracked file (or of an earlier version of it) under that file's own name, or a compiler's product of one. Bounded context: seat worktree placement, beside the removal rule that asks it.
 // A name alone never decides: a product must have the name of a compiled tracked source AND bytes of its type. Whatever fits neither
-// form is not derived, and the removal rule keeps the tree for it. PURE: an adapter reads the bytes.
+// form is not derived, and the removal rule keeps the tree for it. The sources are the tree's own and, for a file in a Swift package's .build
+// folder, those of the package's pinned dependencies (swift-package-checkout.ts, workspaces-z95ks). PURE: an adapter reads the bytes.
 
 /** One ignored file and the tracked file it was derived from. */
 export interface TrackedDerivation {
@@ -10,7 +11,7 @@ export interface TrackedDerivation {
 }
 
 /** The compiler products recognised, as clang, gcc and Swift write them. Every kind but two starts with a magic word. */
-export type BuildProductKind = "object" | "dependencies" | "diagnostics" | "swift-dependencies" | "swift-constants" | "index-record" | "index-unit";
+export type BuildProductKind = "object" | "dependencies" | "diagnostics" | "swift-dependencies" | "swift-constants" | "swift-module" | "index-record" | "index-unit";
 
 export interface BuildProductName {
   readonly kind: BuildProductKind;
@@ -25,6 +26,7 @@ const PRODUCT_NAMES: readonly (readonly [RegExp, BuildProductKind])[] = [
   [/^(.+)\.dia$/, "diagnostics"],
   [/^(.+)\.swiftdeps$/, "swift-dependencies"],
   [/^(.+)\.swiftconstvalues$/, "swift-constants"],
+  [/^(.+)~partial\.swiftmodule$/, "swift-module"],
   [/^(.+\.swift)-[0-9A-Z]{1,13}$/, "index-record"],
   [/^(.+)\.o-[0-9A-Z]{1,13}$/, "index-unit"],
 ];
@@ -53,6 +55,7 @@ const MAGIC: Readonly<Record<Exclude<BuildProductKind, "dependencies" | "swift-c
   object: ["7f454c46", "feedface", "feedfacf", "cefaedfe", "cffaedfe"],
   diagnostics: ["44494147"], // DIAG
   "swift-dependencies": ["44455053"], // DEPS
+  "swift-module": ["e29ca80e"], // SWIFTMODULE_SIGNATURE in the compiler's ModuleFormat.h
   "index-record": ["49445852"], // IDXR
   "index-unit": ["49445855"], // IDXU
 };

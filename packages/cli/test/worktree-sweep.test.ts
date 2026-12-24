@@ -366,6 +366,30 @@ describe("z3 worktree sweep: what it must never remove", () => {
     expect(fs.existsSync(path.join(stays, ".env.local"))).toBe(true);
   });
 
+  it("removes a merged worktree that holds a pinned Swift dependency, and keeps one where somebody worked in it (workspaces-z95ks)", async () => {
+    const f = makeFixture();
+    const revision = git(f.repo, "rev-parse", "HEAD");
+    fs.writeFileSync(path.join(f.repo, "Package.resolved"), JSON.stringify({ pins: [{ location: "https://example.invalid/origin.git", state: { revision } }], version: 2 }));
+    git(f.repo, "add", ".");
+    git(f.repo, "-c", "core.hooksPath=/dev/null", "commit", "-m", "pin");
+    git(f.repo, "-c", "core.hooksPath=/dev/null", "push", "origin", "main");
+    const gone = f.addWorktree("unit-a");
+    const stays = f.addWorktree("unit-b");
+    exclude(f, ".build/");
+    for (const p of [gone, stays]) {
+      const dependency = path.join(p, ".build", "checkouts", "origin");
+      git(f.root, "-c", "core.hooksPath=/dev/null", "clone", "--shared", "--no-checkout", f.origin, dependency);
+      git(dependency, "-c", "core.hooksPath=/dev/null", "checkout", "-f", revision);
+      fs.chmodSync(path.join(dependency, "README.md"), 0o444); // as SwiftPM leaves it
+    }
+    fs.writeFileSync(path.join(stays, ".build", "checkouts", "origin", "notes.txt"), "mine\n");
+    const rep = await sweep(f, { apply: true });
+    expect(verdict(rep, gone).outcome).toBe("removed");
+    expect(fs.existsSync(gone)).toBe(false);
+    expect(codes(verdict(rep, stays))).toEqual(["nested-repo-in-ignored-path"]);
+    expect(fs.existsSync(path.join(stays, ".build", "checkouts", "origin", "notes.txt"))).toBe(true);
+  });
+
   it("keeps a worktree with a commit that is not on the target ref", async () => {
     const f = makeFixture();
     const p = f.addWorktree("unit-a");

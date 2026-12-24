@@ -5,7 +5,9 @@ import * as path from "node:path";
 import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type DependencyTreeCandidate, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree/worktree-removal.js";
 import type { TrackedDerivation } from "../domain/worktree/tracked-derivation.js";
 import { hostProcessCwds } from "./host-process-cwds.js";
-import { derivedFromTracked, type DerivationOptions } from "./node-tracked-derivation.js";
+import type { DerivationOptions } from "./node-derivation-work.js";
+import { pinnedCheckouts } from "./node-swift-package-checkouts.js";
+import { derivedFromTracked } from "./node-tracked-derivation.js";
 import type { WorktreeProcess } from "../domain/worktree-sweep.js";
 
 export interface CwdProbeResult {
@@ -246,11 +248,12 @@ interface IgnoredScan {
   pythonDependencyDirs: string[];
   derived: TrackedDerivation[];
   nestedRepos: string[];
+  rebuildableRepos: string[];
   error: string | null;
 }
 
 async function scanIgnored(worktree: string, cap: number, derivation: DerivationOptions): Promise<IgnoredScan> {
-  const out: IgnoredScan = { secrets: [], packageJsonDirs: [], pythonDependencyDirs: [], derived: [], nestedRepos: [], error: null };
+  const out: IgnoredScan = { secrets: [], packageJsonDirs: [], pythonDependencyDirs: [], derived: [], nestedRepos: [], rebuildableRepos: [], error: null };
   const files = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree);
   if (files.code !== 0) return { ...out, error: files.stderr.trim() || `git ls-files exited ${String(files.code)}` };
   const dirs = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], worktree);
@@ -271,7 +274,6 @@ async function scanIgnored(worktree: string, cap: number, derivation: Derivation
         }
       }
     }
-    out.derived = await derivedFromTracked(worktree, undecided, git, derivation);
     const budget = { left: cap, cap };
     const ignoredDirs = dirs.stdout
       .split("\0")
@@ -286,6 +288,10 @@ async function scanIgnored(worktree: string, cap: number, derivation: Derivation
       walkedDirs.push(rel);
       await findNestedRepos(worktree, rel, out.nestedRepos, budget, verifiedCache);
     }
+    // These first: the sources of a dependency vouch for its build products only once its folder is proved.
+    const pinned = await pinnedCheckouts(worktree, out.nestedRepos, git, derivation);
+    out.rebuildableRepos = pinned.map(({ dir }) => dir + "/.git");
+    out.derived = await derivedFromTracked(worktree, undecided, git, derivation, pinned);
   } catch (err) {
     out.error = err instanceof Error ? err.message : String(err);
   }
@@ -358,6 +364,7 @@ export async function readTreeFacts(
     pythonDependencyDirs: scan.pythonDependencyDirs,
     derived: scan.derived,
     nestedRepos: scan.nestedRepos,
+    rebuildableRepos: scan.rebuildableRepos,
     error: scan.error,
   };
 
