@@ -10,7 +10,7 @@
 // daemon leave the worker, and of an error only that there was one.
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import type { BlockReport, BlockRule, CaughtBlock, LoopBlockWitness, NotRecorded, OUTSIDE } from "../domain/event-loop-block.js";
+import type { BlockCost, BlockReport, BlockRule, CaughtBlock, LoopBlockWitness, NotRecorded, OUTSIDE } from "../domain/event-loop-block.js";
 
 const WATCH_EVERY_MS = 100;
 /** The marker of the domain; its type keeps the two the same. */
@@ -116,11 +116,41 @@ export interface NodeLoopBlockWitnessOptions {
 /** Enough for the list of the scripts of the daemon; a worker past it ends, and the main thread goes on. */
 const WORKER_MEMORY_MB = 64;
 
+/** The clock and the processor time used so far, read on the main thread. */
+interface Reading { readonly at: bigint; readonly threadMicros: number | null; readonly processMicros: number }
+
+/** The processor time of this thread; null on a Node without process.threadCpuUsage (before 22.19). */
+function threadMicros(): number | null {
+  try {
+    const { user, system } = process.threadCpuUsage();
+    return user + system;
+  } catch { return null; }
+}
+
+function readNow(): Reading {
+  const { user, system } = process.cpuUsage();
+  return { at: process.hrtime.bigint(), threadMicros: threadMicros(), processMicros: user + system };
+}
+
+function costBetween(from: Reading, to: Reading): BlockCost {
+  return {
+    elapsedMs: Number(to.at - from.at) / 1e6,
+    cpuMs: from.threadMicros === null || to.threadMicros === null ? null : (to.threadMicros - from.threadMicros) / 1_000,
+    processCpuMs: (to.processMicros - from.processMicros) / 1_000,
+  };
+}
+
+/** The word of the worker about a block may come after later blocks, so the cost of this many is kept. */
+const COSTS_KEPT = 8;
+
 export class NodeLoopBlockWitness implements LoopBlockWitness {
   private readonly codeRoot: string;
   /** The program of the worker. */
   readonly program: string;
   private readonly moved = new BigInt64Array(new SharedArrayBuffer(BigInt64Array.BYTES_PER_ELEMENT));
+  private last: Reading = readNow();
+  private noticeMs = Infinity;
+  private costs: { readonly moved: bigint; readonly cost: BlockCost }[] = [];
   private worker: Worker | null = null;
   private stopped = false;
 
@@ -132,6 +162,7 @@ export class NodeLoopBlockWitness implements LoopBlockWitness {
   watch(rule: BlockRule, report: BlockReport): void {
     if (this.worker !== null || this.stopped) return;
     this.beat();
+    this.noticeMs = rule.noticeMs;
     const failed = (reason: NotRecorded): void => {
       if (this.stopped) return;
       void this.stop();
@@ -151,6 +182,7 @@ export class NodeLoopBlockWitness implements LoopBlockWitness {
         if ("failed" in message) { failed("look-failed"); return; }
         report.caught({
           stuckMs: message.stuckMs, waitedMs: message.waitedMs, beganMsAgo: Number(process.hrtime.bigint() - message.moved) / 1e6, looks: message.looks,
+          cost: this.costOf(message.moved),
         });
       });
       // After the listeners: one for messages makes the worker hold the process again.
@@ -159,7 +191,17 @@ export class NodeLoopBlockWitness implements LoopBlockWitness {
   }
 
   beat(): void {
-    Atomics.store(this.moved, 0, process.hrtime.bigint());
+    const now = readNow();
+    const cost = costBetween(this.last, now);
+    if (cost.elapsedMs >= this.noticeMs) this.costs = [...this.costs, { moved: this.last.at, cost }].slice(-COSTS_KEPT);
+    this.last = now;
+    Atomics.store(this.moved, 0, now.at);
+  }
+
+  /** The cost of the block that began at this beat. The thread may tell of a block before its next beat: then the block ends now. */
+  private costOf(moved: bigint): BlockCost | null {
+    if (moved === this.last.at) return costBetween(this.last, readNow());
+    return this.costs.find((kept) => kept.moved === moved)?.cost ?? null;
   }
 
   async stop(): Promise<void> {

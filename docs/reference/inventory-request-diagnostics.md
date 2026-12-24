@@ -61,6 +61,10 @@ on a starved one. When the main thread is free again, one line with `phase: even
   line is written at the end of the block, `gapMs` later.
 - `stuckMs`: how long it had been stuck when the block was noticed. `waitedMs`: how long the first look then
   took to come. `looks`: how many looks fell inside the block.
+- `elapsedMs`: how long the whole block lasted. `cpuMs`: the processor time the main thread had in it.
+  `processCpuMs`: the same for all threads of the daemon. `cpuMs` near `elapsedMs` is work that takes that long.
+  `cpuMs` far below it means the thread stood waiting: for a processor on a busy host, a lock, a disk or a child
+  process; the line does not say which. `cpuMs` is `null` on Node before 22.19, which cannot tell it.
 - `heldBy`: `javascript`; `not-javascript` (the thread could not be reached for a second or more, for example a
   synchronous child process or one long database call); or `ended-first` (the block was over before it could be
   looked at twice).

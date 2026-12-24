@@ -20,6 +20,15 @@ export type Call = CodePosition | typeof OUTSIDE;
 /** Why a block is not recorded. */
 export type NotRecorded = "worker-not-started" | "worker-error" | "worker-ended" | "message-unreadable" | "look-failed" | "record-failed" | "record-refused";
 
+/** What a whole block cost, from the thread last seen moving to it moving again. */
+export interface BlockCost {
+  readonly elapsedMs: number;
+  /** The processor time the main thread had. Far below elapsedMs: it stood waiting, for a processor, a lock, a disk or a child. Null where Node cannot tell it. */
+  readonly cpuMs: number | null;
+  /** The processor time of all threads of the process. */
+  readonly processCpuMs: number;
+}
+
 export interface CaughtBlock {
   /** How long the thread had been stuck when the witness noticed, and how long the witness then waited for its first look. */
   readonly stuckMs: number;
@@ -28,6 +37,8 @@ export interface CaughtBlock {
   readonly beganMsAgo: number;
   /** The calls the thread was in at each look during the block, outermost first. */
   readonly looks: readonly (readonly Call[])[];
+  /** Null when the witness no longer has it. */
+  readonly cost: BlockCost | null;
 }
 
 export interface BlockRule { readonly noticeMs: number; readonly alwaysMs: number; readonly spacingMs: number; readonly perHour: number; readonly looks: number; readonly lookEveryMs: number }
@@ -61,7 +72,7 @@ export function holderOf(block: CaughtBlock): BlockHolder {
 }
 
 /** The most text the calls of one line may take: a record is at most 1 KiB, its other fields and the counters of the writer included. */
-export const CALLS_MAX_CHARS = 600;
+export const CALLS_MAX_CHARS = 540;
 const PLAIN_NAME = /^[\w$.#<> -]{1,60}$/;
 const PLAIN_FILE = /^[\w./-]{1,90}$/;
 
@@ -97,6 +108,10 @@ export function commonCalls(looks: CaughtBlock["looks"]): string[] {
     else last.shift();
   }
   return shown();
+}
+
+function wholeMs(ms: number | null | undefined): number | null {
+  return ms === null || ms === undefined ? null : Math.round(ms);
 }
 
 export interface EventLoopBlockRecorderDeps {
@@ -136,6 +151,9 @@ export class EventLoopBlockRecorder {
         began: instantOf(new Date(Date.parse(this.deps.clock.now()) - block.beganMsAgo)),
         stuckMs: Math.round(block.stuckMs),
         waitedMs: Math.round(block.waitedMs),
+        elapsedMs: wholeMs(block.cost?.elapsedMs),
+        cpuMs: wholeMs(block.cost?.cpuMs),
+        processCpuMs: wholeMs(block.cost?.processCpuMs),
         looks: block.looks.length,
         heldBy,
         calls: heldBy === "javascript" ? commonCalls(block.looks) : [],

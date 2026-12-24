@@ -28,6 +28,20 @@ function readsEveryQueueRow(untilMs: number, typed: string): number {
   return seen;
 }
 
+/** Keeps the thread at work until it has had this much processor time, however long that takes on a busy host. */
+function usesProcessor(cpuMs: number): void {
+  const before = process.threadCpuUsage();
+  for (;;) {
+    const { user, system } = process.threadCpuUsage(before);
+    if (user + system >= cpuMs * 1_000) return;
+  }
+}
+
+/** Keeps the thread standing without processor time, as a wait for a lock does. */
+function standsWaiting(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 /** The one line the log gets, for one of the fixed reasons. */
 const said = (reason: string): string => `[event-loop-block] what blocks the daemon is not being recorded (${reason}). This is said once; the daemon itself is not affected.`;
 
@@ -72,7 +86,7 @@ describe("a real block of the main thread", () => {
     const text = JSON.stringify(record);
     expect(text).not.toContain(SECRET);
     expect(text).not.toContain(HERE);
-    expect(Object.keys(record).sort()).toEqual(["began", "calls", "heldBy", "looks", "phase", "schema", "stuckMs", "waitedMs"]);
+    expect(Object.keys(record).sort()).toEqual(["began", "calls", "cpuMs", "elapsedMs", "heldBy", "looks", "phase", "processCpuMs", "schema", "stuckMs", "waitedMs"]);
     expect(lines).toEqual([]);
   }, 15_000);
 
@@ -82,6 +96,60 @@ describe("a real block of the main thread", () => {
     await free();
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({ heldBy: "not-javascript", calls: [] });
+  }, 15_000);
+
+  it("says how much processor time the thread had: most of a block that works, next to none of one that waits", async () => {
+    const working = await watched();
+    usesProcessor(1_500);
+    await working.free();
+    const waiting = await watched();
+    standsWaiting(2_000);
+    await waiting.free();
+    const cost = ({ records }: Watched): { elapsedMs: number; cpuMs: number; processCpuMs: number } => {
+      expect(records).toHaveLength(1);
+      return must(records[0]) as { elapsedMs: number; cpuMs: number; processCpuMs: number };
+    };
+    const [worked, waited] = [cost(working), cost(waiting)];
+    expect(worked.cpuMs).toBeGreaterThanOrEqual(1_490);
+    expect(worked.elapsedMs).toBeGreaterThanOrEqual(1_490);
+    expect(worked.processCpuMs).toBeGreaterThanOrEqual(1_490);
+    expect(waited.elapsedMs).toBeGreaterThanOrEqual(1_990);
+    expect(waited.cpuMs).toBeLessThan(500);
+    expect(worked.cpuMs / worked.elapsedMs).toBeGreaterThan(waited.cpuMs / waited.elapsedMs);
+  }, 20_000);
+
+  it("is charged for itself only, when the thread is held again before the first can be told of", async () => {
+    const { records, recorder, free } = await watched();
+    standsWaiting(2_000);
+    recorder.beat();
+    usesProcessor(1_500);
+    await free();
+    expect(records).toHaveLength(1);
+    expect(must(records[0])["elapsedMs"]).toBeGreaterThanOrEqual(1_990);
+    expect(must(records[0])["cpuMs"]).toBeLessThan(500);
+  }, 15_000);
+
+  it("has its cost also when it is told of before the thread has said that it moves", async () => {
+    const caught: CaughtBlock[] = [];
+    const witness = new NodeLoopBlockWitness({ codeRoot: HERE });
+    witness.watch(BLOCK_RULE, { caught: (one) => { caught.push(one); }, failed: () => undefined });
+    await delay(600);
+    standsWaiting(2_000);
+    await delay(700);
+    await witness.stop();
+    expect(caught).toHaveLength(1);
+    expect(must(must(caught[0]).cost).elapsedMs).toBeGreaterThanOrEqual(1_990);
+  }, 15_000);
+
+  it("is recorded without the processor time of the thread where Node cannot tell it", async () => {
+    vi.spyOn(process, "threadCpuUsage").mockImplementation(() => { throw new TypeError("process.threadCpuUsage is not a function"); });
+    const { records, lines, free } = await watched();
+    standsWaiting(2_000);
+    await free();
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ cpuMs: null });
+    expect(must(records[0])["elapsedMs"]).toBeGreaterThanOrEqual(1_990);
+    expect(lines).toEqual([]);
   }, 15_000);
 
   it("under a second is not recorded", async () => {
@@ -150,7 +218,7 @@ describe("a witness that fails", () => {
 
 const at = (name: string, file = "domain/x.js", line = 7): CodePosition => ({ name, file, line });
 const looks = (...lines: string[]): CodePosition[][] => lines.map((line) => line.split(" ").map((name) => at(name)));
-const block = (over: Partial<CaughtBlock>): CaughtBlock => ({ stuckMs: 1_050, waitedMs: 80, beganMsAgo: 2_000, looks: looks("a", "a"), ...over });
+const block = (over: Partial<CaughtBlock>): CaughtBlock => ({ stuckMs: 1_050, waitedMs: 80, beganMsAgo: 2_000, looks: looks("a", "a"), cost: { elapsedMs: 1_900, cpuMs: 1_800, processCpuMs: 1_850 }, ...over });
 
 describe("what the looks say", () => {
   it.each([
@@ -324,6 +392,14 @@ describe("the recorder", () => {
     const { lines, report } = recorderOver((record) => { taken.push(record); return true; });
     report.caught(block({}));
     expect([taken.length, lines]).toEqual([1, []]);
+  });
+
+  it("records a block whose cost is not known, and says so", () => {
+    const taken: Record<string, unknown>[] = [];
+    const { report } = recorderOver((record) => { taken.push(record); return true; });
+    report.caught(block({ cost: { elapsedMs: 1_900.4, cpuMs: 1_800.6, processCpuMs: 1_850.2 } }));
+    report.caught(block({ cost: null }));
+    expect(taken).toMatchObject([{ elapsedMs: 1_900, cpuMs: 1_801, processCpuMs: 1_850 }, { elapsedMs: null, cpuMs: null, processCpuMs: null }]);
   });
 });
 

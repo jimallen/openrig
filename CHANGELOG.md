@@ -25,7 +25,8 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 ### The daemon can record what blocks it (workspaces-bh7w0)
 
 - New setting `daemon.record_blocks`, off by default and read at daemon start. While it is on and the daemon stops answering for a second or more, `logs/slow-operations.jsonl` gets a line naming the functions that held it, or saying that it was not JavaScript.
-- The line holds function names and positions in the code of the daemon only. With the setting off, nothing of this runs.
+- The line also says how long the whole block lasted (`elapsedMs`) and how much processor time the main thread (`cpuMs`) and the whole daemon (`processCpuMs`) had in it (workspaces-wl7pq). That tells slow work from a thread that stood waiting, for example for a processor on a busy host.
+- The line holds function names and positions in the code of the daemon, and numbers, only. With the setting off, nothing of this runs.
 - How to read the line: `docs/reference/inventory-request-diagnostics.md`, *What held the daemon*.
 
 ### Checks of a seat no longer read the whole command line of every process (workspaces-bh7w0)
