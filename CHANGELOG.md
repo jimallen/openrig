@@ -22,6 +22,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Now `~partial.swiftmodule` files of tracked sources, and the build products of a dependency whose clone is in `.build/checkouts`, are recognised by name and by their bytes, as other build products already were. `rig worktree sweep` follows the same rule. A real secret beside them is still listed and keeps the tree.
 - Not changed: SwiftPM's clone of a dependency keeps the tree as a nested repository, so a tree that built a package with dependencies is still not freed. Not noticed before, and now a reason to keep the tree as a nested repository: a bare repository anywhere in an ignored folder, such as SwiftPM's mirror in `.build/repositories`, and a symbolic link where SwiftPM keeps its clones or mirrors.
 
+### Looking a message up in a long conversation no longer holds the daemon (workspaces-l3ukg)
+
+- Symptom: to tell whether a Claude or Codex seat had received a message, the daemon read the whole transcript or rollout of the seat in one go, and answered nobody meanwhile. The longer the conversation, the longer that took.
+- Now the message pump reads the file in pieces of 1 MB and answers others between them. The checks that still read in one go, such as those at a seat restart, search the file for the marker first and parse only the lines that hold it.
+- Which messages count as received is unchanged. The file is still read whole at every lookup.
+
 ### The daemon can record what blocks it (workspaces-bh7w0)
 
 - New setting `daemon.record_blocks`, off by default and read at daemon start. While it is on and the daemon stops answering for a second or more, `logs/slow-operations.jsonl` gets a line naming the functions that held it, or saying that it was not JavaScript.

@@ -101,7 +101,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
         writeToSeat: (_e, _sender, text) => { writes.push(text); return Promise.resolve("all" as const); },
         transcriptOf: () => null,
       }),
-      fileIncludes: () => false, rolloutOf: () => null, clock: { now: () => instantOf(new Date(now)) },
+      fileIncludes: () => Promise.resolve(false), rolloutOf: () => null, clock: { now: () => instantOf(new Date(now)) },
     });
     pump = new MessagePump({
       store, ports, directory: stubOf<ConstructorParameters<typeof MessagePump>[0]["directory"]>({ fate: () => ({ kind: "live", occupantGeneration: store.headOf(SEAT)?.occupantGeneration ?? null }) }), held: { status: () => "held" },

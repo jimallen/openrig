@@ -318,7 +318,7 @@ import { ACCEPT_SETTING_ARGV_FRAGMENT, ClaudeNativeInbox } from "./domain/claude
 import { SqliteNativeEndpoints } from "./adapters/sqlite-native-endpoints.js";
 import { nativeClaudeFlag } from "./domain/provider/claude/native-claude-setting.js";
 import { settingsFileSignature } from "./adapters/node-settings-signature.js";
-import { HookSeenStore, nativeSeatGate, seatGateRoot, transcriptHasPrompt } from "./adapters/hook-seen-store.js";
+import { HookSeenStore, nativeSeatGate, seatGateRoot, transcriptHasPrompt, transcriptHasPromptInPieces } from "./adapters/hook-seen-store.js";
 import { createNativeSettlementHandler, failOverToTmux, isNativeInboxAgentSender } from "./domain/native-inbox-settlement.js";
 import { claudeOnPath, foregroundGroupProgramsOf, nativeInboxListerOf, processIsAlive, probeClaudeBinary, processStart, resolveClaudeExecPath, socketExists, transcriptRunningVersion, writeSocketLines } from "./adapters/native-inbox-os.js";
 import { ProjectClassifier } from "./domain/project-classifier.js";
@@ -1843,7 +1843,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Seat Messaging: one setting, read at boot, default on. Off, no pump and no health source exist, and every path is as it was.
   const localSeatMessagingPorts = opts?.seatMessagingPorts ?? (hcClient && hcAdapter ? new RuntimeSeatPorts({
     db, eventLog: eventBus.eventLog, rows: seatMessages, hookStore: new HookSeenStore(seatGateRoot(OPENRIG_HOME), systemClock), stateRoots: { pi: piStateRoot }, piRunner: piSeatRunner,
-    foregroundGroup: foregroundGroupProgramsOf(processTable), client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPrompt,
+    foregroundGroup: foregroundGroupProgramsOf(processTable), client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPromptInPieces,
     bodyGraceMs: opts?.seatGateBodyGraceMs,
     codexSocket: new CodexAppServerSocket((seat) => codexSeatSocketPath(OPENRIG_HOME, seat)),
     rolloutOf: currentSessionCodexRollout,

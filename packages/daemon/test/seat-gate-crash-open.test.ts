@@ -51,7 +51,7 @@ describe("a hook that crashes fails open: the prompt ran with no record", () => 
     const s = seat();
     sessionStart(s);
     submit(s, prompt, { relay: brokenRelay(s.home) });
-    const gate = hookSeatGate({ store: storeOf(s), nonceOf: () => NONCE, transcriptsOf: () => [s.transcript], fileIncludes, clock: systemClock });
+    const gate = hookSeatGate({ store: storeOf(s), nonceOf: () => NONCE, transcriptsOf: () => [s.transcript], fileIncludes: (path, needle) => Promise.resolve(fileIncludes(path, needle)), clock: systemClock });
     expect(await gate.lookup(SEAT, messageId("m-1"))).toMatchObject({ kind: "seen", record: { id: "m-1", nonce: NONCE } });
     expect(await gate.lookup(SEAT, messageId("m-never"))).toEqual({ kind: "not_seen" });
   });

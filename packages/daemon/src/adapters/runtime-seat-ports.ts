@@ -43,7 +43,7 @@ export interface RuntimeSeatPortsDeps {
   guard: HopGuard;
   /** Read late: the inbox is built after these ports. */
   inbox: () => Pick<ClaudeNativeInbox, "eligibility" | "writeToSeat" | "transcriptOf">;
-  fileIncludes: (path: string, needle: string) => boolean | null;
+  fileIncludes: (path: string, needle: string) => Promise<boolean | null>;
   rolloutOf: (seat: string) => string | null;
   codexSocket?: CodexSeatServer;
   foregroundGroup?: ForegroundGroupOf;

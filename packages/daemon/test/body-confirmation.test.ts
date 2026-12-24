@@ -185,7 +185,7 @@ describe("OF-229: the record is believed when the text is on file", () => {
   it("a gate with no way to read the text (Claude's) believes the record as before", async () => {
     writeRecord();
     clock = T0 + 86_400_000;
-    const claude = hookSeatGate({ store: store(), nonceOf: () => NONCE, transcriptsOf: () => [rollout], fileIncludes: () => false, clock: { now: () => instantOf(new Date(clock)) } });
+    const claude = hookSeatGate({ store: store(), nonceOf: () => NONCE, transcriptsOf: () => [rollout], fileIncludes: () => Promise.resolve(false), clock: { now: () => instantOf(new Date(clock)) } });
     expect((await claude.lookup(SEAT, messageId("m"))).kind).toBe("seen");
   });
   it("a numbered part is judged by its own text, under its row's nonce", async () => {

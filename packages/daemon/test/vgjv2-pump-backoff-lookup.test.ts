@@ -87,7 +87,7 @@ function setupWorld(opts?: {
     store,
     nonceOf: (id) => messages.nonceOf(id),
     transcriptsOf: () => [transcript],
-    fileIncludes,
+    fileIncludes: (path, needle) => Promise.resolve(fileIncludes(path, needle)),
     clock: systemClock,
   });
   let now = T0;

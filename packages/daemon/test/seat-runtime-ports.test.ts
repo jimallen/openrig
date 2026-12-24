@@ -61,7 +61,7 @@ describe("the seats the pump serves", () => {
     portsDeps = { eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home), systemClock), stateRoots: roots(), client: { call: () => Promise.reject(new Error("no core here")) },
       guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: () => Promise.resolve({ ok: true }), sendKeys: () => Promise.resolve({ ok: true }) },
-      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
+      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => Promise.resolve(false), rolloutOf: () => null,
       clock: systemClock,
     };
     ports = new RuntimeSeatPorts(portsDeps);

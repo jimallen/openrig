@@ -20,7 +20,7 @@ function seat(): StubSeat {
 }
 const storeOf = (s: StubSeat) => new HookSeenStore(seatGateRoot(s.home), systemClock);
 function gateOf(s: StubSeat, nonce: string | null = NONCE) {
-  return hookSeatGate({ store: storeOf(s), nonceOf: () => nonce, transcriptsOf: () => [s.transcript], fileIncludes: () => false, clock: systemClock });
+  return hookSeatGate({ store: storeOf(s), nonceOf: () => nonce, transcriptsOf: () => [s.transcript], fileIncludes: () => Promise.resolve(false), clock: systemClock });
 }
 
 describe("the SeatGate over the seen store", () => {

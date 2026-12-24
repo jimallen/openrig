@@ -18,6 +18,7 @@ import {
   SEEN_RETENTION_MS,
   type SeenRetentionPolicy,
 } from "../domain/seat-messaging/seen-retention.js";
+import { searchPromptFile, searchPromptFileInPieces, type PromptFileFormat } from "./prompt-file-search.js";
 import { promptMarkers as markersOfPrompt, seatMarkerKey, type SeatMarker } from "./seat-gate-marker.js";
 import type { NativeSeatGate } from "../domain/claude-native-inbox.js";
 import type { Clock } from "../domain/time-values.js";
@@ -282,37 +283,35 @@ function claudeRecordMarkers(line: string): SeatMarker[] {
   return (content as ({ type?: unknown; text?: unknown } | null)[]).flatMap((part) => (part?.type === "text" && typeof part.text === "string" ? promptMarkers(part.text, peer) : []));
 }
 
-/** Every prompt's marker in a Claude transcript, read in chunks, whole lines only: a torn last line is a prompt not yet durable. An empty set
+const CLAUDE_PROMPTS: PromptFileFormat<Map<string, SeatMarker>> = {
+  encoding: "latin1",
+  needle: "[openrig-msg ",
+  takesUnfinishedLine: false,
+  nothing: () => new Map<string, SeatMarker>(),
+  collect: (line, found) => { for (const marker of claudeRecordMarkers(line)) found.set(seatMarkerKey(marker), marker); },
+};
+
+/** The marker of every prompt in a Claude transcript, whole lines only: a torn last line is a prompt not yet durable. An empty set
  *  when the file does not exist (the agent writes it with the first prompt, M5), null when it cannot be read, which proves nothing. */
-export function transcriptMarkers(path: string, chunkBytes: number = 4 * 1024 * 1024): Map<string, SeatMarker> | null {
-  const found: Map<string, SeatMarker> = new Map();
-  let fd: number;
-  try { fd = fs.openSync(path, "r"); } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "ENOENT" ? found : null;
-  }
-  try {
-    const buffer = Buffer.alloc(chunkBytes);
-    let tail = "";
-    for (;;) {
-      const read = fs.readSync(fd, buffer, 0, chunkBytes, null);
-      if (read === 0) return found;
-      const lines = (tail + buffer.toString("latin1", 0, read)).split("\n");
-      tail = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.includes("[openrig-msg ")) continue;
-        for (const marker of claudeRecordMarkers(line)) found.set(seatMarkerKey(marker), marker);
-      }
-    }
-  } catch { return null; } finally { fs.closeSync(fd); }
+export function transcriptMarkers(path: string, pieceBytes?: number): Map<string, SeatMarker> | null {
+  return searchPromptFile(path, CLAUDE_PROMPTS, pieceBytes);
 }
 
-/** Is this exact marker in a prompt Claude took? Null when the file cannot be read. */
-export function transcriptHasPrompt(path: string, needle: string): boolean | null {
-  const found = transcriptMarkers(path);
+/** Is this exact marker in a prompt the agent took? Null when the file could not be read. A long message counts only by its text (`SeatMarker.spooled`). */
+export function holdsPrompt(found: ReadonlyMap<string, SeatMarker> | null, needle: string): boolean | null {
   if (found === null) return null;
   const key = /^\[openrig-msg (.+)\]$/.exec(needle)?.[1];
   const marker = key === undefined ? undefined : found.get(key);
   return marker !== undefined && marker.spooled !== true;
+}
+
+export function transcriptHasPrompt(path: string, needle: string): boolean | null {
+  return holdsPrompt(transcriptMarkers(path), needle);
+}
+
+/** The same answer for a caller that can wait: the daemon answers others while a long transcript is read. */
+export async function transcriptHasPromptInPieces(path: string, needle: string): Promise<boolean | null> {
+  return holdsPrompt(await searchPromptFileInPieces(path, CLAUDE_PROMPTS), needle);
 }
 
 export interface SeenReconcile { received: SeatMarker[]; cleared: SeatMarker[]; unsettled: SeatMarker[]; pruned?: SeatMarker[] }

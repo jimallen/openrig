@@ -222,7 +222,7 @@ describe("security F2: a caller's id of a part's shape", () => {
     fs.mkdirSync(path.dirname(path.join(seatGateRoot(home), seatGateFolder(SEAT), "gate.json")), { recursive: true });
     fs.writeFileSync(path.join(seatGateRoot(home), seatGateFolder(SEAT), "gate.json"), JSON.stringify({ version: 2 }));
     const nonces: Record<string, string> = { "att.part1of1": NONCE, att: "c".repeat(32) };
-    const gate = hookSeatGate({ store, nonceOf: (id) => nonces[id] ?? null, transcriptsOf: () => [], fileIncludes: () => false, clock: systemClock });
+    const gate = hookSeatGate({ store, nonceOf: (id) => nonces[id] ?? null, transcriptsOf: () => [], fileIncludes: () => Promise.resolve(false), clock: systemClock });
     store.markReceived(SEAT, { id: "att.part1of1", nonce: NONCE });
     expect((await gate.lookup(SEAT, messageId("att.part1of1"))).kind).toBe("seen");
     store.markReceived(SEAT, { id: "att.part2of2", nonce: "c".repeat(32) });

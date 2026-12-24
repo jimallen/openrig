@@ -7,67 +7,49 @@
 // so a substring search of the file would not do: neither is read here.
 
 import { createHash } from "node:crypto";
-import fs from "node:fs";
 import type { MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import type { Clock } from "../domain/time-values.js";
 import { hookSeatGate } from "./hook-seat-gate.js";
-import { reconcileSeen, type HookSeenStore, type SeenReconcile, type SeenRetentionPolicy } from "./hook-seen-store.js";
+import { holdsPrompt, reconcileSeen, type HookSeenStore, type SeenReconcile, type SeenRetentionPolicy } from "./hook-seen-store.js";
+import { searchPromptFile, searchPromptFileInPieces, type PromptFileFormat } from "./prompt-file-search.js";
 import { promptMarkers, seatMarkerKey, type SeatMarker } from "./seat-gate-marker.js";
 
-/** The markers of a rollout's user prompts: empty when the file does not exist (Codex writes it with the first prompt), null when it
- *  cannot be read, which proves nothing either way. A torn last line does not parse, so it is a prompt not yet durable. */
-export function codexRolloutMarkers(rolloutPath: string): Map<string, SeatMarker> | null {
-  let text: string;
-  try {
-    text = fs.readFileSync(rolloutPath, "utf8");
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "ENOENT" ? new Map() : null;
-  }
-  const found: Map<string, SeatMarker> = new Map();
-  for (const line of text.split("\n")) {
-    if (!line.includes("[openrig-msg ")) continue;
-    let entry: { type?: unknown; payload?: { type?: unknown; role?: unknown; content?: unknown } };
-    try { entry = JSON.parse(line) as typeof entry; } catch { continue; }
-    const { type, payload } = entry;
-    if (type !== "response_item" || payload?.type !== "message" || payload.role !== "user" || !Array.isArray(payload.content)) continue;
-    for (const part of payload.content as ({ type?: unknown; text?: unknown } | null)[]) {
-      if (part?.type !== "input_text" || typeof part.text !== "string") continue;
-      for (const marker of promptMarkers(part.text)) found.set(seatMarkerKey(marker), marker);
-    }
-  }
-  return found;
+/** The texts of a rollout line that is a message of this role. A torn line does not parse, and holds none. */
+function messageTexts(line: string, role: "user" | "developer"): string[] {
+  let entry: { type?: unknown; payload?: { type?: unknown; role?: unknown; content?: unknown } };
+  try { entry = JSON.parse(line) as typeof entry; } catch { return []; }
+  const { type, payload } = entry;
+  if (type !== "response_item" || payload?.type !== "message" || payload.role !== role || !Array.isArray(payload.content)) return [];
+  return (payload.content as ({ type?: unknown; text?: unknown } | null)[]).flatMap((part) => (part?.type === "input_text" && typeof part.text === "string" ? [part.text] : []));
 }
 
-/** The sha256 (hex) of every text Codex was given as a hook's context, in a rollout: a developer `message`, its `input_text` exactly (measured on a real
+const CODEX_PROMPTS: PromptFileFormat<Map<string, SeatMarker>> = {
+  encoding: "utf8",
+  needle: "[openrig-msg ",
+  takesUnfinishedLine: true,
+  nothing: () => new Map<string, SeatMarker>(),
+  collect: (line, found) => { for (const text of messageTexts(line, "user")) for (const marker of promptMarkers(text)) found.set(seatMarkerKey(marker), marker); },
+};
+
+const CODEX_BODIES: PromptFileFormat<Set<string>> = {
+  encoding: "utf8",
+  needle: '"developer"',
+  takesUnfinishedLine: true,
+  nothing: () => new Set<string>(),
+  collect: (line, found) => { for (const text of messageTexts(line, "developer")) found.add(createHash("sha256").update(text, "utf8").digest("hex")); },
+};
+
+/** The markers of the user prompts in a rollout: empty when the file does not exist (Codex writes it with the first prompt), null when it
+ *  cannot be read, which proves nothing either way. A torn last line does not parse, so it is a prompt not yet durable. */
+export function codexRolloutMarkers(rolloutPath: string): Map<string, SeatMarker> | null {
+  return searchPromptFile(rolloutPath, CODEX_PROMPTS);
+}
+
+/** The sha256 (hex) of every text Codex was given as the context of a hook, in a rollout: a developer `message`, its `input_text` exactly (measured on a real
  *  0.166.0 rollout, OF-229: a hook that exited cleanly lands as one such record, and a hook that was killed or failed lands as none, whatever it had written
  *  to stdout). Empty when the file does not exist, null when it cannot be read. */
 export function codexRolloutBodies(rolloutPath: string): Set<string> | null {
-  let text: string;
-  try {
-    text = fs.readFileSync(rolloutPath, "utf8");
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "ENOENT" ? new Set() : null;
-  }
-  const found: Set<string> = new Set();
-  for (const line of text.split("\n")) {
-    if (!line.includes('"developer"')) continue;
-    let entry: { type?: unknown; payload?: { type?: unknown; role?: unknown; content?: unknown } };
-    try { entry = JSON.parse(line) as typeof entry; } catch { continue; }
-    const { type, payload } = entry;
-    if (type !== "response_item" || payload?.type !== "message" || payload.role !== "developer" || !Array.isArray(payload.content)) continue;
-    for (const part of payload.content as ({ type?: unknown; text?: unknown } | null)[]) {
-      if (part?.type === "input_text" && typeof part.text === "string") found.add(createHash("sha256").update(part.text, "utf8").digest("hex"));
-    }
-  }
-  return found;
-}
-
-function rolloutIncludes(path: string, needle: string): boolean | null {
-  const markers = codexRolloutMarkers(path);
-  if (markers === null) return null;
-  const key = /^\[openrig-msg (.+)\]$/.exec(needle)?.[1];
-  const marker = key === undefined ? undefined : markers.get(key);
-  return marker !== undefined && marker.spooled !== true;
+  return searchPromptFile(rolloutPath, CODEX_BODIES);
 }
 
 export interface CodexSeatGateDeps {
@@ -84,8 +66,9 @@ export interface CodexSeatGateDeps {
 
 export function codexSeatGate(deps: CodexSeatGateDeps): SeatGate {
   return hookSeatGate({
-    store: deps.store, nonceOf: deps.nonceOf, fileIncludes: rolloutIncludes,
-    bodyOnFile: (path, sha) => { const bodies = codexRolloutBodies(path); return bodies === null ? null : bodies.has(sha); },
+    store: deps.store, nonceOf: deps.nonceOf,
+    fileIncludes: async (path, needle) => holdsPrompt(await searchPromptFileInPieces(path, CODEX_PROMPTS), needle),
+    bodyOnFile: async (path, sha) => (await searchPromptFileInPieces(path, CODEX_BODIES))?.has(sha) ?? null,
     bodyGraceMs: deps.bodyGraceMs, clock: deps.clock, maxResends: deps.maxResends,
     transcriptsOf: (seat) => { const path = deps.rolloutPathOf(seat); return path === null ? [] : [path]; },
   });

@@ -24,10 +24,10 @@ export interface HookSeatGateDeps {
   nonceOf: (id: MessageId) => string | null;
   /** The files this seat's prompts land in, when known. */
   transcriptsOf: (seat: string) => string[];
-  /** null: the file could not be read, which proves nothing either way. */
-  fileIncludes: (path: string, needle: string) => boolean | null;
+  /** null: the file could not be read, which proves nothing either way. A promise: a long file is read in pieces, with others served in between. */
+  fileIncludes: (path: string, needle: string) => Promise<boolean | null>;
   /** Given, a record that names its text is believed only when this says the file holds it. null: the file cannot be read. Claude's gate gives none. */
-  bodyOnFile?: (path: string, bodySha256: string) => boolean | null;
+  bodyOnFile?: (path: string, bodySha256: string) => Promise<boolean | null>;
   /** How long the agent's file may lag a record before the text is taken as lost. Default `BODY_GRACE_MS`. */
   bodyGraceMs?: number | undefined;
   clock: Clock;
@@ -37,14 +37,14 @@ export interface HookSeatGateDeps {
 
 export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
   /** null: the record stands. Otherwise what the gate says instead. */
-  const bodyUnconfirmed = (seat: string, id: MessageId, nonce: string, record: SeenRecord): GateLookup | null => {
+  const bodyUnconfirmed = async (seat: string, id: MessageId, nonce: string, record: SeenRecord): Promise<GateLookup | null> => {
     if (record.bodySha256 === undefined || record.durable || deps.bodyOnFile === undefined) return null;
     const paths = new Set(deps.transcriptsOf(seat));
     if (record.transcriptPath) paths.add(record.transcriptPath);
     if (paths.size === 0) return null;  // no file to look in: nothing can be told, and the record is all there is
     let unreadable = false;
     for (const path of paths) {
-      const held = deps.bodyOnFile(path, record.bodySha256);
+      const held = await deps.bodyOnFile(path, record.bodySha256);
       if (held === true) return null;
       if (held === null) unreadable = true;
     }
@@ -55,6 +55,10 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
       resends: deps.store.resentOf(seat, marker), maxResends: deps.maxResends,
     });
     if (decision === "wait") return { kind: "unavailable", cause: unreadable ? "transcript_unreadable" : "body_unconfirmed" };
+    // Others ran while the file was read: what is done next is done to the record as it is now, not to one that was settled or replaced meanwhile.
+    const now = deps.store.read(seat, marker);
+    if (now.kind === "seen" && now.record.durable) return null;
+    if (now.kind !== "seen" || now.record.recordedAt !== record.recordedAt) return { kind: "unavailable", cause: "body_unconfirmed" };
     if (decision === "give_up") deps.store.giveUp(seat, marker);
     if (decision !== "resend") return null;
     deps.store.noteResent(seat, marker);
@@ -64,30 +68,28 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
   return {
     family: "hook",
     version: HOOK_GATE_VERSION,
-    lookup: (seat: string, id: MessageId, row: MessageId = id, mode: GateLookupMode = "full"): Promise<GateLookup> => {
-      try {
-        if (deps.store.declaredVersion(seat) === null) return Promise.resolve({ kind: "unavailable", cause: "no_gate_declared" });
-        const nonce = deps.nonceOf(row);
-        if (nonce === null) return Promise.resolve({ kind: "not_seen" });
-        const read = deps.store.read(seat, { id, nonce });
-        if (read.kind === "seen") {
-          return Promise.resolve(bodyUnconfirmed(seat, id, nonce, read.record) ?? { kind: "seen", record: { id, recordedAt: storedInstantOrNull(read.record.recordedAt), recordedAtText: read.record.recordedAt, nonce } });
+    lookup: async (seat: string, id: MessageId, row: MessageId = id, mode: GateLookupMode = "full"): Promise<GateLookup> => {
+      if (deps.store.declaredVersion(seat) === null) return { kind: "unavailable", cause: "no_gate_declared" };
+      const nonce = deps.nonceOf(row);
+      if (nonce === null) return { kind: "not_seen" };
+      const recorded = async (record: SeenRecord): Promise<GateLookup> =>
+        await bodyUnconfirmed(seat, id, nonce, record) ?? { kind: "seen", record: { id, recordedAt: storedInstantOrNull(record.recordedAt), recordedAtText: record.recordedAt, nonce } };
+      const read = deps.store.read(seat, { id, nonce });
+      if (read.kind === "seen") return recorded(read.record);
+      if (read.kind === "unavailable") return read;
+      if (mode === "record_only") return { kind: "not_seen" };
+      const needle = `[openrig-msg ${id}:${nonce}]`;
+      for (const path of deps.transcriptsOf(seat)) {
+        const included = await deps.fileIncludes(path, needle);
+        if (included === null) return { kind: "unavailable", cause: "transcript_unreadable" };
+        if (included) {
+          const mtime = fs.statSync(path).mtime;
+          return { kind: "seen", record: { id, recordedAt: instantOf(mtime), recordedAtText: instantOf(mtime), nonce } };
         }
-        if (read.kind === "unavailable") return Promise.resolve(read);
-        if (mode === "record_only") return Promise.resolve({ kind: "not_seen" });
-        const needle = `[openrig-msg ${id}:${nonce}]`;
-        for (const path of deps.transcriptsOf(seat)) {
-          const included = deps.fileIncludes(path, needle);
-          if (included === null) return Promise.resolve({ kind: "unavailable", cause: "transcript_unreadable" });
-          if (included) {
-            const mtime = fs.statSync(path).mtime;
-            return Promise.resolve({ kind: "seen", record: { id, recordedAt: instantOf(mtime), recordedAtText: instantOf(mtime), nonce } });
-          }
-        }
-        return Promise.resolve({ kind: "not_seen" });
-      } catch (err) {
-        return Promise.reject(err instanceof Error ? err : new Error(String(err)));
       }
+      // The hook may have recorded it while the file was read. An answer from before that would have the message sent again.
+      const now = deps.store.read(seat, { id, nonce });
+      return now.kind === "seen" ? recorded(now.record) : now;
     },
   };
 }

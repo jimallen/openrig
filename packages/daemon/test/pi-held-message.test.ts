@@ -82,7 +82,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
         },
         sendKeys: () => Promise.resolve({ ok: true as const }),
       },
-      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
+      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => Promise.resolve(false), rolloutOf: () => null,
     });
     pump = new MessagePump({
       store, ports, directory: stubOf<ConstructorParameters<typeof MessagePump>[0]["directory"]>({ fate: () => ({ kind: "live", occupantGeneration: null }) }), held: { status: () => "held" },
