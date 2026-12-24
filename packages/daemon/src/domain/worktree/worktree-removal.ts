@@ -62,6 +62,11 @@ export function looksSecret(relPath: string): boolean {
   return base.startsWith("token") && !/(?:\.d\.ts|\.js|\.map)$/.test(base);
 }
 
+/** Whether a folder with these entries is a bare repository, or the git dir of one, by its shape: it has no .git entry to find it by. */
+export function looksLikeBareRepository(entryNames: readonly string[]): boolean {
+  return ["HEAD", "objects", "refs"].every((name) => entryNames.includes(name));
+}
+
 /** Kinds of real dependency trees whose vendored files and nested repos do not keep a linked worktree. */
 export type DependencyTreeKind = "node_modules" | "python-site-packages";
 
@@ -232,7 +237,7 @@ export interface PresentTreeFacts {
   /** Ignored paths. `files`: the ignored files (an adapter may pass only the secret-looking ones; the rule keeps a tree for those alone).
    *  `packageJsonDirs`: the dependencyTreeParents of those files that hold a package.json (an adapter may stop at the first one per file, the
    *  order isUnderDependencyTree reads them in). `pythonDependencyDirs`: the verified Python `site-packages`/`dist-packages` root directories
-   *  for those files (verified by non-symlink `pyvenv.cfg` on the owning prefix or a PEP 376 `.dist-info/METADATA` inside the root). `nestedRepos`: SwiftPM's bare mirrors (swift-package-checkout.ts) and the `.git`
+   *  for those files (verified by non-symlink `pyvenv.cfg` on the owning prefix or a PEP 376 `.dist-info/METADATA` inside the root). `nestedRepos`: the bare repositories, SwiftPM's mirrors and the links in their place (swift-package-checkout.ts), and the `.git`
    *  entries found under ignored directories, by a walk that skips verified `node_modules` trees but still walks Python `site-packages`/`dist-packages` (workspaces-a6xt).
    *  `error`: why the scan stopped before it saw everything; the lists then hold what it had found by then, and each still keeps the tree
    *  (like `status`, it may list and fail). */

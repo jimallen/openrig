@@ -86,7 +86,7 @@ applies. The summary line counts removable worktrees and a best-effort size; the
 | `uncommitted-changes` | Tracked edits or untracked files exist. |
 | `secret-looking-ignored-file` | An ignored file looks like a secret (below). The file is named in the reason. |
 | `ignored-files-unreadable` | The ignored files could not be listed or walked (including a very large ignored tree). |
-| `nested-repo-in-ignored-path` | An ignored directory contains another git repository whose files git cannot see from here. SwiftPM's clones and bare mirrors of a package's dependencies count too (below). |
+| `nested-repo-in-ignored-path` | An ignored directory contains another git repository whose files git cannot see from here, a bare one included. SwiftPM's clones and bare mirrors of a package's dependencies count too (below). |
 | `hidden-index-flags` | A file is flagged `assume-unchanged` or `skip-worktree`, so edits to it are invisible to `git status` and to `git worktree remove`. |
 | `index-flags-unreadable` | `git ls-files -v` failed. |
 | `operation-in-progress` | A rebase, merge, cherry-pick, revert, bisect or sequencer operation is under way, or its marker could not be checked. |
@@ -137,7 +137,7 @@ included), and any other name in the list above, such as `.env.local` or a key f
 SwiftPM keeps a clone of every dependency in `<package>/.build/checkouts/<name>` and `<package>/.build/index-build/checkouts/<name>`, and in the
 `repositories` folder beside each a bare mirror that the clone borrows its objects from. **Each of them keeps the worktree**
 (`nested-repo-in-ignored-path`), whatever it holds and whatever `Package.resolved` pins: a commit made in one looks like any other there, and
-nothing on the machine proves that it exists elsewhere (workspaces-z95ks). So a worktree that has built a package with dependencies is kept. To
+nothing on the machine proves that it exists elsewhere (workspaces-z95ks). A symbolic link in one of those places keeps it too, wherever it points. So a worktree that has built a package with dependencies is kept. To
 free it, check that nobody worked in those folders and delete its `.build` folder by hand.
 
 ### In-use probe

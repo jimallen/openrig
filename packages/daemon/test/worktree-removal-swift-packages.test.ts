@@ -106,7 +106,8 @@ async function reasons(): Promise<readonly { code: string; detail: string }[]> {
   );
   return removalKeepReasons(facts, { mergeTarget: "master", olderThanMs: 0, nowMs: 1_900_000_000_000 });
 }
-const nested = (...repos: string[]): { code: string; detail: string } => ({ code: "nested-repo-in-ignored-path", detail: repos.map((repo) => (repo.includes("/repositories/") ? repo : repo + "/.git")).join(", ") + "; its files are invisible to git here" });
+const held = (...paths: string[]): { code: string; detail: string } => ({ code: "nested-repo-in-ignored-path", detail: paths.join(", ") + "; its files are invisible to git here" });
+const nested = (...repos: string[]): { code: string; detail: string } => held(...repos.map((repo) => (repo.includes("/repositories/") ? repo : repo + "/.git")));
 const secret = (...files: string[]): { code: string; detail: string } => ({ code: "secret-looking-ignored-file", detail: files.join(", ") });
 
 describe("workspaces-z95ks: products of a dependency's sources, and partial modules, are derived", () => {
@@ -221,5 +222,78 @@ describe("workspaces-z95ks (review-367 to 367d): every dependency repository of 
   it.each([MIRROR, ".build/index-build/repositories/" + STORE, "Tools/Lint/" + MIRROR])("a mirror without a checkout, in %s", async (at) => {
     clone(path.join(root, "upstream"), path.join(tree, at), "--mirror");
     expect(await reasons()).toEqual([nested(at)]);
+  });
+});
+
+describe("workspaces-z95ks (review-367e): a link where SwiftPM keeps repositories, and a bare repository anywhere in an ignored path, keep the tree", () => {
+  const link = (target: string, at: string): void => {
+    fs.mkdirSync(path.dirname(path.join(tree, at)), { recursive: true });
+    fs.symlinkSync(target, path.join(tree, at));
+  };
+  const bare = (at: string): void => { clone(path.join(root, "upstream"), path.join(tree, at), "--mirror"); };
+
+  it("the review's case: the mirror is a link to a bare repository elsewhere in the tree, which alone holds a commit", async () => {
+    const store = ".buildcache/repositories/dep";
+    bare(store);
+    const scratch = path.join(root, "scratch");
+    clone(path.join(tree, store), scratch);
+    const mine = commit(scratch, "--allow-empty", "-m", "mine");
+    run(scratch, "push", "-q", "origin", mine + ":refs/heads/local-work");
+    link(path.join(tree, store), MIRROR);
+    expect(run(path.join(tree, MIRROR), "rev-parse", "local-work")).toBe(mine);
+    expect(await reasons()).toEqual([held(MIRROR, store)]);
+  });
+
+  it.each([
+    MIRROR,
+    CHECKOUT,
+    ".build/repositories",
+    ".build/checkouts",
+    ".build/index-build",
+    ".build/index-build/repositories/" + STORE,
+    ".build/index-build/checkouts/" + SYNTAX,
+    "Tools/Lint/" + MIRROR,
+  ])("a link at %s, wherever it points", async (at) => {
+    link(root, at);
+    expect(await reasons()).toEqual([held(at)]);
+    fs.unlinkSync(path.join(tree, at));
+    link(path.join(root, "nothing"), at);
+    expect(await reasons()).toEqual([held(at)]);
+  });
+
+  it("a link that the ignore rules name by itself is listed once", async () => {
+    put(tree, ".gitignore", ".build/repositories/*\n");
+    stage(tree);
+    sha = commit(tree, "-m", "ignore");
+    link(root, MIRROR);
+    expect(await reasons()).toEqual([held(MIRROR)]);
+  });
+
+  it("a link or a mirror beside a tracked file", async () => {
+    put(tree, ".gitignore", ".build/repositories/*\n");
+    put(tree, ".build/repositories/notes.txt", "tracked\n");
+    run(tree, "add", "-f", ".gitignore", ".build/repositories/notes.txt");
+    sha = commit(tree, "-m", "ignore");
+    put(tree, ".build/repositories/.DS_Store", "x");
+    link(root, MIRROR);
+    expect(await reasons()).toEqual([held(MIRROR)]);
+    fs.unlinkSync(path.join(tree, MIRROR));
+    bare(MIRROR);
+    fs.renameSync(path.join(tree, MIRROR, "HEAD"), path.join(root, "HEAD"));
+    expect(await reasons()).toEqual([held(MIRROR)]);
+  });
+
+  it.each(["local", "local/backup/dep.git", ".build/cache/dep"])("a bare repository in %s", async (at) => {
+    bare(at);
+    expect(await reasons()).toEqual([held(at)]);
+  });
+
+  it("a plain file or another link there, and a folder that only resembles a repository, keep nothing", async () => {
+    put(tree, ".build/repositories/.DS_Store", "x");
+    put(tree, ".build/checkouts/.lock", "");
+    link(root, ".build/debug");
+    link(root, "local/repositories/dep");
+    for (const names of [["HEAD", "objects"], ["HEAD", "refs"], ["objects", "refs"]]) for (const name of names) put(tree, "local/" + names.join("-") + "/" + name + "/x", "x");
+    expect(await reasons()).toEqual([]);
   });
 });

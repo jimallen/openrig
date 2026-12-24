@@ -12,6 +12,7 @@ export interface SwiftPackageCheckout {
 const REPO_ENTRY = "/.git";
 const CHECKOUT_DIR = /^((?:[^]+\/)?\.build)\/(?:index-build\/)?checkouts\/[^/]+$/;
 const MIRROR_DIR = /^(?:[^]+\/)?\.build\/(?:index-build\/)?repositories\/[^/]+$/;
+const LINKED_PLACE = /^(?:[^]+\/)?\.build\/(?:index-build|(?:index-build\/)?(?:checkouts|repositories)(?:\/[^/]+)?)$/;
 
 /** The checkout a nested repository's .git entry belongs to, or null when it does not lie where SwiftPM keeps one. */
 export function swiftPackageCheckout(repoEntry: string): SwiftPackageCheckout | null {
@@ -29,4 +30,12 @@ export function buildsInto(checkout: SwiftPackageCheckout, file: string): boolea
 /** Whether a folder is one of the bare mirrors those checkouts borrow their objects from. It has no .git entry, so a search for those misses it. */
 export function isSwiftPackageMirror(dir: string): boolean {
   return MIRROR_DIR.test(dir);
+}
+
+/**
+ * Whether SwiftPM reaches its repositories through this path, so that a link here keeps the tree wherever it points. SwiftPM makes no link there; one
+ * may stand for a repository inside the tree, which a search that follows no links does not see at this place.
+ */
+export function leadsToSwiftPackageRepository(link: string): boolean {
+  return LINKED_PLACE.test(link);
 }

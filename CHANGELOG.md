@@ -14,7 +14,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - Symptom: `rig worktree gc` listed compiler output such as `TokenConsumer.o` of swift-syntax or `CredentialSourcePolicy~partial.swiftmodule` as `secret-looking-ignored-file`.
 - Now `~partial.swiftmodule` files of tracked sources, and the build products of a dependency whose clone is in `.build/checkouts`, are recognised by name and by their bytes, as other build products already were. `rig worktree sweep` follows the same rule. A real secret beside them is still listed and keeps the tree.
-- Not changed: SwiftPM's clone of a dependency keeps the tree as a nested repository, so a tree that built a package with dependencies is still not freed. Its bare mirror in `.build/repositories` was not noticed before and now keeps the tree too, also without a clone.
+- Not changed: SwiftPM's clone of a dependency keeps the tree as a nested repository, so a tree that built a package with dependencies is still not freed. Not noticed before, and now a reason to keep the tree as a nested repository: a bare repository anywhere in an ignored folder, such as SwiftPM's mirror in `.build/repositories`, and a symbolic link where SwiftPM keeps its clones or mirrors.
 
 ### `rig usage edg` answers in time on a busy host (workspaces-3ap17)
 

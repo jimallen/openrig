@@ -2,8 +2,8 @@
 import { execFile } from "node:child_process";
 import { type Dirent, promises as fs } from "node:fs";
 import * as path from "node:path";
-import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type DependencyTreeCandidate, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree/worktree-removal.js";
-import { isSwiftPackageMirror, swiftPackageCheckout } from "../domain/worktree/swift-package-checkout.js";
+import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree, looksLikeBareRepository, looksSecret, type DependencyTreeCandidate, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree/worktree-removal.js";
+import { isSwiftPackageMirror, leadsToSwiftPackageRepository, swiftPackageCheckout } from "../domain/worktree/swift-package-checkout.js";
 import type { TrackedDerivation } from "../domain/worktree/tracked-derivation.js";
 import { hostProcessCwds } from "./host-process-cwds.js";
 import { derivedFromTracked, type DerivationOptions } from "./node-tracked-derivation.js";
@@ -214,7 +214,7 @@ async function firstNodeModulesTree(
 
 export const WALK_ENTRY_CAP = 500_000;
 
-/** Finds `.git` entries under an ignored directory, and SwiftPM's bare mirrors, which have none; the outer listing does not descend into nested repos. */
+/** Finds `.git` entries under an ignored directory, bare repositories, which have none, and links in the place of SwiftPM's; the outer listing does not descend into nested repos. */
 async function findNestedRepos(
   worktree: string,
   relDir: string,
@@ -223,12 +223,13 @@ async function findNestedRepos(
   verifiedCache: Map<string, boolean>,
 ): Promise<void> {
   const entries = await fs.readdir(path.join(worktree, relDir), { withFileTypes: true });
+  if (isSwiftPackageMirror(relDir) || looksLikeBareRepository(entries.map((e) => e.name))) found.push(relDir);
   for (const e of entries) {
     if (--budget.left < 0) throw new Error(`more than ${String(budget.cap)} entries under ignored paths`);
     const rel = `${relDir}/${e.name}`;
     if (e.name === ".git") found.push(rel);
+    else if (e.isSymbolicLink() && leadsToSwiftPackageRepository(rel)) found.push(rel);
     else if (e.isDirectory()) {
-      if (isSwiftPackageMirror(rel)) found.push(rel);
       const candidate = dependencyTreeCandidate(rel);
       if (
         candidate?.kind === "node_modules"
@@ -286,6 +287,10 @@ async function scanIgnored(worktree: string, cap: number, derivation: Derivation
       if (dep !== null && isUnderDependencyTree(`${rel}/x`, (dir) => dir === dep.ownerDir)) continue;
       walkedDirs.push(rel);
       await findNestedRepos(worktree, rel, out.nestedRepos, budget, verifiedCache);
+    }
+    // Beside a tracked file only the link itself is listed, as a file, so the walk above does not meet it.
+    for (const rel of dirs.stdout.split("\0")) {
+      if (leadsToSwiftPackageRepository(rel) && !out.nestedRepos.includes(rel) && (await fs.lstat(path.join(worktree, rel))).isSymbolicLink()) out.nestedRepos.push(rel);
     }
     out.nestedRepos.sort();
     const checkouts = out.nestedRepos.map((repo) => swiftPackageCheckout(repo)).filter((checkout) => checkout !== null);
