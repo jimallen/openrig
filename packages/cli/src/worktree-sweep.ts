@@ -324,7 +324,7 @@ export function renderSweepReport(report: SweepReport): string {
   lines.push((report.apply ? "rig worktree sweep: APPLY" : "rig worktree sweep: DRY RUN (nothing removed)") + ownerScope(report.owner));
   if (report.processDetailsError) lines.push(`warning: process identities could not be inspected: ${report.processDetailsError}`);
   if (report.unreadableProcesses > 0) {
-    lines.push(`note: ${String(report.unreadableProcesses)} process working directories were unreadable (including other users); in-use is judged from the rest.`);
+    lines.push(`note: ${String(report.unreadableProcesses)} process working directories were unreadable (including other users); a worktree that one of this user may stand in is kept as in-use-unknown, other users are not considered.`);
   }
   let removable = 0;
   let removed = 0;

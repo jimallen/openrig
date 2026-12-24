@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### `rig worktree gc` and `sweep --apply` keep a worktree that a hidden process may stand in (workspaces-hsx5w)
+
+- Symptom: on Linux a running Codex does not show its working directory. Both commands only counted such a process, so they could remove a merged, clean worktree while the process stood in it.
+- Now a process of your user that hides its working directory keeps every worktree, with the new reason `in-use-unknown` and its pid. A Codex seat that OpenRig's launch shell started keeps only the worktree that shell stands in, so cleaning up still works while seats run.
+- A Codex started by hand, or a Codex seat restarted in place, keeps every worktree until it ends. If the processes of your user cannot all be inspected, on Linux or macOS, every worktree is kept too.
+
 ### The parked-owner watchdog no longer reads the whole history of a seat's queue (workspaces-ay9ya)
 
 - Symptom: a seat with a long queue history could keep the daemon from answering for hundreds of milliseconds at each look of the parked-owner watchdog, and on each `GET /api/activity/parked`. Both used the full queue listing, which works out the waiting state of every row from its history.
@@ -20,7 +26,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - Symptom: on Linux, while a Codex seat ran, each worktree sweep notice said `the process table could not be read` with EACCES and the pid, every idle tree was `UNREADABLE`, and each new Codex process could send another notice.
 - Now the sweep names such a process in a `Note` line and files no notice because of it. Dirty trees and trees without an owner marker keep their own class. A clean tree whose owner is stopped is still `UNREADABLE` while the process runs: the sweep does not call a tree idle that the process could be using.
-- Not changed: `rig worktree gc` and `rig worktree sweep` still only count processes they cannot read. Any other failure to read the process table is still an error in the notice.
+- Any other failure to read the process table is still an error in the notice.
 
 ### The watchers of live seats no longer build every seat ever made (workspaces-8d24v)
 

@@ -97,7 +97,7 @@ function pureFacts(ignored: PresentTreeFacts["ignored"]): WorktreeRemovalFacts {
     otherWorktreeRealPaths: [],
     directory: {
       present: {
-        processCwds: { ok: true, value: ["/"] },
+        processCwds: { ok: true, value: ["/"] }, unplaced: { ok: true, value: [] },
         status: { changedPaths: 0, error: null },
         ignored,
         indexEntries: { ok: true, value: [{ tag: "H", path: "README.md" }] },

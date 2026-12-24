@@ -86,6 +86,7 @@ applies. The summary line counts removable worktrees and a best-effort size; the
 | `prunable-missing` | The directory is gone. Leave it to `git worktree prune`. |
 | `in-use` | A running process has its working directory inside the worktree, the caller is standing in it, or it is the main checkout. |
 | `in-use-probe-failed` | The process working directories could not be listed (see "In-use probe"). Everything is kept. |
+| `in-use-unknown` | A process of this user may stand in the worktree, because it does not show its working directory (see "In-use probe"). The process is named. |
 | `contains-another-worktree` | Removing it would take another checkout with it. |
 | `status-unreadable` | `git status` failed or printed errors. |
 | `uncommitted-changes` | Tracked edits or untracked files exist. |
@@ -147,8 +148,16 @@ free it, check that nobody worked in those folders and delete its `.build` folde
 
 ### In-use probe
 
-On Linux the probe reads `/proc/<pid>/cwd` and counts processes it cannot read (reported as a note). On macOS and
-other hosts it runs `lsof -d cwd -Fn`. `lsof` exit status 1 (some processes not inspectable) with the rest printed
+On Linux the probe reads `/proc/<pid>/cwd` and counts processes it cannot read (reported as a note). A process of this user among them, such as
+a running Codex, may stand in any worktree, so it keeps all of them with `in-use-unknown` (workspaces-hsx5w). Two kinds keep less:
+
+- A Codex started by the launch shell of an OpenRig seat keeps only the worktree that shell stands in.
+- System daemons such as `systemd`, `sshd` and `ssh-agent` keep nothing.
+
+A Codex started by hand, and a Codex seat restarted in place so that it has no launch shell, keep every worktree until they end. If the
+processes of this user cannot all be inspected for another reason, on Linux or macOS, every worktree is kept with the same code and the error.
+
+On macOS and other hosts it runs `lsof -d cwd -Fn`. `lsof` exit status 1 (some processes not inspectable) with the rest printed
 is accepted; `lsof` missing, killed, any other exit status, output cut off at the buffer limit, or an empty or
 non-`lsof` listing makes the probe fail and every worktree is kept with `in-use-probe-failed`. `lsof` lists only the
 processes it is allowed to inspect and gives no per-process signal for the rest: measured on a macOS laptop as a

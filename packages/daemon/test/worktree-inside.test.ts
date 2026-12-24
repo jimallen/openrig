@@ -30,7 +30,7 @@ function removalFacts(realPath: string, cwds: readonly string[], otherWorktreeRe
   return {
     realPath, locked: null, mainRealPath: "/repo", otherWorktreeRealPaths,
     directory: { present: {
-      processCwds: { ok: true, value: cwds }, status: { changedPaths: 0, error: null },
+      processCwds: { ok: true, value: cwds }, unplaced: { ok: true, value: [] }, status: { changedPaths: 0, error: null },
       ignored: { files: [], packageJsonDirs: [], nestedRepos: [], error: null }, indexEntries: { ok: true, value: [] },
       gitDir: { ok: true, value: { operations: [], activity: { ms: 0, error: null } } }, merge: "merged",
     } },

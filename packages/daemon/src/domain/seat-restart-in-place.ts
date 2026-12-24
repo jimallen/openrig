@@ -29,7 +29,7 @@ import { sameProcessIdentity } from "./process-start-clock.js";
 import { instantOfProcessStartStamp } from "./process-start-stamp.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
-import { isStagedSendScriptPath } from "./staged-send-script.js";
+import { runsStagedLaunchScript } from "./staged-send-script.js";
 import { runnerTerminalEnded, type TerminalEndedHost } from "./runner-terminal-ended.js";
 import type { SeatActivityReadPort } from "./agent-activity-store.js";
 import type { AgentActivity } from "./agent-activity.js";
@@ -1100,9 +1100,7 @@ const SH_RUNS_AS = new Set(["sh", "bash", "dash", "zsh"]);
 
 /** `/bin/sh <path>` running a launch script that OpenRig's tmux adapter staged, and nothing else. */
 function isStagedLaunchScript(row: NativeProcessRow): boolean {
-  const argv = processArgv(row.command);
-  const [cmd, script] = argv;
-  return SH_RUNS_AS.has(executableBase(row)) && argv.length === 2 && cmd !== undefined && script !== undefined && /^(?:\/bin\/)?sh$/.test(cmd) && isStagedSendScriptPath(script);
+  return SH_RUNS_AS.has(executableBase(row)) && runsStagedLaunchScript(processArgv(row.command));
 }
 
 /** OpenRig's socket seat wrapper (codex-seat-socket-launch.ts): `/bin/sh -c <script> openrig-codex-seat <entry>`. ps shows the

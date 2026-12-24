@@ -32,7 +32,7 @@
 // time are outside it, so a sweep that finds the same leftovers again sends nothing.
 import path from "node:path";
 import { parseSessionName, validateSessionName } from "./session-name.js";
-import { surelyWithin, within } from "./worktree/ports.js";
+import { escapeSweepField, SWEEP_FIELD_MAX, surelyWithin, unplacedText, within, type UnplacedProcess } from "./worktree/ports.js";
 import {
   SWEEP_EXCLUDE_BRANCH_CONFIG_KEY,
   matchBranchGlob,
@@ -47,10 +47,10 @@ export {
   validateSweepExcludeBranchGlob,
 };
 
+export { escapeSweepField, SWEEP_FIELD_MAX, unplacedText, type UnplacedProcess };
+
 /** The folder seats' worktrees go in, inside the repo's main work tree (the shim's placement rule). */
 export const RIG_WORKTREES_DIR = ".rig-worktrees";
-/** The longest one field of a row may be before it is cut. */
-export const SWEEP_FIELD_MAX = 240;
 /** Age floor for the safety snapshot and the suggested gc dry run. */
 const SWEEP_GC_OLDER_THAN_HOURS = 24;
 export const SWEEP_GC_OLDER_THAN: string = `${String(SWEEP_GC_OLDER_THAN_HOURS)}h`;
@@ -132,8 +132,6 @@ export type LiveSeatsRead = LiveSeats | { ok: false; reason: string };
 
 /** The process table's working directories, or why it could not be read (then no tree is called idle). */
 export interface WorktreeProcess { pid: number; ppid: number; startedAt: string; cwd: string; command: string }
-/** workspaces-31yzx: a process of our own uid whose working directory the kernel refuses to show, such as a live Codex: it could stand in any tree. */
-export interface UnplacedProcess { pid: number; command: string }
 /** `unplaced` is present only when such processes are all that is missing: the rest of the table was read, so only idleness is undecided. */
 export type ProcessCwds = { ok: true; cwds: readonly string[]; processes?: readonly WorktreeProcess[] }
   | { ok: false; reason: string; cwds?: readonly string[]; processes?: readonly WorktreeProcess[]; unplaced?: readonly UnplacedProcess[] };
@@ -222,28 +220,6 @@ export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: Liv
     return { cls: "UNREADABLE", heldByUnplaced: true, why: `clean and its owner seat is not running, but ${unplacedText(processes.unplaced ?? [])}, so it is not called idle` };
   }
   return { cls: "OWNER_STOPPED", why: "clean; its owner seat is not running and no process is inside" };
-}
-
-const UNPLACED_NAMED_MAX = 5;
-
-/** The unplaced processes in words. Prose only: a pid never enters the fingerprint. */
-export function unplacedText(unplaced: readonly UnplacedProcess[]): string {
-  const named = unplaced.slice(0, UNPLACED_NAMED_MAX).map((p) => `pid ${String(p.pid)} ${escapeSweepField(p.command)}`).join(", ");
-  const more = unplaced.length > UNPLACED_NAMED_MAX ? ` and ${String(unplaced.length - UNPLACED_NAMED_MAX)} more` : "";
-  return `${String(unplaced.length)} process(es) of this user do not show their working directory (${named}${more})`;
-}
-
-/** Control characters (C0, DEL, C1) and the bidirectional controls become visible escapes; `|` (the column separator) too. */
-export function escapeSweepField(value: string, max: number = SWEEP_FIELD_MAX): string {
-  let out = "";
-  for (const ch of value) {
-    const cp = ch.codePointAt(0);
-    if (cp === undefined) throw new Error("unreachable: codePointAt(0) returned undefined for iterated character");
-    if (cp < 0x20 || cp === 0x7f || (cp >= 0x80 && cp < 0xa0) || cp === 0x7c) out += `\\x${cp.toString(16).padStart(2, "0")}`;
-    else if ((cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) || cp === 0x200e || cp === 0x200f) out += `\\u{${cp.toString(16)}}`;
-    else out += ch;
-  }
-  return out.length > max ? `${out.slice(0, max - 1)}…` : out;
 }
 
 /** A report is a snapshot: the operator must check identity again before acting on one PID. */

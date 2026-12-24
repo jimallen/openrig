@@ -13,12 +13,15 @@
 // CLI prints them verbatim.
 
 import type { TrackedDerivation } from "./tracked-derivation.js";
+import { unplacedText, type UnplacedProcess } from "./unplaced-process.js";
 
 export type KeepCode =
   | "locked"
   | "prunable-missing"
   | "in-use"
   | "in-use-probe-failed"
+  /** A process of this user may stand in the tree: it does not show its working directory (workspaces-hsx5w). */
+  | "in-use-unknown"
   | "contains-another-worktree"
   | "status-unreadable"
   | "uncommitted-changes"
@@ -232,6 +235,8 @@ export interface WorktreeRemovalFacts {
 export interface PresentTreeFacts {
   /** Every process working directory, the caller's own included. */
   processCwds: Read<readonly string[]>;
+  /** The processes of this user that do not show their working directory, or why this user's processes could not all be inspected. */
+  unplaced: Read<readonly UnplacedProcess[]>;
   /** `git status`: how many changed or untracked paths it listed, and its error when it did not see everything (it may list paths and fail). */
   status: { changedPaths: number; error: string | null };
   /** Ignored paths. `files`: the ignored files (an adapter may pass only the secret-looking ones; the rule keeps a tree for those alone).
@@ -286,6 +291,11 @@ export function removalKeepReasons(facts: WorktreeRemovalFacts, policy: RemovalP
 
   if (!t.processCwds.ok) keep("in-use-probe-failed", `could not enumerate process working directories: ${t.processCwds.error}`);
   else if (t.processCwds.value.some((c) => within(facts.realPath, c))) keep("in-use", "a running process has its working directory inside this worktree");
+  else if (!t.unplaced.ok) keep("in-use-unknown", `the processes of this user could not all be inspected, so one may stand in this worktree: ${t.unplaced.error}`);
+  else {
+    const maybeInside = t.unplaced.value.filter((p) => p.launchCwd === undefined || within(facts.realPath, p.launchCwd));
+    if (maybeInside.length > 0) keep("in-use-unknown", `${unplacedText(maybeInside)}, so one may stand in this worktree`);
+  }
   if (facts.otherWorktreeRealPaths.some((other) => within(facts.realPath, other)) || (facts.mainRealPath !== null && within(facts.realPath, facts.mainRealPath))) {
     keep("contains-another-worktree", "removing it would take another checkout with it");
   }

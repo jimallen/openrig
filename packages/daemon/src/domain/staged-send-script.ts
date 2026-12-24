@@ -13,3 +13,9 @@ const SEND_SCRIPT_NAME = new RegExp(
 export function isStagedSendScriptPath(path: string): boolean {
   return path.startsWith("/") && SEND_SCRIPT_NAME.test(path.split("/").pop() ?? "");
 }
+
+/** Whether these arguments are `/bin/sh <path>` running a launch script that was staged, and nothing else. */
+export function runsStagedLaunchScript(argv: readonly string[]): boolean {
+  const [shell, script] = argv;
+  return argv.length === 2 && shell !== undefined && script !== undefined && /^(?:\/bin\/)?sh$/.test(shell) && isStagedSendScriptPath(script);
+}

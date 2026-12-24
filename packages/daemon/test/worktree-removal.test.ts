@@ -14,7 +14,7 @@ const DAY = 86_400_000;
 const policy: RemovalPolicy = { mergeTarget: "origin/main", olderThanMs: DAY, nowMs: NOW };
 
 const cleanPresent = (): PresentTreeFacts => ({
-  processCwds: { ok: true, value: ["/", "/home/someone"] },
+  processCwds: { ok: true, value: ["/", "/home/someone"] }, unplaced: { ok: true, value: [] },
   status: { changedPaths: 0, error: null },
   ignored: { files: [], packageJsonDirs: [], nestedRepos: [], error: null },
   indexEntries: { ok: true, value: [{ tag: "H", path: "src/a.ts" }] },

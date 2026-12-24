@@ -22,7 +22,7 @@ function removal(realPath: string): WorktreeRemovalFacts {
   return {
     realPath, locked: null, mainRealPath: MAIN, otherWorktreeRealPaths: [],
     directory: { present: {
-      processCwds: { ok: true, value: ["/elsewhere"] },
+      processCwds: { ok: true, value: ["/elsewhere"] }, unplaced: { ok: true, value: [] },
       status: { changedPaths: 0, error: null },
       ignored: { files: [], packageJsonDirs: [], nestedRepos: [], error: null },
       indexEntries: { ok: true, value: [] },

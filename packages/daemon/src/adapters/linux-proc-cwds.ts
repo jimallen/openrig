@@ -8,6 +8,7 @@
 // macOS has its own reader, darwin-lsof-cwds.ts (workspaces-o2ic.3), and host-process-cwds.ts picks one.
 import { readdir, readFile, readlink, stat } from "node:fs/promises";
 import type { ProcessCwds, UnplacedProcess, WorktreeProcess } from "../domain/worktree-sweep.js";
+import { codexSeatLaunchCwd } from "../domain/worktree/unplaced-process.js";
 import { classifyUnreadableCwdProcess, parseLinuxProcStat, type ProcessAncestryNode } from "../domain/worktree/worktree-process-classification.js";
 import { processDetails } from "./worktree-process-details.js";
 
@@ -18,6 +19,8 @@ export interface ProcCwdsIo {
   ownerUid(pid: string): Promise<number>;
   cwdOf(pid: string): Promise<string>;
   statOf?(pid: string): Promise<string>;
+  /** The exact arguments of a process. Read only for the parent of a process that hides its cwd. */
+  argvOf?(pid: string): Promise<readonly string[]>;
   openrigRootPids?(): Promise<ReadonlySet<number>> | ReadonlySet<number>;
   details?(): Promise<Map<number, Omit<WorktreeProcess, "cwd">>>;
 }
@@ -29,6 +32,7 @@ export const nodeProcCwdsIo = (openrigRootPids?: ProcCwdsIo["openrigRootPids"]):
   ownerUid: async (pid) => (await stat(`/proc/${pid}`)).uid,
   cwdOf: (pid) => readlink(`/proc/${pid}/cwd`),
   statOf: (pid) => readFile(`/proc/${pid}/stat`, "utf8"),
+  argvOf: async (pid) => (await readFile(`/proc/${pid}/cmdline`, "utf8")).split("\0").slice(0, -1),
   openrigRootPids: openrigRootPids ?? (() => new Set([process.pid])),
   details: processDetails,
 });
@@ -97,6 +101,20 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
       }
     };
 
+    /** Where the seat launch shell that started this process stands, or null. The process must still have that parent after the reads. */
+    const launchCwdOf = async (node: ProcessAncestryNode | null): Promise<string | null> => {
+      if (!node || !io.argvOf || !io.statOf) return null;
+      const parent = String(node.ppid);
+      try {
+        if ((await io.ownerUid(parent)) !== io.uid) return null;
+        const launchCwd = codexSeatLaunchCwd(node.command, { argv: await io.argvOf(parent), cwd: await io.cwdOf(parent) });
+        if (launchCwd === null || launchCwd.endsWith(DELETED_SUFFIX)) return null;
+        return parseLinuxProcStat(await io.statOf(String(node.pid)))?.ppid === node.ppid ? launchCwd : null;
+      } catch {
+        return null;
+      }
+    };
+
     for (const pid of pids) {
       let owned = false;
       try {
@@ -124,7 +142,9 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
             });
             if (verdict.kind === "unrelated_system_process") continue;
           }
-          unplaced.push({ pid: numPid, command: ancestryCache.get(numPid)?.command ?? "unavailable" });
+          const node = ancestryCache.get(numPid) ?? null;
+          const launchCwd = await launchCwdOf(node);
+          unplaced.push({ pid: numPid, command: node?.command ?? "unavailable", ...(launchCwd === null ? {} : { launchCwd }) });
         }
         failures.push(`process ${pid} could not be inspected: ${err instanceof Error ? err.message : String(err)}`);
       }

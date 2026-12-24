@@ -6,14 +6,18 @@ import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, depen
 import { isSwiftPackageMirror, leadsToSwiftPackageRepository, swiftPackageCheckout } from "../domain/worktree/swift-package-checkout.js";
 import type { TrackedDerivation } from "../domain/worktree/tracked-derivation.js";
 import { hostProcessCwds } from "./host-process-cwds.js";
+import { linuxProcCwds, nodeProcCwdsIo, type ProcCwdsIo } from "./linux-proc-cwds.js";
 import { derivedFromTracked, type DerivationOptions } from "./node-tracked-derivation.js";
-import type { WorktreeProcess } from "../domain/worktree-sweep.js";
+import type { ProcessCwds, UnplacedProcess, WorktreeProcess } from "../domain/worktree-sweep.js";
 
 export interface CwdProbeResult {
   cwds: string[];
   unreadable: number;
   processes?: readonly WorktreeProcess[] | undefined;
+  /** Why the processes of this user could not all be inspected. */
   processDetailsError?: string;
+  /** The ones that do not show their working directory, when they are all that `processDetailsError` is about. */
+  unplaced?: readonly UnplacedProcess[];
 }
 
 export interface GitResult {
@@ -57,6 +61,8 @@ export interface LsofRun {
 /** Injectable for tests: the platform and the lsof command runner. The defaults are the real ones. */
 export interface CwdProbeDeps {
   platform?: NodeJS.Platform;
+  /** Injectable for tests: the Linux process table. */
+  proc?: ProcCwdsIo;
   lsof?: () => Promise<LsofRun>;
   /** Injectable for tests: the real runner's stdout buffer limit, so a cut-off listing can be produced cheaply. */
   lsofMaxBuffer?: number;
@@ -96,27 +102,32 @@ export async function lsofCwdProbe(run: () => Promise<LsofRun>): Promise<CwdProb
   return { cwds, unreadable: 0 };
 }
 
+/** Adds the processes of this user to a survey: who they are, and those that could not be placed. */
+async function withOwnProcesses(survey: CwdProbeResult, read: () => Promise<ProcessCwds>): Promise<CwdProbeResult> {
+  const own = await read().catch((err: unknown): ProcessCwds => ({ ok: false, reason: String(err) }));
+  if (own.ok) return { ...survey, processes: own.processes };
+  return { ...survey, processes: own.processes, processDetailsError: own.reason, ...(own.unplaced ? { unplaced: own.unplaced } : {}) };
+}
+
 export async function defaultCwdProbe(deps: CwdProbeDeps = {}): Promise<CwdProbeResult> {
   if ((deps.platform ?? process.platform) === "linux") {
     const cwds: string[] = [];
     let unreadable = 0;
-    for (const entry of await fs.readdir("/proc")) {
-      if (!/^\d+$/.test(entry)) continue;
+    const io = deps.proc ?? nodeProcCwdsIo();
+    for (const entry of await io.listPids()) {
       try {
-        cwds.push(await fs.readlink(`/proc/${entry}/cwd`));
+        cwds.push(await io.cwdOf(entry));
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code;
         if (code === "ENOENT" || code === "ESRCH") continue; // process exited between readdir and readlink
         unreadable += 1;
       }
     }
-    const details = await hostProcessCwds()().catch((err: unknown) => ({ ok: false as const, reason: String(err) }));
-    return details.ok ? { cwds, unreadable, processes: details.processes } : { cwds, unreadable, processes: "processes" in details ? details.processes : undefined, processDetailsError: details.reason };
+    return withOwnProcesses({ cwds, unreadable }, deps.proc ? linuxProcCwds(deps.proc) : hostProcessCwds());
   }
   const result = await lsofCwdProbe(deps.lsof ?? (() => runLsof(deps.lsofMaxBuffer ?? LSOF_MAX_BUFFER)));
   if (deps.platform || deps.lsof) return result;
-  const details = await hostProcessCwds()().catch((err: unknown) => ({ ok: false as const, reason: String(err) }));
-  return details.ok ? { ...result, processes: details.processes } : { ...result, processes: "processes" in details ? details.processes : undefined, processDetailsError: details.reason };
+  return withOwnProcesses(result, hostProcessCwds());
 }
 
 function errnoCode(err: unknown): string | undefined {
@@ -352,6 +363,11 @@ export async function readTreeFacts(
   const processCwds: PresentTreeFacts["processCwds"] = probe.result === null
     ? { ok: false, error: String(probe.error) }
     : { ok: true, value: [...probe.result.cwds, process.cwd()] };
+  const hidden = probe.result?.unplaced;
+  const inspectError = probe.result?.processDetailsError;
+  const unplaced: PresentTreeFacts["unplaced"] = hidden === undefined && inspectError !== undefined
+    ? { ok: false, error: inspectError }
+    : { ok: true, value: hidden ?? [] };
 
   const st = await git(["status", "--porcelain=v1", "--untracked-files=all", "-z"], wt.path);
   // Any stderr (e.g. "could not open directory") means git did not see everything, even at exit 0.
@@ -399,5 +415,5 @@ export async function readTreeFacts(
     else if (anc.code === 1 && anc.stderr.trim() === "") merge = "not-merged";
     else merge = { failed: anc.stderr.trim() || `git merge-base exited ${String(anc.code)}` };
   }
-  return { ...base, directory: { present: { processCwds, status, ignored, indexEntries, gitDir, merge } } };
+  return { ...base, directory: { present: { processCwds, unplaced, status, ignored, indexEntries, gitDir, merge } } };
 }

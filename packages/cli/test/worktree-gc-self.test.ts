@@ -28,10 +28,12 @@ import type { WorktreeSeatInventory } from "../src/worktree-seat-inventory.js";
 // workspaces-6jlyp: gc reads the host process table once per tree it judges, and under merge-gate load that scan took the
 // guard test below past its time budget. One CLI run here reads the real table once and every tree in that run sees the same
 // snapshot; runCli starts each run with no snapshot, so the next run reads it afresh (the in-use guard still sees a real child).
+// workspaces-hsx5w: a process of the host that hides its directory (a Codex started by hand) rightly keeps every tree, so it is left out here;
+// worktree-unplaced-process.test.ts covers it with a survey of its own.
 const cwdProbeRun = vi.hoisted(() => ({ current: null as Promise<CwdProbeResult> | null }));
 vi.mock("../src/worktree-sweep.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/worktree-sweep.js")>();
-  return { ...real, defaultCwdProbe: () => (cwdProbeRun.current ??= real.defaultCwdProbe()) };
+  return { ...real, defaultCwdProbe: () => (cwdProbeRun.current ??= real.defaultCwdProbe().then(({ cwds, unreadable, processes }) => ({ cwds, unreadable, processes }))) };
 });
 
 const savedEnv: Record<string, string | undefined> = {};

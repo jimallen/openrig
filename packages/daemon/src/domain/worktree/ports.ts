@@ -3,6 +3,9 @@
 // A type is here when it is in the signature of a name published here.
 export { surelyWithin, within } from "./worktree-removal.js";
 export type { KeepReason } from "./worktree-removal.js";
+export { escapeSweepField, SWEEP_FIELD_MAX } from "./report-field.js";
+export { unplacedText } from "./unplaced-process.js";
+export type { UnplacedProcess } from "./unplaced-process.js";
 // workspaces-cbpmh: the one owner liveness rule, shared by gc and the sweep service (core).
 export { ownerNamedBySeats, seatOwnsTree } from "./worktree-gc.js";
 export type { KnownSeatNames, MarkedOwner } from "./worktree-gc.js";
