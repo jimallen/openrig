@@ -6,12 +6,15 @@
 // function that held the thread in most of them. A look has the exact frames (20 of 20).
 //
 // The thread stands still for each look, so letting it go on is the first thing done with one. A worker that dies while the thread stands still ends its session, and V8
-// lets the thread go on. V8 describes local values with each look; they are not read here, and only names and places leave the worker.
+// lets the thread go on. V8 describes local values with each look; they are not read here. Only names and places in the code of the
+// daemon leave the worker, and of an error only that there was one.
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import type { BlockReport, BlockRule, CaughtBlock, LoopBlockWitness } from "../domain/event-loop-block.js";
+import type { BlockReport, BlockRule, CaughtBlock, LoopBlockWitness, NotRecorded, OUTSIDE } from "../domain/event-loop-block.js";
 
 const WATCH_EVERY_MS = 100;
+/** The marker of the domain; its type keeps the two the same. */
+const outside: typeof OUTSIDE = "(outside the daemon)";
 
 const WORKER_SOURCE = String.raw`
   const { parentPort, workerData } = require("node:worker_threads");
@@ -26,14 +29,13 @@ const WORKER_SOURCE = String.raw`
   let seenAt = null;
   let lastHour = [];
 
-  // Its place only when it is in the code of the daemon: no other path leaves this thread.
-  function placeOf(url, line) {
-    const outside = { file: null, line: null };
+  // A function in the code of the daemon, or the fixed marker: no other name or path leaves this thread.
+  function callOf(name, url, line) {
     const isUrl = url.startsWith("file:");
-    if (!isUrl && !path.isAbsolute(url)) return outside;
+    if (!isUrl && !path.isAbsolute(url)) return workerData.outside;
     const file = path.relative(workerData.codeRoot, isUrl ? fileURLToPath(url) : url).split(path.sep);
-    if (file[0] === "" || file[0] === ".." || file.includes("node_modules")) return outside;
-    return { file: file.join("/"), line: line + 1 };
+    if (file[0] === "" || file[0] === ".." || file.includes("node_modules")) return workerData.outside;
+    return { name, file: file.join("/"), line: line + 1 };
   }
 
   async function lookAt(moved, stuckMs) {
@@ -55,8 +57,8 @@ const WORKER_SOURCE = String.raw`
         if (during) {
           looks.push(params.callFrames.map((frame) => {
             const at = frame.functionLocation ?? frame.location;
-            return { name: frame.functionName, ...placeOf(urls.get(at.scriptId) ?? "", at.lineNumber) };
-          }).reverse());
+            return callOf(frame.functionName, urls.get(at.scriptId) ?? "", at.lineNumber);
+          }).reverse().filter((call, i, calls) => call !== workerData.outside || calls[i - 1] !== workerData.outside));
         }
         look.resolve(during);
       } catch (error) { look.reject(error); }
@@ -96,11 +98,12 @@ const WORKER_SOURCE = String.raw`
   }
   // An open request to the main thread does not keep a worker alive; this does, until it is stopped.
   setInterval(() => undefined, 60_000);
-  run().catch((error) => { parentPort.postMessage({ failed: error instanceof Error ? error.message : String(error) }); });
+  // What went wrong stays here: the text of an error may quote anything.
+  run().catch(() => { parentPort.postMessage({ failed: true }); });
 `;
 
 type WitnessMessage =
-  | { readonly failed: string }
+  | { readonly failed: unknown }
   | { readonly moved: bigint; readonly stuckMs: number; readonly waitedMs: number; readonly looks: CaughtBlock["looks"] };
 
 export interface NodeLoopBlockWitnessOptions {
@@ -112,8 +115,6 @@ export interface NodeLoopBlockWitnessOptions {
 
 /** Enough for the list of the scripts of the daemon; a worker past it ends, and the main thread goes on. */
 const WORKER_MEMORY_MB = 64;
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class NodeLoopBlockWitness implements LoopBlockWitness {
   private readonly codeRoot: string;
@@ -131,7 +132,7 @@ export class NodeLoopBlockWitness implements LoopBlockWitness {
   watch(rule: BlockRule, report: BlockReport): void {
     if (this.worker !== null || this.stopped) return;
     this.beat();
-    const failed = (reason: string): void => {
+    const failed = (reason: NotRecorded): void => {
       if (this.stopped) return;
       void this.stop();
       report.failed(reason);
@@ -139,25 +140,22 @@ export class NodeLoopBlockWitness implements LoopBlockWitness {
     try {
       const worker = new Worker(this.program, {
         eval: true, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: WORKER_MEMORY_MB },
-        workerData: { beat: this.moved.buffer, rule, codeRoot: this.codeRoot, watchEveryMs: WATCH_EVERY_MS },
+        workerData: { beat: this.moved.buffer, rule, codeRoot: this.codeRoot, outside, watchEveryMs: WATCH_EVERY_MS },
       });
       this.worker = worker;
-      worker.on("error", (error) => { failed(messageOf(error)); });
-      worker.on("messageerror", (error) => { failed(messageOf(error)); });
-      worker.on("exit", (code) => { failed("its thread ended (" + String(code) + ")"); });
+      worker.on("error", () => { failed("worker-error"); });
+      worker.on("messageerror", () => { failed("message-unreadable"); });
+      worker.on("exit", () => { failed("worker-ended"); });
       worker.on("message", (message: WitnessMessage) => {
         if (this.stopped) return;
-        if ("failed" in message) { failed(message.failed); return; }
-        try {
-          report.caught({
-            stuckMs: message.stuckMs, waitedMs: message.waitedMs, beganMsAgo: Number(process.hrtime.bigint() - message.moved) / 1e6,
-            looks: message.looks,
-          });
-        } catch (error) { failed(messageOf(error)); }
+        if ("failed" in message) { failed("look-failed"); return; }
+        report.caught({
+          stuckMs: message.stuckMs, waitedMs: message.waitedMs, beganMsAgo: Number(process.hrtime.bigint() - message.moved) / 1e6, looks: message.looks,
+        });
       });
       // After the listeners: one for messages makes the worker hold the process again.
       worker.unref();
-    } catch (error) { failed(messageOf(error)); }
+    } catch { failed("worker-not-started"); }
   }
 
   beat(): void {

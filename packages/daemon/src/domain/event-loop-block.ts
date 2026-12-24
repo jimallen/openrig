@@ -5,14 +5,20 @@
 // Rules, owned here:
 //   - WHEN: a block is looked at once it has lasted noticeMs. Shorter blocks are common, so one of them is looked at per spacingMs; a block of alwaysMs always is. Never more than perHour of
 //     them in an hour, however many there are.
-//   - WHAT: function names and positions in the daemon own code, nothing else. A position elsewhere (a dependency, Node itself) is left out, its name kept.
+//   - WHAT: function names and places in the daemon own code, nothing else. All other code (a dependency, Node itself) is one fixed marker, without its name.
 //   - WHOSE: what ran after the block is not blamed. When the thread could not be looked at during it, the line says that it ended first, or was not in JavaScript.
-//   - a witness that fails is told of once, and the daemon goes on without it.
+//   - a block that cannot be recorded, or a witness that fails, is told of once and by a fixed reason: the text of an error may quote anything.
 import type { SlowOperationInstrumentation } from "./slow-op-recorder.js";
 import { instantOf, type Clock } from "./time-values.js";
 
-/** Where a function is written. The file is relative to the daemon own code; null, with its line, for code that is not the daemon. */
-export interface CodePosition { readonly name: string; readonly file: string | null; readonly line: number | null }
+/** A function in the code of the daemon and where it is written, relative to that code. */
+export interface CodePosition { readonly name: string; readonly file: string; readonly line: number }
+/** Any run of calls in code that is not the code of the daemon. */
+export const OUTSIDE = "(outside the daemon)";
+export type Call = CodePosition | typeof OUTSIDE;
+
+/** Why a block is not recorded. */
+export type NotRecorded = "worker-not-started" | "worker-error" | "worker-ended" | "message-unreadable" | "look-failed" | "record-failed" | "record-refused";
 
 export interface CaughtBlock {
   /** How long the thread had been stuck when the witness noticed, and how long the witness then waited for its first look. */
@@ -21,7 +27,7 @@ export interface CaughtBlock {
   /** How long ago the thread was last seen moving, at the time of this report. */
   readonly beganMsAgo: number;
   /** The calls the thread was in at each look during the block, outermost first. */
-  readonly looks: readonly (readonly CodePosition[])[];
+  readonly looks: readonly (readonly Call[])[];
 }
 
 export interface BlockRule { readonly noticeMs: number; readonly alwaysMs: number; readonly spacingMs: number; readonly perHour: number; readonly looks: number; readonly lookEveryMs: number }
@@ -31,7 +37,7 @@ export interface BlockReport {
   /** Told of each block looked at, once the thread is free again. */
   caught(block: CaughtBlock): void;
   /** The witness has stopped for good. */
-  failed(reason: string): void;
+  failed(reason: NotRecorded): void;
 }
 
 /** Outbound port: watches the main thread from outside it. */
@@ -59,9 +65,10 @@ export const CALLS_MAX_CHARS = 600;
 const PLAIN_NAME = /^[\w$.#<> -]{1,60}$/;
 const PLAIN_FILE = /^[\w./-]{1,90}$/;
 
-function positionText({ name, file, line }: CodePosition): string {
-  const shown = PLAIN_NAME.test(name) ? name : "(anonymous)";
-  return file !== null && line !== null && PLAIN_FILE.test(file) ? shown + " " + file + ":" + String(line) : shown;
+function callText(call: Call): string {
+  if (call === OUTSIDE) return OUTSIDE;
+  const shown = PLAIN_NAME.test(call.name) ? call.name : "(anonymous)";
+  return PLAIN_FILE.test(call.file) ? shown + " " + call.file + ":" + String(call.line) : shown;
 }
 
 /** The calls that at least half of the looks agree on, outermost first, each with the looks it was in. The middle is left out when the line is long: the first calls
@@ -70,11 +77,11 @@ export function commonCalls(looks: CaughtBlock["looks"]): string[] {
   const texts: string[] = [];
   let agreeing = looks;
   for (let depth = 0; ; depth += 1) {
-    const byCall: Map<string, (readonly CodePosition[])[]> = new Map();
+    const byCall: Map<string, (readonly Call[])[]> = new Map();
     for (const calls of agreeing) {
       const at = calls[depth];
       if (at === undefined) continue;
-      const text = positionText(at);
+      const text = callText(at);
       byCall.set(text, [...(byCall.get(text) ?? []), calls]);
     }
     const [most] = [...byCall].sort(([, a], [, b]) => b.length - a.length);
@@ -101,7 +108,7 @@ export interface EventLoopBlockRecorderDeps {
 
 export class EventLoopBlockRecorder {
   private readonly deps: EventLoopBlockRecorderDeps;
-  private failureTold = false;
+  private told = false;
 
   constructor(deps: EventLoopBlockRecorderDeps) {
     this.deps = deps;
@@ -120,9 +127,10 @@ export class EventLoopBlockRecorder {
   }
 
   private caught(block: CaughtBlock): void {
+    let taken: boolean | undefined;
     try {
       const heldBy = holderOf(block);
-      this.deps.sink.recordDiagnostic?.({
+      taken = this.deps.sink.recordDiagnostic?.({
         schema: "openrig.event-loop-block/v1",
         phase: "event_loop_block",
         began: instantOf(new Date(Date.parse(this.deps.clock.now()) - block.beganMsAgo)),
@@ -132,14 +140,17 @@ export class EventLoopBlockRecorder {
         heldBy,
         calls: heldBy === "javascript" ? commonCalls(block.looks) : [],
       });
-    } catch (error) {
-      this.failed(error instanceof Error ? error.message : String(error));
+    } catch {
+      this.failed("record-failed");
+      return;
     }
+    // The writer is closed or lost, has too much waiting, or found the record too long.
+    if (taken !== true) this.failed("record-refused");
   }
 
-  private failed(reason: string): void {
-    if (this.failureTold) return;
-    this.failureTold = true;
-    this.deps.log("[event-loop-block] what blocks the daemon can no longer be recorded: " + reason + ". The daemon itself is not affected.");
+  private failed(reason: NotRecorded): void {
+    if (this.told) return;
+    this.told = true;
+    this.deps.log("[event-loop-block] what blocks the daemon is not being recorded (" + reason + "). This is said once; the daemon itself is not affected.");
   }
 }

@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NodeLoopBlockWitness } from "../src/adapters/node-loop-block-witness.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import {
-  BLOCK_RULE, CALLS_MAX_CHARS, commonCalls, EventLoopBlockRecorder, holderOf, type BlockReport, type CaughtBlock, type CodePosition, type LoopBlockWitness,
+  BLOCK_RULE, CALLS_MAX_CHARS, commonCalls, EventLoopBlockRecorder, holderOf, OUTSIDE, type BlockReport, type Call, type CaughtBlock, type CodePosition, type LoopBlockWitness,
 } from "../src/domain/event-loop-block.js";
 import { runSyncSite } from "../src/domain/sync-site-wrap.js";
 import { createDaemon } from "../src/startup.js";
@@ -27,6 +27,9 @@ function readsEveryQueueRow(untilMs: number, typed: string): number {
   while (performance.now() < end) seen += JSON.stringify({ typed, seen }).length;
   return seen;
 }
+
+/** The one line the log gets, for one of the fixed reasons. */
+const said = (reason: string): string => `[event-loop-block] what blocks the daemon is not being recorded (${reason}). This is said once; the daemon itself is not affected.`;
 
 interface Watched { readonly records: Record<string, unknown>[]; readonly lines: string[]; readonly recorder: EventLoopBlockRecorder; readonly free: () => Promise<void> }
 const open: Watched[] = [];
@@ -111,20 +114,19 @@ describe("a real block of the main thread", () => {
 });
 
 describe("a witness that fails", () => {
+  // What went wrong inside may quote anything, so only one of a fixed set of reasons is said, never the text of an error.
   it.each([
-    ["throws", "throw new Error(\"no inspector here\");", "no inspector here"],
-    ["ends by itself", "process.exit(0);", "its thread ended (0)"],
-    ["cannot be parsed", "this is not a program", "Unexpected identifier"],
-    ["reports that it failed", "require(\"node:worker_threads\").parentPort.postMessage({ failed: \"refused\" }); setInterval(() => undefined, 1000);", "refused"],
-  ])("because its program %s is said once in the log, and the daemon goes on", async (_name, workerSource, reason) => {
+    ["throws", "throw new Error(" + JSON.stringify(SECRET) + ");", "worker-error"],
+    ["ends by itself", "process.exit(0);", "worker-ended"],
+    ["cannot be parsed", "this is not a program " + SECRET, "worker-error"],
+    ["reports that it failed", "require(\"node:worker_threads\").parentPort.postMessage({ failed: " + JSON.stringify(SECRET) + " }); setInterval(() => undefined, 1000);", "look-failed"],
+  ])("because its program %s is said once in the log by a fixed reason, and the daemon goes on", async (_name, workerSource, reason) => {
     const { records, lines, recorder, free } = await watched({ workerSource });
     recorder.beat();
     await free();
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain(reason);
+    expect(lines).toEqual([said(reason)]);
     expect(records).toEqual([]);
   });
-
   const BLOCK = "const end = Date.now() + 2500; while (Date.now() < end) JSON.stringify({ end });";
   it.each([
     ["has nothing left to do", "setTimeout(() => console.log(\"done\"), 500);"],
@@ -146,7 +148,7 @@ describe("a witness that fails", () => {
   }, 20_000);
 });
 
-const at = (name: string, file: string | null = "domain/x.js", line: number | null = 7): CodePosition => ({ name, file, line });
+const at = (name: string, file = "domain/x.js", line = 7): CodePosition => ({ name, file, line });
 const looks = (...lines: string[]): CodePosition[][] => lines.map((line) => line.split(" ").map((name) => at(name)));
 const block = (over: Partial<CaughtBlock>): CaughtBlock => ({ stuckMs: 1_050, waitedMs: 80, beganMsAgo: 2_000, looks: looks("a", "a"), ...over });
 
@@ -174,8 +176,8 @@ describe("what the looks say", () => {
   });
 
   it("shows no name or file that is not plain code", () => {
-    const line = [at("a name: " + SECRET + " \"quoted\""), at("ok", "someone/ñ.js"), at("elsewhere", null, null)];
-    expect(commonCalls([line, line])).toEqual(["(anonymous) domain/x.js:7 2/2", "ok 2/2", "elsewhere 2/2"]);
+    const line: Call[] = [at("a name: " + SECRET + " \"quoted\""), at("ok", "someone/ñ.js"), OUTSIDE];
+    expect(commonCalls([line, line])).toEqual(["(anonymous) domain/x.js:7 2/2", "ok 2/2", "(outside the daemon) 2/2"]);
   });
 });
 
@@ -194,28 +196,45 @@ async function quick(rule: Partial<typeof BLOCK_RULE>, options: ConstructorParam
 }
 
 describe("what leaves the worker", () => {
+  it("is a fixed marker, not a name, when no code of the daemon is running", async () => {
+    const { sent, caught, witness } = await quick({}, { codeRoot: path.join(HERE, "helpers") });
+    readsEveryQueueRow(1_200, SECRET);
+    await delay(300);
+    await witness.stop();
+    // The last one is the block made here; a hiccup of a busy host may have been one before it.
+    expect((sent().at(-1) as { looks: unknown }).looks).toEqual(Array.from({ length: BLOCK_RULE.looks }, () => [OUTSIDE]));
+    expect(commonCalls(must(caught.at(-1)).looks)).toEqual([OUTSIDE + " 5/5"]);
+  }, 15_000);
+
   it.each([["the folder of these tests", HERE], ["the whole repository", path.resolve(HERE, "../../..")]])("is names and places in the code of the daemon only, when that is %s", async (_name, codeRoot) => {
     const { sent, witness } = await quick({}, { codeRoot });
     // Called through the test runner (a dependency) and through a file beside the folder of these tests.
     vi.fn((typed: string) => runSyncSite("test", () => readsEveryQueueRow(1_200, typed)))(SECRET);
     await delay(300);
     await witness.stop();
-    expect(sent()).toHaveLength(1);
-    const message = sent()[0] as { looks: Record<string, unknown>[][] };
-    expect(Object.keys(message).sort()).toEqual(["looks", "moved", "stuckMs", "waitedMs"]);
+    const messages = sent() as { looks: (string | Record<string, unknown>)[][] }[];
+    for (const each of messages) expect(Object.keys(each).sort()).toEqual(["looks", "moved", "stuckMs", "waitedMs"]);
+    // The last one is the block made here; a hiccup of a busy host may have been one before it, and no more of it may leave.
+    const message = must(messages.at(-1));
     expect(message.looks).toHaveLength(BLOCK_RULE.looks);
-    const frames = message.looks.flat();
-    for (const frame of frames) {
-      expect(Object.keys(frame).sort()).toEqual(["file", "line", "name"]);
-      expect(typeof frame["name"]).toBe("string");
-      if (frame["file"] === null) expect(frame["line"]).toBeNull();
-      else expect(frame["file"]).toMatch(/^(packages\/daemon\/(test|src)\/)?[\w/-]+(\.test)?\.ts$/);
+    for (const calls of messages.flatMap(({ looks }) => looks)) {
+      for (const call of calls) {
+        // Code that is not the code of the daemon is one fixed marker: no name, no place.
+        if (typeof call === "string") { expect(call).toBe(OUTSIDE); continue; }
+        expect(Object.keys(call).sort()).toEqual(["file", "line", "name"]);
+        expect(typeof call["name"]).toBe("string");
+        expect(call["file"]).toMatch(/^(packages\/daemon\/(test|src)\/)?[\w/-]+(\.test)?\.ts$/);
+        expect(call["line"]).toBeGreaterThan(0);
+      }
+      expect(calls.some((call, i) => call === OUTSIDE && calls[i + 1] === OUTSIDE)).toBe(false);
+      expect(calls.at(-1) === OUTSIDE || typeof calls.at(-1) === "object").toBe(true);
     }
-    const beside = frames.find((frame) => frame["name"] === "runSyncSite");
-    expect(beside?.["file"]).toBe(codeRoot === HERE ? null : "packages/daemon/src/domain/sync-site-wrap.ts");
-    expect(frames.some((frame) => frame["file"] === null)).toBe(true);
-    expect(frames.some((frame) => frame["name"] === "readsEveryQueueRow" && frame["file"] !== null)).toBe(true);
-    expect(JSON.stringify(message.looks)).not.toContain(SECRET);
+    for (const calls of message.looks) expect(calls).toContain(OUTSIDE);
+    const named = message.looks.flat().filter((call) => typeof call !== "string");
+    expect(named.some((call) => call["name"] === "readsEveryQueueRow")).toBe(true);
+    // The file beside the root is code of the daemon only when the root holds it.
+    expect(named.some((call) => call["name"] === "runSyncSite")).toBe(codeRoot !== HERE);
+    expect(JSON.stringify(messages.map(({ looks }) => looks))).not.toContain(SECRET);
   }, 15_000);
 });
 
@@ -233,7 +252,7 @@ describe("how often the main thread is looked at", () => {
     await witness.stop();
     expect(caught.length).toBeGreaterThan(0);
     // One look may come between the end of the block and the next beat; holderOf does not rest on one.
-    for (const { looks } of caught) expect(looks.filter((calls) => !calls.some(({ name }) => name === "readsEveryQueueRow")).length).toBeLessThanOrEqual(1);
+    for (const { looks } of caught) expect(looks.filter((calls) => !calls.some((call) => call !== OUTSIDE && call.name === "readsEveryQueueRow")).length).toBeLessThanOrEqual(1);
   }, 15_000);
 
   it("is five times in a block that lasts at least a second, sixty blocks an hour", () => {
@@ -253,9 +272,9 @@ describe("the main thread is never left standing", () => {
 
   // Each worker dies while the thread stands still: what it does replaces letting the thread go on.
   it.each([
-    ["throws", "setImmediate(() => { throw new Error(\"died in a look\"); }); return;", "died in a look"],
-    ["exits", "process.exit(3);", "its thread ended (3)"],
-    ["runs out of memory", "const kept = []; for (;;) kept.push(new Array(100_000).fill(1.5));", "memory"],
+    ["throws", "setImmediate(() => { throw new Error(\"died in a look\"); }); return;", "worker-error"],
+    ["exits", "process.exit(3);", "worker-ended"],
+    ["runs out of memory", "const kept = []; for (;;) kept.push(new Array(100_000).fill(1.5));", "worker-error"],
     ["loses its session", "session.disconnect(); return;", null],
   ])("when the worker %s with the thread standing still", async (_name, dies, reason) => {
     const { caught, failed, witness } = await quick({}, { codeRoot: HERE, workerSource: program.replace(LET_GO, dies) });
@@ -265,32 +284,46 @@ describe("the main thread is never left standing", () => {
     expect(performance.now() - started).toBeLessThan(2_500);
     await delay(300);
     expect(caught).toEqual([]);
-    if (reason !== null) { expect(failed).toHaveLength(1); expect(failed[0]).toContain(reason); }
+    expect(failed).toEqual(reason === null ? [] : [reason]);
     await witness.stop();
   }, 15_000);
 
   it("and an error while a look is read is a failure of the witness, told of once", async () => {
-    const { caught, failed } = await quick({}, { codeRoot: HERE, workerSource: program.replace("look.resolve(during);", "throw new Error(\"unreadable look\");") });
+    const { sent, caught, failed } = await quick({}, { codeRoot: HERE, workerSource: program.replace("look.resolve(during);", "throw new Error(" + JSON.stringify(SECRET) + ");") });
     readsEveryQueueRow(1_000, SECRET);
     await delay(300);
     readsEveryQueueRow(1_000, SECRET);
     await delay(300);
-    expect([caught, failed]).toEqual([[], ["unreadable look"]]);
+    expect([sent(), caught, failed]).toEqual([[{ failed: true }], [], ["look-failed"]]);
   }, 15_000);
 });
 
 describe("the recorder", () => {
-  it("tells of a failure once, also when the record itself fails, and never throws into the witness", () => {
+  function recorderOver(recordDiagnostic: (record: Record<string, unknown>) => boolean) {
     const lines: string[] = [];
     const reports: BlockReport[] = [];
     const witness: LoopBlockWitness = { watch: (rule, given) => { expect(rule).toBe(BLOCK_RULE); reports.push(given); }, beat: () => undefined, stop: () => Promise.resolve() };
-    new EventLoopBlockRecorder({ witness, clock: systemClock, log: (line) => { lines.push(line); }, sink: { recordDiagnostic: () => { throw new Error("disk full"); } } }).start();
-    const given = must(reports[0]);
-    given.caught(block({}));
-    given.caught(block({}));
-    given.failed("later");
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("disk full");
+    new EventLoopBlockRecorder({ witness, clock: systemClock, log: (line) => { lines.push(line); }, sink: { recordDiagnostic } }).start();
+    return { lines, report: must(reports[0]) };
+  }
+
+  // The writer answers false when it is closed or lost, has too much waiting, or finds the record too long.
+  it.each([
+    ["is refused", () => false, "record-refused"],
+    ["throws", () => { throw new Error(SECRET); }, "record-failed"],
+  ])("says once, by a fixed reason, that a block was not recorded when the write %s", (_name, recordDiagnostic, reason) => {
+    const { lines, report } = recorderOver(recordDiagnostic);
+    report.caught(block({}));
+    report.caught(block({}));
+    report.failed("worker-ended");
+    expect(lines).toEqual([said(reason)]);
+  });
+
+  it("says nothing while its records are taken", () => {
+    const taken: Record<string, unknown>[] = [];
+    const { lines, report } = recorderOver((record) => { taken.push(record); return true; });
+    report.caught(block({}));
+    expect([taken.length, lines]).toEqual([1, []]);
   });
 });
 
@@ -324,13 +357,14 @@ describe("the daemon", () => {
     await delay(2_000);
     expect(records.filter((record) => record["phase"] === "event_loop_block")).toEqual([]);
     const began = Date.now();
-    readsEveryQueueRow(4_000, SECRET);
+    // A function of the daemon that is kept waiting by what it calls.
+    runSyncSite("test", () => readsEveryQueueRow(4_000, SECRET));
     await delay(900);
     const blocks = records.filter((record) => record["phase"] === "event_loop_block");
     expect(blocks).toHaveLength(1);
     // The tick of the monitor is every 250 ms, so the thread was seen moving no longer ago than that.
     expect(Math.abs(Date.parse(String(must(blocks[0])["began"])) - began)).toBeLessThan(600);
-    expect((must(blocks[0])["calls"] as string[]).join("\n")).toContain("readsEveryQueueRow");
+    expect((must(blocks[0])["calls"] as string[]).join("\n")).toMatch(/runSyncSite domain\/sync-site-wrap\.ts:\d+ 5\/5\n\(outside the daemon\) 5\/5$/);
     expect(JSON.stringify(blocks)).not.toContain(SECRET);
     await daemon.deps.eventLoopBlockRecorder?.stop();
     daemon.eventLoopMonitor.stop();

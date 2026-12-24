@@ -66,12 +66,16 @@ on a starved one. When the main thread is free again, one line with `phase: even
   looked at twice).
 - `calls`, for `javascript`: the calls that at least half of the looks agree on, outermost first. Each is a
   function name, the file and line it is written at in the code of the daemon, and the looks it was in (`5/5`).
-  `...` stands for calls left out in the middle.
+  `...` stands for calls left out in the middle, and `(outside the daemon)` for any run of calls in code that is
+  not the code of the daemon: a dependency, or Node itself.
 
 A block of 3 s or more is always looked at; of shorter ones, one a minute; never more than 60 blocks an hour. The looks cover about 200 ms, not the whole
 block. Beginning them lengthened a block by 60 to 90 ms on Linux with Node 24.
-The line holds no arguments, no values, and no paths outside the code of the daemon. If the second thread fails,
-the daemon log says so once and the daemon goes on without it.
+The line holds no arguments, no values, and no names or paths outside the code of the daemon. If a block cannot be
+recorded, the daemon log says so once, with one of these reasons and never the text of an error: `worker-not-started`,
+`worker-error`, `worker-ended`, `message-unreadable`, `look-failed` (the second thread has stopped; blocks are not
+recorded until the daemon restarts), `record-refused` or `record-failed` (this record was lost; the next ones are
+still tried).
 
 Diagnostic limits: 128 admitted requests per monotonic minute, 128 active traces,
 16 distinct phases per trace, 60-second observation lifetime, 40 recent ticks,
