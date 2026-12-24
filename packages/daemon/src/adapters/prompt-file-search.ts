@@ -85,17 +85,61 @@ export function searchPromptFile<Findings>(path: string, format: PromptFileForma
   } catch { return null; } finally { fs.closeSync(fd); }
 }
 
-/** The same answer, with the daemon free between two pieces. What the caller knew before may have changed by the time it comes. */
-export async function searchPromptFileInPieces<Findings>(path: string, format: PromptFileFormat<Findings>): Promise<Findings | null> {
+/** Which file a path names and in what state: any write to it, and any other file in its place, gives another. */
+function stateOf(stat: fs.BigIntStats): string {
+  return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join("/");
+}
+
+const MISSING = "missing";
+
+function stateAt(path: string): string {
+  try { return stateOf(fs.statSync(path, { bigint: true })); } catch (err) { return isMissing(err) ? MISSING : "unreadable"; }
+}
+
+interface ReadInPieces<Findings> {
+  readonly found: Findings | null;
+  /** The state of the file before its first byte was read. */
+  readonly state: string;
+}
+
+async function readInPieces<Findings>(path: string, format: PromptFileFormat<Findings>): Promise<ReadInPieces<Findings>> {
   let file: fs.promises.FileHandle;
-  try { file = await fs.promises.open(path, "r"); } catch (err) { return isMissing(err) ? format.nothing() : null; }
+  try { file = await fs.promises.open(path, "r"); } catch (err) { return isMissing(err) ? { found: format.nothing(), state: MISSING } : { found: null, state: "unreadable" }; }
   try {
+    const stat = await file.stat({ bigint: true });
+    if (!stat.isFile()) return { found: null, state: "unreadable" };
     const search = new PromptFileSearch(format);
     const buffer = Buffer.allocUnsafe(PIECE_BYTES);
-    for (;;) {
-      const { bytesRead } = await file.read(buffer, 0, PIECE_BYTES, null);
-      if (bytesRead === 0) return search.end();
+    // No further than the size it had: more than that is a change, and a file that grows as fast as it is read would have no end.
+    let left = Number(stat.size);
+    while (left > 0) {
+      const { bytesRead } = await file.read(buffer, 0, Math.min(PIECE_BYTES, left), null);
+      if (bytesRead === 0) break;
+      left -= bytesRead;
       search.take(buffer.subarray(0, bytesRead));
     }
-  } catch { return null; } finally { await file.close(); }
+    return { found: search.end(), state: stateOf(stat) };
+  } catch { return { found: null, state: "unreadable" }; } finally { await file.close(); }
 }
+
+/** How often files that changed under the reading are read in pieces again, before they are read in one go. */
+const READS_IN_PIECES = 3;
+
+/** What each file holds, with the daemon free between two pieces. Others run in between, the agent that writes the file among them, so the answer counts
+ *  only when every path still names the same file, unwritten since its first byte was read (review-370b F1). Otherwise the files are read again, the last
+ *  time in one go, so that an agent that keeps writing does not keep the answer away. `changing`: they changed even then, and nothing can be said.
+ *  The states are compared last and without a pause: what is returned held when it was returned. A caller that pauses after that has to ask again. */
+export async function searchPromptFilesInPieces<Findings>(paths: readonly string[], format: PromptFileFormat<Findings>): Promise<(Findings | null)[] | "changing"> {
+  for (let attempt = 0; attempt < READS_IN_PIECES; attempt += 1) {
+    const reads: ReadInPieces<Findings>[] = [];
+    for (const path of paths) reads.push(await readInPieces(path, format));
+    // A file that could not be read says nothing, whatever became of it.
+    if (paths.every((path, index) => reads[index]?.found === null || reads[index]?.state === stateAt(path))) return reads.map((read) => read.found);
+  }
+  const before = paths.map(stateAt);
+  const found = paths.map((path) => searchPromptFile(path, format));
+  return paths.every((path, index) => found[index] === null || before[index] === stateAt(path)) ? found : "changing";
+}
+
+/** Yes or no; null when a file could not be read, `changing` when it was written faster than it could be read. The last two prove nothing. */
+export type PromptFileAnswer = boolean | null | "changing";

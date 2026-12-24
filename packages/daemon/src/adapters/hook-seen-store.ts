@@ -18,7 +18,7 @@ import {
   SEEN_RETENTION_MS,
   type SeenRetentionPolicy,
 } from "../domain/seat-messaging/seen-retention.js";
-import { searchPromptFile, searchPromptFileInPieces, type PromptFileFormat } from "./prompt-file-search.js";
+import { searchPromptFile, searchPromptFilesInPieces, type PromptFileAnswer, type PromptFileFormat } from "./prompt-file-search.js";
 import { promptMarkers as markersOfPrompt, seatMarkerKey, type SeatMarker } from "./seat-gate-marker.js";
 import type { NativeSeatGate } from "../domain/claude-native-inbox.js";
 import type { Clock } from "../domain/time-values.js";
@@ -310,8 +310,9 @@ export function transcriptHasPrompt(path: string, needle: string): boolean | nul
 }
 
 /** The same answer for a caller that can wait: the daemon answers others while a long transcript is read. */
-export async function transcriptHasPromptInPieces(path: string, needle: string): Promise<boolean | null> {
-  return holdsPrompt(await searchPromptFileInPieces(path, CLAUDE_PROMPTS), needle);
+export async function transcriptHasPromptInPieces(path: string, needle: string): Promise<PromptFileAnswer> {
+  const found = await searchPromptFilesInPieces([path], CLAUDE_PROMPTS);
+  return found === "changing" ? found : holdsPrompt(found[0] ?? null, needle);
 }
 
 export interface SeenReconcile { received: SeatMarker[]; cleared: SeatMarker[]; unsettled: SeatMarker[]; pruned?: SeatMarker[] }

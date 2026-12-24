@@ -11,7 +11,7 @@ import type { MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import type { Clock } from "../domain/time-values.js";
 import { hookSeatGate } from "./hook-seat-gate.js";
 import { holdsPrompt, reconcileSeen, type HookSeenStore, type SeenReconcile, type SeenRetentionPolicy } from "./hook-seen-store.js";
-import { searchPromptFile, searchPromptFileInPieces, type PromptFileFormat } from "./prompt-file-search.js";
+import { searchPromptFile, searchPromptFilesInPieces, type PromptFileFormat } from "./prompt-file-search.js";
 import { promptMarkers, seatMarkerKey, type SeatMarker } from "./seat-gate-marker.js";
 
 /** The texts of a rollout line that is a message of this role. A torn line does not parse, and holds none. */
@@ -67,8 +67,15 @@ export interface CodexSeatGateDeps {
 export function codexSeatGate(deps: CodexSeatGateDeps): SeatGate {
   return hookSeatGate({
     store: deps.store, nonceOf: deps.nonceOf,
-    fileIncludes: async (path, needle) => holdsPrompt(await searchPromptFileInPieces(path, CODEX_PROMPTS), needle),
-    bodyOnFile: async (path, sha) => (await searchPromptFileInPieces(path, CODEX_BODIES))?.has(sha) ?? null,
+    fileIncludes: async (path, needle) => {
+      const found = await searchPromptFilesInPieces([path], CODEX_PROMPTS);
+      return found === "changing" ? found : holdsPrompt(found[0] ?? null, needle);
+    },
+    bodyOnFile: async (paths, sha) => {
+      const found = await searchPromptFilesInPieces(paths, CODEX_BODIES);
+      if (found === "changing") return found;
+      return found.some((bodies) => bodies?.has(sha)) || (found.includes(null) ? null : false);
+    },
     bodyGraceMs: deps.bodyGraceMs, clock: deps.clock, maxResends: deps.maxResends,
     transcriptsOf: (seat) => { const path = deps.rolloutPathOf(seat); return path === null ? [] : [path]; },
   });

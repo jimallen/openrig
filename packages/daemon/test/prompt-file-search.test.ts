@@ -98,6 +98,25 @@ describe("a gate lookup in a long conversation lets the daemon answer others whi
   }
 });
 
+/** Runs `act` after a piece was read and before the reader gets it, the first `times` times. */
+async function betweenPieces<T>(act: () => void, times: number, run: () => Promise<T>): Promise<T> {
+  const probe = await fs.promises.open(home, "r");
+  const handles = Object.getPrototypeOf(probe) as { read: (...args: unknown[]) => Promise<unknown> };
+  await probe.close();
+  const real = handles.read;
+  let left = times;
+  const spy = vi.spyOn(handles, "read").mockImplementation(async function read(this: unknown, ...args: unknown[]) {
+    const piece = await Reflect.apply(real, this, args);
+    if (left > 0) { left -= 1; act(); }
+    return piece;
+  });
+  try {
+    const result = await run();
+    expect(left, "the file was read in fewer pieces than it changed").toBe(0);
+    return result;
+  } finally { spy.mockRestore(); }
+}
+
 interface Format {
   readonly name: string;
   readonly line: (id: string) => string;
@@ -207,6 +226,61 @@ for (const format of FORMATS) {
       await expectHolds("m-1");
     });
 
+    // review-370b F1: the file changes after its first piece was read, and the marker asked for is in that piece, before or after.
+    const rest = `${filler(2 * 1024 * 1024)}\n`;
+    const WHOLE_SECOND = 1_000_000_000;  // so that it can be set back exactly
+    const changes: readonly (readonly [string, (text: string) => void])[] = [
+      ["another file takes its place", (text) => { fs.writeFileSync(path.join(home, "next"), text); fs.renameSync(path.join(home, "next"), file); }],
+      ["it is emptied and written again, no longer than it was", (text) => { fs.truncateSync(file, 0); fs.writeFileSync(file, text); }],
+      ["it is emptied and written again, longer", (text) => { fs.truncateSync(file, 0); fs.writeFileSync(file, text + rest); }],
+      ["it is written again and its time set back", (text) => { fs.writeFileSync(file, text); fs.utimesSync(file, WHOLE_SECOND, WHOLE_SECOND); }],
+    ];
+    for (const [name, change] of changes) {
+      it(`between two pieces ${name}: the answer is of what it holds then`, async () => {
+        for (const [asked, expected] of [["m-1", format.missing], ["m-2", format.found]] as const) {
+          fs.writeFileSync(file, lines("m-1") + rest);
+          fs.utimesSync(file, WHOLE_SECOND, WHOLE_SECOND);
+          expect(await betweenPieces(() => { change(lines("m-2") + rest); }, 1, () => format.decide(file, asked)), asked).toBe(expected);
+        }
+      });
+    }
+
+    it("between two pieces it is deleted: it holds nothing", async () => {
+      fs.writeFileSync(file, lines("m-1") + rest);
+      expect(await betweenPieces(() => { fs.rmSync(file); }, 1, () => format.decide(file, "m-1"))).toBe(format.missing);
+    });
+
+    it("it is written during every read in pieces: it is read in one go, and answered", async () => {
+      fs.writeFileSync(file, lines("m-1") + rest);
+      const append = (): void => { fs.appendFileSync(file, lines("m-3")); };
+      const inOneGo = vi.spyOn(fs, "openSync");
+      try {
+        // Three reads of three pieces each, written after every piece.
+        expect(await betweenPieces(append, 9, () => format.decide(file, "m-1"))).toBe(format.found);
+        expect(await betweenPieces(append, 9, () => format.decide(file, "m-2"))).toBe(format.missing);
+        expect(inOneGo.mock.calls.filter(([target]) => target === file)).toHaveLength(2);
+      } finally { inOneGo.mockRestore(); }
+    });
+
+    it("it is written during the first two reads in pieces: the third answers, and nothing is read in one go", async () => {
+      fs.writeFileSync(file, lines("m-1") + rest);
+      const inOneGo = vi.spyOn(fs, "openSync");
+      try {
+        expect(await betweenPieces(() => { fs.appendFileSync(file, lines("m-3")); }, 6, () => format.decide(file, "m-1"))).toBe(format.found);
+        expect(inOneGo.mock.calls.filter(([target]) => target === file)).toHaveLength(0);
+      } finally { inOneGo.mockRestore(); }
+    });
+
+    it("it changes even while it is read in one go: neither seen nor not seen", async () => {
+      fs.writeFileSync(file, lines("m-1") + rest);
+      const append = (): void => { fs.appendFileSync(file, lines("m-3")); };
+      const realOpen = fs.openSync;
+      const spy = vi.spyOn(fs, "openSync").mockImplementation((target, flags, mode) => { if (target === file && flags === "r") append(); return realOpen(target, flags, mode); });
+      try {
+        for (const id of ["m-1", "m-2"]) expect(await betweenPieces(append, 9, () => format.decide(file, id)), id).toBe("unavailable");
+      } finally { spy.mockRestore(); }
+    });
+
     it("a record lies across two pieces, wherever they meet", async () => {
       const piece = 1024 * 1024;
       const record = Buffer.byteLength(lines("m-1"));
@@ -250,6 +324,49 @@ describe("what changed while the file was read", () => {
     const gate = gateDuring(() => { write({ recordedAt: "1999-01-02T00:00:00.000Z" }); });
     expect(await gate.lookup(SEAT, messageId("m-1"))).toEqual({ kind: "unavailable", cause: "body_unconfirmed" });
     expect([fs.existsSync(seenFile("m-1")), storeOf().resentOf(SEAT, { id: "m-1", nonce: NONCE })]).toEqual([true, 0]);
+  });
+
+  it("the seat moved to another conversation, or the message to another nonce: neither seen nor not seen, and nothing is cleared", async () => {
+    write({});
+    for (const fresh of [false, true]) {
+      if (fresh) fs.rmSync(seenFile("m-1"));
+      for (const moved of ["conversation", "nonce"]) {
+        for (const answer of [true, false]) {
+          let now = "before";
+          const look = (): Promise<boolean> => { now = "after"; return Promise.resolve(answer); };
+          const gate = hookSeatGate({ store: storeOf(), clock: systemClock, fileIncludes: look, bodyOnFile: look,
+            nonceOf: () => (moved === "nonce" && now === "after" ? "b".repeat(32) : NONCE),
+            transcriptsOf: () => [path.join(home, moved === "conversation" ? now : "same")] });
+          expect(await gate.lookup(SEAT, messageId("m-1")), `${moved}, ${String(answer)}`).toEqual({ kind: "unavailable", cause: "transcript_changed" });
+          expect(fs.existsSync(seenFile("m-1"))).toBe(!fresh);
+        }
+      }
+    }
+  });
+
+  it("the files changed as fast as they were read: neither seen nor not seen, however old the record, and nothing is cleared", async () => {
+    for (const recorded of [true, false]) {
+      if (recorded) write({});
+      else fs.rmSync(seenFile("m-1"));
+      const look = () => Promise.resolve("changing" as const);
+      const gate = hookSeatGate({ store: storeOf(), nonceOf: () => NONCE, transcriptsOf: () => [path.join(home, "t.jsonl")], fileIncludes: look, bodyOnFile: look, clock: systemClock });
+      expect(await gate.lookup(SEAT, messageId("m-1"))).toEqual({ kind: "unavailable", cause: "transcript_changed" });
+      expect([fs.existsSync(seenFile("m-1")), storeOf().resentOf(SEAT, { id: "m-1", nonce: NONCE })]).toEqual([recorded, 0]);
+    }
+  });
+
+  it("a long message is looked for in two files, and the first gets its text while the second is read: it is seen", async () => {
+    const rollout = path.join(home, "rollout.jsonl");
+    const other = path.join(home, "other.jsonl");
+    for (const before of ["", undefined]) {
+      write({ transcriptPath: other });
+      if (fs.existsSync(rollout)) fs.rmSync(rollout);
+      if (before !== undefined) fs.writeFileSync(rollout, before);
+      fs.writeFileSync(other, `${filler(2 * 1024 * 1024)}\n`);
+      const answer = await betweenPieces(() => { fs.appendFileSync(rollout, `${codexLine("developer", bodyOf("m-1"))}\n`); }, 1, () => codexGate(rollout).lookup(SEAT, messageId("m-1")));
+      expect(answer.kind, before === undefined ? "it did not exist" : "it was empty").toBe("seen");
+      expect(fs.existsSync(seenFile("m-1"))).toBe(true);
+    }
   });
 
   it("two lookups at once send a lost text again once", async () => {

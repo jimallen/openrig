@@ -17,6 +17,7 @@ import { decideUnconfirmedBody } from "../domain/seat-messaging/unconfirmed-body
 export { BODY_GRACE_MS, MAX_UNCONFIRMED_RESENDS } from "../domain/seat-messaging/unconfirmed-body-policy.js";
 import { HOOK_GATE_VERSION } from "./hook-gate-version.js";
 import type { HookSeenStore, SeenRecord } from "./hook-seen-store.js";
+import type { PromptFileAnswer } from "./prompt-file-search.js";
 
 export interface HookSeatGateDeps {
   store: HookSeenStore;
@@ -24,10 +25,11 @@ export interface HookSeatGateDeps {
   nonceOf: (id: MessageId) => string | null;
   /** The files this seat's prompts land in, when known. */
   transcriptsOf: (seat: string) => string[];
-  /** null: the file could not be read, which proves nothing either way. A promise: a long file is read in pieces, with others served in between. */
-  fileIncludes: (path: string, needle: string) => Promise<boolean | null>;
-  /** Given, a record that names its text is believed only when this says the file holds it. null: the file cannot be read. Claude's gate gives none. */
-  bodyOnFile?: (path: string, bodySha256: string) => Promise<boolean | null>;
+  /** Whether the file holds this, as it is when the promise settles: a long file is read in pieces, with others served in between (prompt-file-search.ts). */
+  fileIncludes: (path: string, needle: string) => Promise<PromptFileAnswer>;
+  /** Given, a record that names its text is believed only when this says one of the files holds it. Asked of all files at once, so that none changes while
+   *  the next is read. The Claude gate gives none. */
+  bodyOnFile?: (paths: readonly string[], bodySha256: string) => Promise<PromptFileAnswer>;
   /** How long the agent's file may lag a record before the text is taken as lost. Default `BODY_GRACE_MS`. */
   bodyGraceMs?: number | undefined;
   clock: Clock;
@@ -35,19 +37,21 @@ export interface HookSeatGateDeps {
   maxResends?: number | undefined;
 }
 
+/** What was read is no longer so. Neither seen nor not seen: the next lookup decides. */
+const CHANGED: GateLookup = { kind: "unavailable", cause: "transcript_changed" };
+
 export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
-  /** null: the record stands. Otherwise what the gate says instead. */
-  const bodyUnconfirmed = async (seat: string, id: MessageId, nonce: string, record: SeenRecord): Promise<GateLookup | null> => {
+  /** null: the record stands. Otherwise what the gate says instead. `stillSo`: what the lookup set out from is still so. */
+  const bodyUnconfirmed = async (seat: string, id: MessageId, nonce: string, record: SeenRecord, stillSo: () => boolean): Promise<GateLookup | null> => {
     if (record.bodySha256 === undefined || record.durable || deps.bodyOnFile === undefined) return null;
     const paths = new Set(deps.transcriptsOf(seat));
     if (record.transcriptPath) paths.add(record.transcriptPath);
     if (paths.size === 0) return null;  // no file to look in: nothing can be told, and the record is all there is
-    let unreadable = false;
-    for (const path of paths) {
-      const held = await deps.bodyOnFile(path, record.bodySha256);
-      if (held === true) return null;
-      if (held === null) unreadable = true;
-    }
+    const held = await deps.bodyOnFile([...paths], record.bodySha256);
+    // Others ran while the files were read. From here to the end nothing pauses, so what is found now holds for what is done.
+    if (held === "changing" || !stillSo()) return CHANGED;
+    if (held === true) return null;
+    const unreadable = held === null;
     const marker = { id, nonce };
     const decision = decideUnconfirmedBody({
       evidence: unreadable ? "unreadable" : "missing",
@@ -55,7 +59,7 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
       resends: deps.store.resentOf(seat, marker), maxResends: deps.maxResends,
     });
     if (decision === "wait") return { kind: "unavailable", cause: unreadable ? "transcript_unreadable" : "body_unconfirmed" };
-    // Others ran while the file was read: what is done next is done to the record as it is now, not to one that was settled or replaced meanwhile.
+    // What is done next is done to the record as it is now, not to one that was settled or replaced meanwhile.
     const now = deps.store.read(seat, marker);
     if (now.kind === "seen" && now.record.durable) return null;
     if (now.kind !== "seen" || now.record.recordedAt !== record.recordedAt) return { kind: "unavailable", cause: "body_unconfirmed" };
@@ -72,8 +76,11 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
       if (deps.store.declaredVersion(seat) === null) return { kind: "unavailable", cause: "no_gate_declared" };
       const nonce = deps.nonceOf(row);
       if (nonce === null) return { kind: "not_seen" };
+      const setOutFrom = (): string => JSON.stringify([deps.store.declaredVersion(seat) !== null, deps.nonceOf(row), deps.transcriptsOf(seat)]);
+      const start = setOutFrom();
+      const stillSo = (): boolean => setOutFrom() === start;
       const recorded = async (record: SeenRecord): Promise<GateLookup> =>
-        await bodyUnconfirmed(seat, id, nonce, record) ?? { kind: "seen", record: { id, recordedAt: storedInstantOrNull(record.recordedAt), recordedAtText: record.recordedAt, nonce } };
+        await bodyUnconfirmed(seat, id, nonce, record, stillSo) ?? { kind: "seen", record: { id, recordedAt: storedInstantOrNull(record.recordedAt), recordedAtText: record.recordedAt, nonce } };
       const read = deps.store.read(seat, { id, nonce });
       if (read.kind === "seen") return recorded(read.record);
       if (read.kind === "unavailable") return read;
@@ -81,6 +88,8 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
       const needle = `[openrig-msg ${id}:${nonce}]`;
       for (const path of deps.transcriptsOf(seat)) {
         const included = await deps.fileIncludes(path, needle);
+        // The seat may have moved to another conversation meanwhile, or the message to another nonce: the answer would be to a question nobody asks now.
+        if (included === "changing" || !stillSo()) return CHANGED;
         if (included === null) return { kind: "unavailable", cause: "transcript_unreadable" };
         if (included) {
           const mtime = fs.statSync(path).mtime;

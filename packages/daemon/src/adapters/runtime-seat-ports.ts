@@ -10,6 +10,7 @@ import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
 import { hookSeatGate } from "./hook-seat-gate.js";
 import type { HookSeenStore } from "./hook-seen-store.js";
 import { piSeatGate } from "./seat-gate-readers.js";
+import type { PromptFileAnswer } from "./prompt-file-search.js";
 import type { SeatMarker } from "./seat-gate-marker.js";
 import { gateLogInFlight, seatGateLogPath } from "./seat-gate-store.js";
 import { ClaudeSeatHop, CodexSeatHop, PiSeatHop, type ForegroundGroupOf, type HcHopInput, type HopGuard, type HopRows } from "./seat-hops.js";
@@ -43,7 +44,7 @@ export interface RuntimeSeatPortsDeps {
   guard: HopGuard;
   /** Read late: the inbox is built after these ports. */
   inbox: () => Pick<ClaudeNativeInbox, "eligibility" | "writeToSeat" | "transcriptOf">;
-  fileIncludes: (path: string, needle: string) => Promise<boolean | null>;
+  fileIncludes: (path: string, needle: string) => Promise<PromptFileAnswer>;
   rolloutOf: (seat: string) => string | null;
   codexSocket?: CodexSeatServer;
   foregroundGroup?: ForegroundGroupOf;
