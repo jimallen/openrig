@@ -248,7 +248,7 @@ describe("a command line read only as far as it is needed is still split the sam
   it.each([
     ["claude --resume x", true], ["/opt/bin/claude", true], ["\"claude\" -p", true], ["", false],
     ["node /opt/bin/claude", true], ["node --no-warnings /opt/bin/claude", true], ["node -r ./a.cjs /opt/bin/claude", true], ["node --max-old-space-size=8 /opt/bin/claude", true],
-    ["bun run claude", true], ["python3.12 -u /opt/bin/claude", true], ["/bin/sh /shim/claude", true], ["bash -lc claude", true],
+    ["bun run claude", true], ["node run claude", false], ["python3 run claude", false], ["python3 -c claude", false], ["python3.12 -u /opt/bin/claude", true], ["/bin/sh /shim/claude", true], ["bash -lc claude", true],
     // Not the program, whatever else the line holds.
     ["swift-frontend -module-name claude a.swift", false], ["cc -D claude a.c", false], ["cc claude", false], ["env claude", false],
     ["node build.js claude", false], ["node build.js -D claude", false], ["bash build.sh claude", false], ["node -r /opt/bin/claude relay.js", false],
@@ -256,6 +256,28 @@ describe("a command line read only as far as it is needed is still split the sam
     ["node --title claude relay.js", false], ["node --max-old-space-size 8192 /opt/bin/claude", false],
   ])("%s runs claude: %s", (command, runs) => {
     expect(runsProgram(command, (word) => word.split("/").pop() === "claude")).toBe(runs);
+  });
+
+  // What bash 5.2, dash and zsh did with each form, asked of them with a stand-in named claude on the path (2026-12-24; -O, --norc and --rcfile are of bash alone).
+  it.each([
+    ["-c claude", true], ["-c -- claude", true], ["-c - claude", true], ["-c -x claude", true], ["-c +x claude", true], ["-c -o pipefail claude", true], ["-c claude x", true],
+    ["-xc claude", true], ["-lc claude", true], ["-ec claude", true], ["-cx claude", true], ["-e -c claude", true], ["+x -c claude", true], ["-o pipefail -c claude", true],
+    ["-euo pipefail -c claude", true], ["-O extglob -c claude", true], ["--norc -c claude", true], ["--rcfile /dev/null -c claude", true],
+    ["/shim/claude", true], ["-- /shim/claude", true], ["- claude", true], ["-x /shim/claude", true], ["-o pipefail /shim/claude", true], ["-O extglob /shim/claude", true],
+    // Another program, whatever comes after it; and a shell that reads its commands from its input.
+    ["-c run claude", false], ["run /shim/claude", false], ["-c echo claude", false], ["-- -x claude", false], ["-o claude build.sh", false], ["-s claude", false], ["-c", false], ["", false],
+    // This one does come to claude in the end. Only the first program of a command string counts (the threat line of the unit), so its line is read to the head only.
+    ["-c cd /x && claude", false],
+  ])("a shell given %s runs claude: %s", (given, runs) => {
+    for (const shell of ["bash", "/bin/sh", "dash", "zsh"]) expect(runsProgram(`${shell} ${given}`, (word) => word.split("/").pop() === "claude"), shell).toBe(runs);
+  });
+
+  it.each(["app", "claude"])("300 shells that run another program, with the word %s after it, are read to their head only", async (word) => {
+    const rows = [...pane("claude --resume old"), ...Array.from({ length: 300 }, (_, i): NativeProcessRow => (
+      { pid: 50_000 + i, ppid: 1001, pgid: 1001, tpgid: 1001, executableName: "bash", command: `bash -c run ${word} ${COMPILE}`, startedAt: STARTED }))];
+    const { slowestMs, result } = await slowestHealthz(() => findExactNativeResumeProcess(rows, 1000, "claude-code", token(0)));
+    expect(result).toBeNull();
+    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it("the head of a line is its first whole words, and half of a path names nothing", () => {
