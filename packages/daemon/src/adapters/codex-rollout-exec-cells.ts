@@ -16,6 +16,7 @@ import {
 } from "../domain/code-mode-exec/ports.js";
 import { seatOwnerRigOf } from "../domain/session-name.js";
 import { openConfinedJsonl } from "./confined-jsonl-file.js";
+import { RememberedCodexExecScripts } from "./remembered-codex-exec-scripts.js";
 import { TypeScriptCodexExecScriptAnalyzer } from "./typescript-codex-exec-script-analyzer.js";
 
 /** Upper bound read from the tail of one Codex rollout file when counting native exec cells. */
@@ -108,12 +109,12 @@ export class CodexRolloutExecCellsReader implements CodexNativeExecReader {
   constructor(deps: {
     readonly targets: () => readonly CodexSeatRolloutTarget[];
     readonly maxBytes?: number | undefined;
-    /** review-282c: parses each exec cell; TypeScript's parser unless a test supplies another. */
+    /** review-282c: parses each exec cell; TypeScript's parser, asked once per cell, unless a test supplies another. */
     readonly analyzer?: CodexExecScriptAnalyzer | undefined;
   }) {
     this.targets = deps.targets;
     this.maxBytes = deps.maxBytes ?? CODEX_EXEC_ROLLOUT_MAX_BYTES;
-    this.analyzer = deps.analyzer ?? new TypeScriptCodexExecScriptAnalyzer();
+    this.analyzer = deps.analyzer ?? new RememberedCodexExecScripts(new TypeScriptCodexExecScriptAnalyzer());
   }
 
   readNativeExec(): NativeCodexExecRead {

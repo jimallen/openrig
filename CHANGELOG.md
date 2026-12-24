@@ -10,6 +10,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### `rig usage edg` answers in time on a busy host (workspaces-3ap17)
+
+- Symptom: on a host under load `rig usage edg` could fail with `timed out after 5000ms`, more often as the Codex seats ran more Code Mode cells. The daemon parsed every live Codex seat's cells again for every summary.
+- Now a cell is parsed once and its counts are remembered while the daemon runs, so a summary parses only the cells added since the last one. The first summary after a daemon start is still the slowest.
+- One malformed cell could also fail the whole summary with `Graph records could not be read.` Such a cell now counts under `nestedUnknownCells`.
+- Counts, availability fields and the 5 s client timeout are unchanged.
+
 ### A Claude seat launched without the accept setting is found before a message is sent to it (workspaces-9oyay)
 
 - Symptom: OpenRig noticed a running Claude seat without the accept setting only when a long message to it could not go. With nothing waiting, nobody was told. Such a seat takes short messages by paste, but a long one waits 5 minutes and then goes in parts.
