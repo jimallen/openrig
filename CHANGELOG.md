@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A running Codex no longer makes the worktree sweep report an unreadable process table (workspaces-31yzx)
+
+- Symptom: on Linux, while a Codex seat ran, each worktree sweep notice said `the process table could not be read` with EACCES and the pid, every idle tree was `UNREADABLE`, and each new Codex process could send another notice.
+- Now the sweep names such a process in a `Note` line and files no notice because of it. Dirty trees and trees without an owner marker keep their own class. A clean tree whose owner is stopped is still `UNREADABLE` while the process runs: the sweep does not call a tree idle that the process could be using.
+- Not changed: `rig worktree gc` and `rig worktree sweep` still only count processes they cannot read. Any other failure to read the process table is still an error in the notice.
+
 ### Build products of Swift dependencies no longer count as secrets (workspaces-z95ks)
 
 - Symptom: `rig worktree gc` listed compiler output such as `TokenConsumer.o` of swift-syntax or `CredentialSourcePolicy~partial.swiftmodule` as `secret-looking-ignored-file`.

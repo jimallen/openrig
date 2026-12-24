@@ -9,7 +9,7 @@
 //   - The ledger is written only after the notice was filed, so a failed filing is tried again by the next sweep.
 //   - The notice goes to the rig's Chief of Staff (rigChiefOfStaff's rule), else to human@kernel, and its footer says which and why.
 import {
-  escapeSweepField, extractSweepNoticeKey, nextCommand, normalizeSweepFingerprint, ownerPresentAdvice, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
+  escapeSweepField, extractSweepNoticeKey, fingerprintAgainst, nextCommand, normalizeSweepFingerprint, ownerPresentAdvice, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
 } from "./worktree-sweep.js";
 import type { RigId } from "./rig-id.js";
 import type { Clock } from "./time-values.js";
@@ -221,7 +221,8 @@ export class WorktreeSweepService {
       existing = { ok: false, reason: message(err) };
     }
     const processes = await this.ports.processCwds().catch((err: unknown): ProcessCwds => ({ ok: false, reason: message(err) }));
-    if (!processes.ok) errors.push(`the process table could not be read: ${processes.reason}`);
+    const unplaced = processes.ok ? undefined : processes.unplaced;
+    if (!processes.ok && !unplaced) errors.push(`the process table could not be read: ${processes.reason}`);
     const swept: RepoSweep[] = [];
     for (const repo of repos.values()) {
       try {
@@ -265,7 +266,7 @@ export class WorktreeSweepService {
         swept.push({ repo, error: `the worktrees could not be listed: ${message(err)}`, rows: [] });
       }
     }
-    return { rigName: rig.rigName, repos: swept, errors };
+    return { rigName: rig.rigName, repos: swept, errors, ...(unplaced ? { unplaced } : {}) };
   }
 
   /** One sweep of one rig: judge, then file the notice when its fingerprint differs from the one last filed. `extraCwds` are read
@@ -283,23 +284,22 @@ export class WorktreeSweepService {
     const rendered = renderSweep(report, trigger, at, note);
     const last = this.ports.ledger.lastFiled(rigId);
     const lastNormalized = last === null ? "" : normalizeSweepFingerprint(last);
-    if (rendered.fingerprint === lastNormalized) {
-      if (last !== null && last !== rendered.fingerprint) this.ports.ledger.record(rigId, rendered.fingerprint);
+    const fingerprint = fingerprintAgainst(rendered, lastNormalized);
+    if (fingerprint === lastNormalized) {
+      if (last !== null && last !== fingerprint) this.ports.ledger.record(rigId, fingerprint);
       return { filed: false, reason: last === null ? "nothing to tell" : "same as the last notice", rendered };
     }
-    if (rendered.fingerprint === "") {
+    if (fingerprint === "") {
       this.ports.ledger.record(rigId, "");
       return { filed: false, reason: "nothing to tell", rendered };
     }
     if (this.ports.closedNoticeBodies) {
       try {
         const expectedRig = escapeSweepField(rig.rigName);
-        const alreadyClosed = this.ports.closedNoticeBodies(destination).some((body) => {
-          const key = extractSweepNoticeKey(body);
-          return key !== null && key.rigName === expectedRig && key.fingerprint === rendered.fingerprint;
-        });
-        if (alreadyClosed) {
-          this.ports.ledger.record(rigId, rendered.fingerprint);
+        const closed = this.ports.closedNoticeBodies(destination).map(extractSweepNoticeKey)
+          .find((key) => key?.rigName === expectedRig && key.fingerprint === fingerprintAgainst(rendered, key.fingerprint));
+        if (closed) {
+          this.ports.ledger.record(rigId, closed.fingerprint);
           return { filed: false, reason: "already closed unchanged", rendered };
         }
       } catch (err) {
@@ -310,7 +310,7 @@ export class WorktreeSweepService {
       sourceSession: WORKTREE_SWEEP_SOURCE, destinationSession: destination, summary: rendered.summary, body: rendered.body,
       evidenceRef: `worktree sweep of rig ${rig.rigName} after ${trigger} at ${at}`, tags: [WORKTREE_SWEEP_TAG], nudge: false,
     });
-    this.ports.ledger.record(rigId, rendered.fingerprint);
+    this.ports.ledger.record(rigId, fingerprint);
     return { filed: true, reason: "filed", rendered };
   }
 }

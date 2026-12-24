@@ -3,10 +3,11 @@
 //
 // It reads /proc/<pid>/cwd with readlink, and only for processes of this uid (the owner of /proc/<pid>). It never opens a process's fd directory
 // or its environ (opening a pipe fd steals bytes from its reader), never signals a process, and judges nothing. A process that exits mid-scan is
-// skipped; any other read failure makes the survey unavailable. Off Linux the port answers "unsupported", which the sweep reports as an error line;
+// skipped; any other read failure makes the survey unavailable, and it names the unplaced processes when they are all it lacks (workspaces-31yzx).
+// Off Linux the port answers "unsupported", which the sweep reports as an error line;
 // macOS has its own reader, darwin-lsof-cwds.ts (workspaces-o2ic.3), and host-process-cwds.ts picks one.
 import { readdir, readFile, readlink, stat } from "node:fs/promises";
-import type { ProcessCwds, WorktreeProcess } from "../domain/worktree-sweep.js";
+import type { ProcessCwds, UnplacedProcess, WorktreeProcess } from "../domain/worktree-sweep.js";
 import { classifyUnreadableCwdProcess, parseLinuxProcStat, type ProcessAncestryNode } from "../domain/worktree/worktree-process-classification.js";
 import { processDetails } from "./worktree-process-details.js";
 
@@ -58,6 +59,7 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
     }
     const processes: WorktreeProcess[] = [];
     const failures: string[] = [];
+    const unplaced: UnplacedProcess[] = [];
     const ancestryCache: Map<number, ProcessAncestryNode | null> = new Map();
     let rootPidsPromise: Promise<ReadonlySet<number> | null> | null = null;
 
@@ -122,11 +124,12 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
             });
             if (verdict.kind === "unrelated_system_process") continue;
           }
+          unplaced.push({ pid: numPid, command: ancestryCache.get(numPid)?.command ?? "unavailable" });
         }
         failures.push(`process ${pid} could not be inspected: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    if (failures.length && failures[0] !== undefined) return { ok: false, reason: `${failures[0]}${failures.length > 1 ? `; ${String(failures.length - 1)} more process(es) unreadable` : ""}`, cwds, ...(io.details ? { processes } : {}) };
+    if (failures.length && failures[0] !== undefined) return { ok: false, reason: `${failures[0]}${failures.length > 1 ? `; ${String(failures.length - 1)} more process(es) unreadable` : ""}`, cwds, ...(io.details ? { processes } : {}), ...(unplaced.length === failures.length ? { unplaced } : {}) };
     return io.details ? { ok: true, cwds, processes } : { ok: true, cwds };
   };
 }

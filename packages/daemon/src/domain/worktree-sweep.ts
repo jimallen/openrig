@@ -132,7 +132,11 @@ export type LiveSeatsRead = LiveSeats | { ok: false; reason: string };
 
 /** The process table's working directories, or why it could not be read (then no tree is called idle). */
 export interface WorktreeProcess { pid: number; ppid: number; startedAt: string; cwd: string; command: string }
-export type ProcessCwds = { ok: true; cwds: readonly string[]; processes?: readonly WorktreeProcess[] } | { ok: false; reason: string; cwds?: readonly string[]; processes?: readonly WorktreeProcess[] };
+/** workspaces-31yzx: a process of our own uid whose working directory the kernel refuses to show, such as a live Codex: it could stand in any tree. */
+export interface UnplacedProcess { pid: number; command: string }
+/** `unplaced` is present only when such processes are all that is missing: the rest of the table was read, so only idleness is undecided. */
+export type ProcessCwds = { ok: true; cwds: readonly string[]; processes?: readonly WorktreeProcess[] }
+  | { ok: false; reason: string; cwds?: readonly string[]; processes?: readonly WorktreeProcess[]; unplaced?: readonly UnplacedProcess[] };
 
 export interface SweepRow {
   cls: SweepClass;
@@ -142,6 +146,8 @@ export interface SweepRow {
   why: string;
   command: string;
   processes?: readonly WorktreeProcess[];
+  /** Only an unplaced process keeps this clean tree of a stopped owner from being judged (workspaces-31yzx). */
+  heldByUnplaced?: true;
   /** First matching branch exclusion glob when this worktree is excluded from sweep notices. */
   excludedByGlob?: string;
 }
@@ -192,7 +198,7 @@ export function validOwnerMarker(text: string): boolean {
 }
 
 /** The class of one registered tree. `processes` failing makes every tree that would otherwise be idle UNREADABLE: never idle on a missing fact. */
-export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: LiveSeatsRead, processes: ProcessCwds): { cls: SweepClass; why: string } {
+export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: LiveSeatsRead, processes: ProcessCwds): { cls: SweepClass; why: string; heldByUnplaced?: true } {
   if (tree.prunable) return { cls: "PRUNABLE", why: "registered, but its directory is gone" };
   if (!surelyWithin(path.posix.join(repo.mainWorktree, RIG_WORKTREES_DIR), tree.path) || path.posix.resolve(tree.path) === path.posix.resolve(repo.mainWorktree, RIG_WORKTREES_DIR)) {
     return { cls: "OUTSIDE", why: `registered outside ${RIG_WORKTREES_DIR}; the sweep never removes it` };
@@ -206,13 +212,25 @@ export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: Liv
   if (tree.locked) return { cls: "LOCKED", why: "locked with git worktree lock" };
   // Any fact that failed (the status, or the owner marker: an unreadable marker is not "no marker") makes the tree UNREADABLE.
   if (tree.dirtyEntries === null || tree.factError !== null) return { cls: "UNREADABLE", why: tree.factError ?? "a fact could not be read" };
-  if (!processes.ok) return { cls: "UNREADABLE", why: `the process table could not be read (${processes.reason}), so nothing is called idle` };
+  if (!processes.ok && !processes.unplaced) return { cls: "UNREADABLE", why: `the process table could not be read (${processes.reason}), so nothing is called idle` };
   if (tree.dirtyEntries > 0) return { cls: "DIRTY", why: `${String(tree.dirtyEntries)} changed or untracked path(s)` };
   if (malformedOwner) return { cls: "UNREADABLE", why: "owner marker is malformed" };
   if (!owner) return { cls: "UNKNOWN_OWNER", why: "no owner marker (made before markers, or outside the shim)" };
   // o2ic U2 review F1: "its owner seat is not running" rests on the live seats, so an unreadable read never says it.
   if ("ok" in live) return { cls: "UNREADABLE", why: `the live seats could not be read (${live.reason}), so no owner is called stopped` };
+  if (!processes.ok) {
+    return { cls: "UNREADABLE", heldByUnplaced: true, why: `clean and its owner seat is not running, but ${unplacedText(processes.unplaced ?? [])}, so it is not called idle` };
+  }
   return { cls: "OWNER_STOPPED", why: "clean; its owner seat is not running and no process is inside" };
+}
+
+const UNPLACED_NAMED_MAX = 5;
+
+/** The unplaced processes in words. Prose only: a pid never enters the fingerprint. */
+export function unplacedText(unplaced: readonly UnplacedProcess[]): string {
+  const named = unplaced.slice(0, UNPLACED_NAMED_MAX).map((p) => `pid ${String(p.pid)} ${escapeSweepField(p.command)}`).join(", ");
+  const more = unplaced.length > UNPLACED_NAMED_MAX ? ` and ${String(unplaced.length - UNPLACED_NAMED_MAX)} more` : "";
+  return `${String(unplaced.length)} process(es) of this user do not show their working directory (${named}${more})`;
 }
 
 /** Control characters (C0, DEL, C1) and the bidirectional controls become visible escapes; `|` (the column separator) too. */
@@ -291,7 +309,7 @@ export function isIgnoredDotWorktreeEntry(entryPath: string, nonGitDotEntries?: 
 /** Every row for one repo: one per registered tree (LIVE included, for the count) and one per stray. */
 export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeatsRead, processes: ProcessCwds): RepoSweep {
   const rows: SweepRow[] = listing.trees.map((tree) => {
-    const { cls, why } = classifyWorktree(tree, repo, live, processes);
+    const { cls, why, heldByUnplaced } = classifyWorktree(tree, repo, live, processes);
     const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
     const ownerLive = owner && !("ok" in live) && ((owner.session !== null && live.sessions.has(owner.session)) || (owner.node !== null && live.nodeIds.has(owner.node)));
     const held = !ownerLive ? processes.processes?.filter((p) => surelyWithin(tree.path, p.cwd)) : undefined;
@@ -299,6 +317,7 @@ export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeats
     return {
       cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path),
       ...(held?.length ? { processes: held } : {}),
+      ...(heldByUnplaced ? { heldByUnplaced } : {}),
       ...(excludedByGlob !== null ? { excludedByGlob } : {}),
     };
   });
@@ -320,9 +339,14 @@ export interface SweepReport {
   repos: readonly RepoSweep[];
   /** Named failures outside one repo (a seat's cwd that could not be resolved, the process table). */
   errors: readonly string[];
+  /** Processes that could stand in any tree (workspaces-31yzx): told in the notice, never a reason to file one. */
+  unplaced?: readonly UnplacedProcess[];
 }
 
 export interface RenderedSweep {
+  /** The listed rows and the errors, as shown: what the fingerprint is made of. */
+  rows: readonly SweepRow[];
+  errors: readonly string[];
   /** Listed (path + class) set and error lines only: what the ledger compares. Empty when there is nothing to tell. */
   fingerprint: string;
   summary: string;
@@ -365,6 +389,22 @@ export function normalizeSweepFingerprint(raw: string): string {
   return lines.join("\n");
 }
 
+function byClassThenPath(a: Pick<SweepRow, "path" | "cls">, b: Pick<SweepRow, "path" | "cls">): number {
+  return SWEEP_CLASS_ORDER.indexOf(a.cls) - SWEEP_CLASS_ORDER.indexOf(b.cls) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+}
+
+const IDLE_CLASSES = ["OWNER_STOPPED", "SAFE_TO_REMOVE"] as const;
+
+/** What the sweep tells, in the words of an earlier notice (`earlier`, a normalized fingerprint): a tree that notice called idle and only an unplaced
+ *  process now keeps from being judged is not news, so it keeps the class it had there (workspaces-31yzx). Everything else is as the notice shows it. */
+export function fingerprintAgainst(rendered: Pick<RenderedSweep, "rows" | "errors">, earlier: string): string {
+  const known = new Set(earlier.split("\n"));
+  return rendered.rows
+    .map((row) => ({ path: row.path, cls: (row.heldByUnplaced ? IDLE_CLASSES.find((cls) => known.has(rowKey({ path: row.path, cls }))) : undefined) ?? row.cls }))
+    // In the order of the class compared, not the class shown: a held tree must not move among the lines either.
+    .sort(byClassThenPath).map(rowKey).concat(rendered.errors.map((e) => `error: ${e}`)).join("\n");
+}
+
 /** The notice for one rig. `trigger`, `at`, live/locked counts, and per-row prose are outside the fingerprint; only the listed `(path + class)` set and errors belong to it. */
 export function renderSweep(report: SweepReport, trigger: string, at: string, recipientNote: string): RenderedSweep {
   const all = report.repos.flatMap((r) => r.rows);
@@ -378,7 +418,7 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
   const excludedRows = candidates.filter(isExcluded);
   const listedRows = candidates
     .filter((r) => !isExcluded(r))
-    .sort((a, b) => SWEEP_CLASS_ORDER.indexOf(a.cls) - SWEEP_CLASS_ORDER.indexOf(b.cls) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    .sort(byClassThenPath);
 
   const globCounts: Map<string, number> = new Map();
   for (const r of excludedRows) {
@@ -401,8 +441,7 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
   const ordinary = listedRows.filter((r) => !r.processes?.length);
   const shown = [...withProcesses, ...ordinary.slice(0, Math.max(0, SWEEP_ROWS_MAX - withProcesses.length))].map(rowLine);
   const hidden = listedRows.length - shown.length;
-  const fingerprintLines = [...listedRows.map(rowKey), ...errors.map((e) => `error: ${e}`)];
-  const fingerprint = fingerprintLines.join("\n");
+  const fingerprint = fingerprintAgainst({ rows: listedRows, errors }, "");
 
   const counts = SWEEP_CLASS_ORDER.filter((c) => c !== "LIVE" && c !== "LOCKED")
     .map((c) => [c, listedRows.filter((r) => r.cls === c).length] as const).filter(([, n]) => n > 0)
@@ -428,8 +467,9 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
     if (listedRows.some((r) => r.cls !== "STRAY")) lines.push("", SWEEP_GC_NOTE);
   }
   if (errors.length) lines.push("", "Errors (each part named here was not swept):", ...errors.map((e) => `- ${e}`));
+  if (report.unplaced?.length) lines.push("", `Note: ${unplacedText(report.unplaced)}. No tree is called idle or safe to remove while such a process runs.`);
   lines.push("", recipientNote);
-  return { fingerprint, summary, body: lines.join("\n"), listed: listedRows.length, live, locked, excluded: excludedRows.length, excludedByGlob };
+  return { fingerprint, rows: listedRows, errors, summary, body: lines.join("\n"), listed: listedRows.length, live, locked, excluded: excludedRows.length, excludedByGlob };
 }
 
 const SWEEP_HEADER_RE = /^Worktree sweep of rig (.+) after .+ \([^)]+\)\. Report only:/;

@@ -214,9 +214,10 @@ describe("workspaces-c29b: EACCES on provably unrelated system processes vs fail
     }).kind).toBe("unrelated_system_process");
   });
 
-  it.skipIf(process.platform !== "linux")("on real Linux (with real same-UID sshd/systemd/ssh-agent EACCES processes), linuxProcCwds succeeds and sees process.cwd()", async () => {
+  it.skipIf(process.platform !== "linux")("on real Linux (with real same-UID sshd/systemd/ssh-agent EACCES processes), linuxProcCwds excuses them, lacks at most unplaced processes, and sees process.cwd()", async () => {
     const out = await linuxProcCwds()();
-    expect(out.ok, out.ok ? "" : out.reason).toBe(true);
+    // workspaces-31yzx: a live Codex seat on the host is unplaced, not a failed read; any other failure still fails this row.
+    if (!out.ok) expect(out.unplaced, out.reason).toBeDefined();
     expect(out.cwds).toContain(process.cwd());
   });
 });

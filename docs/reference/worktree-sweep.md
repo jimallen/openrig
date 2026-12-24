@@ -52,6 +52,11 @@ parent before using the displayed single-PID `kill` command. The sweep never sig
 also reports processes found in worktrees attributed to it. If a same-user process cannot be inspected, the report says so
 and lists the processes that could be read.
 
+On Linux the kernel can refuse to show the working directory of a process of the same user, such as a running Codex. The
+daemon notice then names the process in a `Note` line. While it runs, a clean tree whose owner is stopped is listed as
+`UNREADABLE`, never as `OWNER_STOPPED` or `SAFE_TO_REMOVE`; the other classes are judged as usual. Such a process does not
+cause a notice, and its start, end or replacement does not send the same trees again after a notice that listed them as idle.
+
 Exit status: 0 on a completed sweep; 1 if any repo could not be assessed or a removal was refused by git
 (`remove-refused`); 2 for an invalid `--older-than`.
 
