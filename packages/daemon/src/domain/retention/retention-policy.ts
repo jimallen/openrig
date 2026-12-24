@@ -50,8 +50,8 @@ export const DEFAULT_DAEMON_MAX_BATCHES_PER_TABLE = 200;
 /** Default multiplier deriving watchdogScanBudgetPerBatch from batchSize so per-batch candidate
  *  scanning stays strictly bounded regardless of how many rows are kept (workspaces-43k2.4.9 F1). */
 export const DEFAULT_WATCHDOG_SCAN_BUDGET_MULTIPLIER = 4;
-/** Default multiplier deriving agentActivityScanBudgetPerBatch from batchSize. The aged events a sweep looks at and keeps are at most
- *  agentActivityKeepPerNode per node that ever ran, so the budget is wide enough that they take few of a sweep's batches (workspaces-8uxot). */
+/** Default multiplier deriving agentActivityScanBudgetPerBatch from batchSize. It bounds how long one batch holds the daemon, not how far a sweep gets:
+ *  looking at events that are kept does not count toward maxBatchesPerTable (workspaces-8uxot). */
 export const DEFAULT_AGENT_ACTIVITY_SCAN_BUDGET_MULTIPLIER = 20;
 
 /** The storage retention defaults, each value exactly as written below. */

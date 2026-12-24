@@ -80,7 +80,7 @@ describe("a batch of old agent.activity events", () => {
       .runSweep(policyOf({ agentActivityScanBudgetPerBatch: 200 }), NOW);
     expect(batches.map((b) => [b.scannedRows, b.deletedRows])).toEqual([[200, 0], [200, 0], [200, 0], [200, 50], [100, 100], [100, 100], [200, 0]]);
     expect(batches.at(-1)?.nextCursor).toBeNull();
-    expect(summary).toMatchObject({ eventsAgentActivityDeleted: 250, eventsAgentActivityBatches: 6 });
+    expect(summary).toMatchObject({ eventsAgentActivityDeleted: 250, eventsAgentActivityBatches: 3 });
     expect([count(db, "node_id = 'busy'"), count(db, "node_id LIKE 'parked-%'")]).toEqual([200, 750]);
   });
 
@@ -108,6 +108,48 @@ describe("a batch of old agent.activity events", () => {
     add(db, "a", 500, oldAt, "view.changed");
     const summary = await sweepOf(new SqliteStorageRetentionAdapter(db), (batch) => batch()).runSweep(policyOf({ maxBatchesPerTable: 4 }), NOW);
     expect(summary).toMatchObject({ eventsAgentActivityBatches: 2, eventsAgentActivityDeleted: 150, eventsOtherEphemeralBatches: 2, eventsOtherEphemeralDeleted: 200 });
+  });
+
+  // review-371 F1: the old events that are kept come first, and are at least as many as a whole sweep of batches looks at.
+  for (const [name, keptNodes, limits] of [
+    ["2 batches of 1", 1, { batchSize: 1, agentActivityScanBudgetPerBatch: 1, maxBatchesPerTable: 2 }],
+    ["200 batches of 20", 20, { batchSize: 1, agentActivityScanBudgetPerBatch: 20, maxBatchesPerTable: 200 }],
+  ] as const) {
+    it("kept events do not use up the sweep: what lies behind them goes, and so do the other events, " + name, async () => {
+      const db = eventsDb();
+      for (let n = 0; n < keptNodes; n += 1) add(db, "kept-" + String(n), 200, () => "2031-05-01 00:00:00");
+      add(db, "later", 201, oldAt);
+      add(db, "later", 1, oldAt, "view.changed");
+      const deleted: number[] = [];
+      for (let sweep = 0; sweep < 3; sweep += 1) {
+        const summary = await sweepOf(new SqliteStorageRetentionAdapter(db), (batch) => batch()).runSweep(policyOf(limits), NOW);
+        expect(summary.eventsAgentActivityBatches + summary.eventsOtherEphemeralBatches).toBeLessThanOrEqual(limits.maxBatchesPerTable);
+        deleted.push(summary.eventsAgentActivityDeleted);
+      }
+      expect(deleted).toEqual([1, 0, 0]);
+      expect([count(db, "node_id = 'later' AND type = 'agent.activity'"), count(db, "type = 'view.changed'")]).toEqual([200, 0]);
+    });
+  }
+
+  it("alone it deletes no more than the limit in a sweep, with a cursor or without, and the next sweep goes on", async () => {
+    const db = eventsDb();
+    add(db, "a", 1200, oldAt);
+    add(db, "a", 10, oldAt, "view.changed");
+    const adapter = new SqliteStorageRetentionAdapter(db);
+    const sweeps = [];
+    for (let n = 0; n < 3; n += 1) sweeps.push(await sweepOf(adapter, (batch) => batch()).runSweep(policyOf({ maxBatchesPerTable: 4 }), NOW));
+    expect(sweeps.map((s) => [s.eventsAgentActivityBatches, s.eventsAgentActivityDeleted, s.eventsOtherEphemeralDeleted])).toEqual([[4, 400, 0], [4, 400, 0], [2, 200, 10]]);
+    const without = await sweepOf(adapter, () => ({ deletedRows: 100 })).runSweep(policyOf({ maxBatchesPerTable: 4 }), NOW);
+    expect([without.eventsAgentActivityBatches, without.eventsAgentActivityDeleted]).toEqual([4, 400]);
+  });
+
+  it("ends when a port gives the same cursor again and deletes nothing", async () => {
+    const db = eventsDb();
+    add(db, "a", 250, oldAt, "view.changed");
+    let calls = 0;
+    const stuck = (): RetentionPruneBatchResult => { calls += 1; if (calls > 50) throw new Error("the sweep does not end"); return { deletedRows: 0, nextCursor: "here" }; };
+    const summary = await sweepOf(new SqliteStorageRetentionAdapter(db), stuck).runSweep(policyOf(), NOW);
+    expect([calls, summary.eventsAgentActivityBatches, summary.eventsOtherEphemeralDeleted]).toEqual([2, 0, 250]);
   });
 
   it("refuses a budget smaller than a batch", () => {

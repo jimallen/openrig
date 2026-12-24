@@ -118,21 +118,24 @@ export class RetentionSweepService {
 
     // Physical table budget: events shares maxBatches across agent.activity + other ephemeral lanes (workspaces-e3hh).
     if (policy.eventsLaneEnabled) {
-      let eventsTableBatches = 0;
-      // The cursor keeps an aged event that is kept from being looked at again in this sweep (workspaces-8uxot).
+      // The cursor keeps an aged event that is kept from being looked at again in this sweep (workspaces-8uxot). Only deletions count toward the limit,
+      // a full batch of them as one. Were looking counted, enough kept events would use up every sweep, and what lies behind them would never go
+      // (review-371 F1). The lane ends without that: the cursor only moves forward, and no event becomes old while the plan stands.
       let activityCursor: RetentionScanCursor | undefined;
-      while (eventsTableBatches < maxBatches) {
+      let counted = 0;
+      while (Math.ceil(counted / policy.batchSize) < maxBatches) {
         const batch = this.port.pruneAgentActivityEventsBatch(plan, activityCursor);
-        const hasMore = batch.nextCursor !== undefined && batch.nextCursor !== null;
-        if (batch.deletedRows === 0 && !hasMore) break;
+        if (batch.deletedRows === 0 && batch.nextCursor === undefined) break;
         summary.eventsAgentActivityDeleted += batch.deletedRows;
-        summary.eventsAgentActivityBatches += 1;
-        eventsTableBatches += 1;
+        // Without a cursor there is no telling a batch that stopped early from a full one.
+        counted += batch.nextCursor === undefined ? policy.batchSize : batch.deletedRows;
         await yieldToLoop();
-        if (batch.nextCursor === null) break;
+        if (batch.nextCursor === null || (batch.nextCursor !== undefined && batch.nextCursor === activityCursor)) break;  // done, or a port that does not move on
         activityCursor = batch.nextCursor;
       }
+      summary.eventsAgentActivityBatches = Math.ceil(counted / policy.batchSize);
 
+      let eventsTableBatches = summary.eventsAgentActivityBatches;
       for (; eventsTableBatches < maxBatches; eventsTableBatches++) {
         const batch = this.port.pruneOtherEphemeralEventsBatch(plan);
         if (batch.deletedRows === 0) break;
