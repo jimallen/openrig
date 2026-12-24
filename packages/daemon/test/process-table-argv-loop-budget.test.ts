@@ -258,18 +258,24 @@ describe("a command line read only as far as it is needed is still split the sam
     expect(runsProgram(command, (word) => word.split("/").pop() === "claude")).toBe(runs);
   });
 
-  // What bash 5.2, dash and zsh did with each form, asked of them with a stand-in named claude on the path (2026-12-24; -O, --norc and --rcfile are of bash alone).
+  // What bash 5.2, dash and zsh did with each form, asked of them with a stand-in named claude on the path (2026-12-24); command-head-shells.test.ts asks them again.
   it.each([
     ["-c claude", true], ["-c -- claude", true], ["-c - claude", true], ["-c -x claude", true], ["-c +x claude", true], ["-c -o pipefail claude", true], ["-c claude x", true],
     ["-xc claude", true], ["-lc claude", true], ["-ec claude", true], ["-cx claude", true], ["-e -c claude", true], ["+x -c claude", true], ["-o pipefail -c claude", true],
-    ["-euo pipefail -c claude", true], ["-O extglob -c claude", true], ["--norc -c claude", true], ["--rcfile /dev/null -c claude", true],
-    ["/shim/claude", true], ["-- /shim/claude", true], ["- claude", true], ["-x /shim/claude", true], ["-o pipefail /shim/claude", true], ["-O extglob /shim/claude", true],
+    ["-euo pipefail -c claude", true], ["-s -c claude", true], ["-c -s claude", true], ["-sc claude", true],
+    // After another option bash reads a long one as letters.
+    ["-c -help claude", true],
+    ["/shim/claude", true], ["-- /shim/claude", true], ["- claude", true], ["-x /shim/claude", true], ["-o pipefail /shim/claude", true],
     // Another program, whatever comes after it; and a shell that reads its commands from its input.
     ["-c run claude", false], ["run /shim/claude", false], ["-c echo claude", false], ["-- -x claude", false], ["-o claude build.sh", false], ["-s claude", false], ["-c", false], ["", false],
     // This one does come to claude in the end. Only the first program of a command string counts (the threat line of the unit), so its line is read to the head only.
     ["-c cd /x && claude", false],
   ])("a shell given %s runs claude: %s", (given, runs) => {
     for (const shell of ["bash", "/bin/sh", "dash", "zsh"]) expect(runsProgram(`${shell} ${given}`, (word) => word.split("/").pop() === "claude"), shell).toBe(runs);
+  });
+
+  it.each(["-O extglob -c claude", "+O extglob -c claude", "--norc -c claude", "--rcfile /dev/null -c claude", "-O extglob /shim/claude"])("bash, also as sh, given %s runs claude", (given) => {
+    for (const shell of ["bash", "/bin/sh"]) expect(runsProgram(shell + " " + given, (word) => word.split("/").pop() === "claude"), shell).toBe(true);
   });
 
   it.each(["app", "claude"])("300 shells that run another program, with the word %s after it, are read to their head only", async (word) => {

@@ -22,8 +22,6 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - The line holds function names and positions in the code of the daemon only. With the setting off, nothing of this runs.
 - How to read the line: `docs/reference/inventory-request-diagnostics.md`, *What held the daemon*.
 
-### The daemon keeps answering while the host runs a large build (workspaces-bh7w0)
-
 ### Checks of a seat no longer read the whole command line of every process (workspaces-bh7w0)
 
 - Symptom: on a host whose processes had very long command lines, for example many Swift compilers, one check of a seat could keep the daemon from answering for seconds. A compiler names every source file of its module on its command line, and the checks split all of it.

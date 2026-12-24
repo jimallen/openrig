@@ -21,22 +21,111 @@ function* wordsOf(text: string): Generator<string, undefined> {
   for (const [word] of text.matchAll(/\S+/g)) yield word.replace(/^"(.*)"$/, "$1");
 }
 
-/** A seat may be started through a shell: /bin/sh /shim/claude, bash -c claude. */
-const SHELL = /^(?:sh|bash|dash|zsh)$/;
-/** The options of a shell that take the next word: -o and -O, alone or last in a cluster, and two of bash. */
-const SHELL_TAKES_VALUE = /^(?:[-+][a-zA-Z]*[oO]|--rcfile|--init-file)$/;
+/** What the options of a shell come to: -c was among them, the commands come from the input, it only reads and runs nothing, it only lists strings. */
+interface Started { command: boolean; fromInput: boolean; readsOnly: boolean; lists: boolean }
+type Long = "flag" | "valued" | "runs-nothing";
 
-/** What a shell runs: the first word after its options, be it a script or the start of the command string of -c, whose options may come before or after it. The words
- *  after that one are its arguments. */
-function shellProgram(words: Iterator<string, undefined>): string | undefined {
-  for (let word = words.next().value; word !== undefined; word = words.next().value) {
-    if (word === "-" || word === "--") return words.next().value;
-    if (!/^[-+]/.test(word)) return word;
-    // With -s the commands come from the input, and the words are arguments.
-    if (/^-[a-zA-Z]*s/.test(word)) return undefined;
-    if (SHELL_TAKES_VALUE.test(word)) words.next();
+/** How a shell reads the options it is started with. Asked of the shells themselves (bash 5.2, dash 0.5, zsh 5.9): command-head-shells.test.ts asks them again. */
+interface ShellOptions {
+  /** Letters that take the next word as a value, one each, also from within a cluster: -euo pipefail. */
+  readonly valued: string;
+  /** Whether the value may stand in the same word (-opipefail), so that the letters after o are none. */
+  readonly attached: boolean;
+  /** A letter that ends the options, as -- does. */
+  readonly ends: string;
+  /** What a letter, or the name after -o, changes; on is false after a plus sign. */
+  readonly letter: (letter: string, on: boolean, started: Started) => void;
+  readonly named: (name: string, on: boolean, started: Started) => void;
+  /** What a long option is; undefined when the word is none. isFirst: only long options came before it. */
+  readonly long: (word: string, isFirst: boolean, started: Started) => Long | undefined;
+}
+
+/** Bash takes its long options before all others only, with one dash or two. */
+const BASH_LONG: readonly (readonly [RegExp, Long])[] = [
+  [/^--?(?:debugger|login|noediting|noprofile|norc|posix|pretty-print|protected|restricted|verbose|wordexp)$/, "flag"],
+  [/^--?(?:init-file|rcfile)$/, "valued"], [/^--?(?:dump-po-strings|dump-strings|help|version)$/, "runs-nothing"],
+];
+const BASH: ShellOptions = {
+  valued: "oO", attached: false, ends: "",
+  letter: (letter, on, started) => {
+    if (letter === "s") started.fromInput = true;
+    else if (letter === "D") started.lists = true;
+    else if (letter === "n") started.readsOnly = on;
+  },
+  named: (name, on, started) => { if (name === "noexec") started.readsOnly = on; },
+  long: (word, isFirst) => (isFirst ? BASH_LONG.find(([names]) => names.test(word))?.[1] : undefined),
+};
+const DASH: ShellOptions = {
+  valued: "o", attached: false, ends: "",
+  letter: (letter, on, started) => {
+    if (letter === "s") started.fromInput = on;
+    else if (letter === "n") started.readsOnly = on;
+  },
+  named: (name, on, started) => {
+    if (name === "stdin") started.fromInput = on;
+    else if (name === "noexec") started.readsOnly = on;
+  },
+  long: () => undefined,
+};
+/** Every option of zsh has a name, for -o and as a long option; case, _ and - in it do not count, and no before it turns it round. */
+function zshNamed(name: string, on: boolean, started: Started): void {
+  const [, no, plain] = /^(no)?(.*)$/.exec(name.toLowerCase().replace(/[_-]/g, "")) ?? [];
+  const set = no === undefined ? on : !on;
+  if (plain === "exec") started.readsOnly = !set;
+  else if (plain === "shinstdin" || plain === "stdin") started.fromInput = set;
+}
+const ZSH: ShellOptions = {
+  valued: "o", attached: true, ends: "b",
+  letter: DASH.letter,
+  named: zshNamed,
+  long: (word, isFirst, started) => {
+    if (!/^--[a-z]/i.test(word)) return undefined;
+    if (word === "--help" || word === "--version") return "runs-nothing";
+    if (isFirst && word === "--emulate") return "valued";
+    zshNamed(word.slice(2), true, started);
+    return "flag";
+  },
+};
+/** Which shell sh is depends on the host. */
+const SHELLS: ReadonlyMap<string, readonly ShellOptions[]> = new Map([["bash", [BASH]], ["dash", [DASH]], ["zsh", [ZSH]], ["sh", [DASH, BASH, ZSH]]]);
+
+/** One word of single-letter options. How many of the words after it are values, and whether it ends the options. */
+function readLetters(word: string, next: readonly string[], shell: ShellOptions, started: Started): { values: number; ended: boolean } {
+  const on = word.startsWith("-");
+  let values = 0;
+  let ended = word === "-" || word === "--";
+  for (let at = 1; at < word.length && !ended; at += 1) {
+    const letter = word.charAt(at);
+    if (shell.valued.includes(letter)) {
+      const attached = shell.attached ? word.slice(at + 1) : "";
+      shell.named(attached === "" ? next[values] ?? "" : attached, on, started);
+      if (attached !== "") break;
+      values += 1;
+    } else if (letter === "c") started.command = true;
+    else if (letter === shell.ends) ended = true;
+    else shell.letter(letter, on, started);
   }
-  return undefined;
+  return { values, ended };
+}
+
+/** What a shell runs: the first word that is no option, as a script, or with -c anywhere among the options as the start of the command string. The words after it are its
+ *  arguments. Undefined when it runs none. */
+function shellProgram(words: readonly string[], shell: ShellOptions): string | undefined {
+  const started: Started = { command: false, fromInput: false, readsOnly: false, lists: false };
+  let isFirst = true;
+  let i = 0;
+  for (let ended = false; !ended && i < words.length; i += 1) {
+    const word = words[i] ?? "";
+    const long = shell.long(word, isFirst, started);
+    if (long === "runs-nothing") return undefined;
+    if (long !== undefined) { if (long === "valued") i += 1; continue; }
+    if (!/^[-+]/.test(word)) break;
+    isFirst = false;
+    const read = readLetters(word, words.slice(i + 1, i + 1 + word.length), shell, started);
+    i += read.values;
+    ended = read.ended;
+  }
+  return started.readsOnly || started.lists || (started.fromInput && !started.command) ? undefined : words[i];
 }
 
 /** The other programs that run a script they are given: node /opt/bin/codex. */
@@ -65,8 +154,13 @@ export function runsProgram(command: string, isProgram: (word: string) => boolea
   if (program === undefined) return false;
   if (isProgram(program)) return true;
   const name = program.split("/").pop() ?? "";
-  const run = SHELL.test(name) ? shellProgram(words) : INTERPRETER.test(name) ? firstScript(words, name === "bun") : undefined;
-  return run !== undefined && isProgram(run);
+  const shells = SHELLS.get(name);
+  if (shells !== undefined) {
+    const given = [...words];
+    return shells.some((shell) => { const run = shellProgram(given, shell); return run !== undefined && isProgram(run); });
+  }
+  const script = INTERPRETER.test(name) ? firstScript(words, name === "bun") : undefined;
+  return script !== undefined && isProgram(script);
 }
 
 /** What may be read of a command line by a search for a program: the whole line when it runs that program, else its head. */
