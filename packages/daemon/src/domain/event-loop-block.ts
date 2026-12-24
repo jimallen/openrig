@@ -1,0 +1,145 @@
+// workspaces-bh7w0: what held the daemon main thread. An event_loop_gap line says that the thread was blocked and for how long, never by what; on stu, 2026-12-24,
+// about 60% of the blocked time had no name. While the setting daemon.record_blocks is on, a witness outside the main thread notices a block and looks a few
+// times at what the thread is doing, and one line per block looked at names it.
+//
+// Rules, owned here:
+//   - WHEN: a block is looked at once it has lasted noticeMs. Shorter blocks are common, so one of them is looked at per spacingMs; a block of alwaysMs always is. Never more than perHour of
+//     them in an hour, however many there are.
+//   - WHAT: function names and positions in the daemon own code, nothing else. A position elsewhere (a dependency, Node itself) is left out, its name kept.
+//   - WHOSE: what ran after the block is not blamed. When the thread could not be looked at during it, the line says that it ended first, or was not in JavaScript.
+//   - a witness that fails is told of once, and the daemon goes on without it.
+import type { SlowOperationInstrumentation } from "./slow-op-recorder.js";
+import { instantOf, type Clock } from "./time-values.js";
+
+/** Where a function is written. The file is relative to the daemon own code; null, with its line, for code that is not the daemon. */
+export interface CodePosition { readonly name: string; readonly file: string | null; readonly line: number | null }
+
+export interface CaughtBlock {
+  /** How long the thread had been stuck when the witness noticed, and how long the witness then waited for its first look. */
+  readonly stuckMs: number;
+  readonly waitedMs: number;
+  /** How long ago the thread was last seen moving, at the time of this report. */
+  readonly beganMsAgo: number;
+  /** The calls the thread was in at each look during the block, outermost first. */
+  readonly looks: readonly (readonly CodePosition[])[];
+}
+
+export interface BlockRule { readonly noticeMs: number; readonly alwaysMs: number; readonly spacingMs: number; readonly perHour: number; readonly looks: number; readonly lookEveryMs: number }
+export const BLOCK_RULE: BlockRule = { noticeMs: 1_000, alwaysMs: 3_000, spacingMs: 60_000, perHour: 60, looks: 5, lookEveryMs: 40 };
+
+export interface BlockReport {
+  /** Told of each block looked at, once the thread is free again. */
+  caught(block: CaughtBlock): void;
+  /** The witness has stopped for good. */
+  failed(reason: string): void;
+}
+
+/** Outbound port: watches the main thread from outside it. */
+export interface LoopBlockWitness {
+  watch(rule: BlockRule, report: BlockReport): void;
+  /** The main thread is moving. */
+  beat(): void;
+  stop(): Promise<void>;
+}
+
+/** What the looks say held the thread. */
+export type BlockHolder = "javascript" | "not-javascript" | "ended-first";
+
+/** The first look comes well inside this time while JavaScript runs, so a longer wait means the thread could not be reached: a synchronous child, a long SQL call. */
+export const UNREACHABLE_AFTER_MS = 1_000;
+
+/** One look alone may be the first step after the block, before the thread has said that it moves; two are apart enough that it would have. */
+export function holderOf(block: CaughtBlock): BlockHolder {
+  if (block.waitedMs >= UNREACHABLE_AFTER_MS) return "not-javascript";
+  return block.looks.length >= 2 ? "javascript" : "ended-first";
+}
+
+/** The most text the calls of one line may take: a record is at most 1 KiB, its other fields and the counters of the writer included. */
+export const CALLS_MAX_CHARS = 600;
+const PLAIN_NAME = /^[\w$.#<> -]{1,60}$/;
+const PLAIN_FILE = /^[\w./-]{1,90}$/;
+
+function positionText({ name, file, line }: CodePosition): string {
+  const shown = PLAIN_NAME.test(name) ? name : "(anonymous)";
+  return file !== null && line !== null && PLAIN_FILE.test(file) ? shown + " " + file + ":" + String(line) : shown;
+}
+
+/** The calls that at least half of the looks agree on, outermost first, each with the looks it was in. The middle is left out when the line is long: the first calls
+ *  name the job, the last ones what it was doing. */
+export function commonCalls(looks: CaughtBlock["looks"]): string[] {
+  const texts: string[] = [];
+  let agreeing = looks;
+  for (let depth = 0; ; depth += 1) {
+    const byCall: Map<string, (readonly CodePosition[])[]> = new Map();
+    for (const calls of agreeing) {
+      const at = calls[depth];
+      if (at === undefined) continue;
+      const text = positionText(at);
+      byCall.set(text, [...(byCall.get(text) ?? []), calls]);
+    }
+    const [most] = [...byCall].sort(([, a], [, b]) => b.length - a.length);
+    if (most === undefined || most[1].length * 2 < looks.length) break;
+    texts.push(most[0] + " " + String(most[1].length) + "/" + String(looks.length));
+    agreeing = most[1];
+  }
+  const first = texts.slice(0, Math.ceil(texts.length / 2));
+  const last = texts.slice(first.length);
+  const shown = (): string[] => (first.length + last.length < texts.length ? [...first, "...", ...last] : [...first, ...last]);
+  while (JSON.stringify(shown()).length > CALLS_MAX_CHARS) {
+    if (first.length > last.length) first.pop();
+    else last.shift();
+  }
+  return shown();
+}
+
+export interface EventLoopBlockRecorderDeps {
+  readonly witness: LoopBlockWitness;
+  readonly sink: Pick<SlowOperationInstrumentation, "recordDiagnostic">;
+  readonly clock: Clock;
+  readonly log: (line: string) => void;
+}
+
+export class EventLoopBlockRecorder {
+  private readonly deps: EventLoopBlockRecorderDeps;
+  private failureTold = false;
+
+  constructor(deps: EventLoopBlockRecorderDeps) {
+    this.deps = deps;
+  }
+
+  start(): void {
+    this.deps.witness.watch(BLOCK_RULE, { caught: (block) => { this.caught(block); }, failed: (reason) => { this.failed(reason); } });
+  }
+
+  beat(): void {
+    this.deps.witness.beat();
+  }
+
+  stop(): Promise<void> {
+    return this.deps.witness.stop();
+  }
+
+  private caught(block: CaughtBlock): void {
+    try {
+      const heldBy = holderOf(block);
+      this.deps.sink.recordDiagnostic?.({
+        schema: "openrig.event-loop-block/v1",
+        phase: "event_loop_block",
+        began: instantOf(new Date(Date.parse(this.deps.clock.now()) - block.beganMsAgo)),
+        stuckMs: Math.round(block.stuckMs),
+        waitedMs: Math.round(block.waitedMs),
+        looks: block.looks.length,
+        heldBy,
+        calls: heldBy === "javascript" ? commonCalls(block.looks) : [],
+      });
+    } catch (error) {
+      this.failed(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private failed(reason: string): void {
+    if (this.failureTold) return;
+    this.failureTold = true;
+    this.deps.log("[event-loop-block] what blocks the daemon can no longer be recorded: " + reason + ". The daemon itself is not affected.");
+  }
+}

@@ -18,7 +18,7 @@ import {
 
 export interface RiggedConfig {
   launch: { nonInterruptive: boolean };
-  daemon: { port: number; host: string };
+  daemon: { port: number; host: string; recordBlocks?: boolean };
   // OPR.0.4.6.MH1 FR-1 — the persisted host-selection pointer.
   // OPR.0.4.6.MH1 FR-4 — the own-host display name (default "localhost").
   host: { selected: string; name: string };
@@ -480,6 +480,7 @@ export class ConfigStore {
       daemon: {
         port: v("daemon.port") as number,
         host: v("daemon.host") as string,
+        recordBlocks: v("daemon.record_blocks") as boolean,
       },
       host: {
         selected: v("host.selected") as string,

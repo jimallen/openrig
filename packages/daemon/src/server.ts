@@ -592,6 +592,8 @@ export interface AppDeps {
    * evidence (loop lag / last-tick age / utilization / healthy verdict).
    */
   eventLoopMonitor?: import("./domain/event-loop-monitor.js").EventLoopMonitor | undefined;
+  /** workspaces-bh7w0: records what held the main thread. Present only while daemon.record_blocks is on. */
+  eventLoopBlockRecorder?: import("./domain/event-loop-block.js").EventLoopBlockRecorder | undefined;
   /**
    * OPR.0.4.3.21 — request-duration recorder for the expensive topology
    * routes. Optional (same rationale). When present, one timing middleware is

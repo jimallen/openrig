@@ -16,6 +16,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Now `~partial.swiftmodule` files of tracked sources, and the build products of a dependency whose clone is in `.build/checkouts`, are recognised by name and by their bytes, as other build products already were. `rig worktree sweep` follows the same rule. A real secret beside them is still listed and keeps the tree.
 - Not changed: SwiftPM's clone of a dependency keeps the tree as a nested repository, so a tree that built a package with dependencies is still not freed. Not noticed before, and now a reason to keep the tree as a nested repository: a bare repository anywhere in an ignored folder, such as SwiftPM's mirror in `.build/repositories`, and a symbolic link where SwiftPM keeps its clones or mirrors.
 
+### The daemon can record what blocks it (workspaces-bh7w0)
+
+- New setting `daemon.record_blocks`, off by default and read at daemon start. While it is on and the daemon stops answering for a second or more, `logs/slow-operations.jsonl` gets a line naming the functions that held it, or saying that it was not JavaScript.
+- The line holds function names and positions in the code of the daemon only. With the setting off, nothing of this runs.
+- How to read the line: `docs/reference/inventory-request-diagnostics.md`, *What held the daemon*.
+
 ### `rig usage edg` answers in time on a busy host (workspaces-3ap17)
 
 - Symptom: on a host under load `rig usage edg` could fail with `timed out after 5000ms`, more often as the Codex seats ran more Code Mode cells. The daemon parsed every live Codex seat's cells again for every summary.

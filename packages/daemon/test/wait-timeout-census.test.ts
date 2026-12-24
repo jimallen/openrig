@@ -421,6 +421,7 @@ type DwellKind = "observation window" | "busy-loop" | "clock alignment" | "grace
 const DAEMON_DWELLS: Record<string, { count: number; kind: DwellKind | DwellKind[]; why: string }> = {
   "claude-native-wiring.test.ts": { count: 1, kind: "observation window", why: "probeFor: 400 ms of writes inside the writer's grace must all succeed" },
   "daemon-entrypoint-hermetic-env.test.ts": { count: 1, kind: "observation window", why: "observeFor: watches 20 s for a connection to a core the daemon may not reach; the caller asserts none happened" },
+  "event-loop-block-record.test.ts": { count: 1, kind: "busy-loop", why: "blocks the event loop on purpose: what is recorded of a real block is what is tested" },
   "event-loop-monitor.test.ts": { count: 1, kind: "busy-loop", why: "blocks the event loop for 200 ms on purpose, so the monitor's histogram has a delay to record" },
   "events-route.test.ts": { count: 1, kind: "observation window", why: "collectSSEEvents: every event within the window, so a test can assert exactly what arrived (no duplicate across the replay boundary)" },
   "harness/tmux-exec-load.ts": { count: 1, kind: "observation window", why: "the load harness's latency probe: records null when activity is not reported within 15 s; a measurement, not an assertion" },

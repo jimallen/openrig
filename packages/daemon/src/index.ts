@@ -594,6 +594,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       ["periodic-snapshot", () => deps.periodicSnapshotScheduler?.stop()],
       ["gateway", () => deps.gatewaySubsystem?.stop()],
       ["wake-ladder", () => wakeLadderScheduler?.stop()],
+      // Before the monitor: its tick is what tells the witness that the thread is moving.
+      ["event-loop-block-recorder", () => deps.eventLoopBlockRecorder?.stop()],
       ["event-loop-monitor", () => { eventLoopMonitor.stop(); }],
       // The watch holds a socket and reconnect timers; stopping it is not a statement about the core or its seats.
       ["hc-core-watch", () => hcCoreWatch?.stop()],

@@ -77,6 +77,8 @@ describe("SettingsStore (User Settings v0)", () => {
   it("SETTINGS_VALID_KEYS matches the documented settings key set", () => {
     expect([...SETTINGS_VALID_KEYS]).toEqual([
       "daemon.port", "daemon.host",
+      // workspaces-bh7w0: record what held the main thread of the daemon.
+      "daemon.record_blocks",
       // OPR.0.4.6.MH1 FR-1/FR-4 — host-selection pointer + own-host name.
       "host.selected",
       "host.name",

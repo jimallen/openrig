@@ -125,7 +125,9 @@ describe("config routes (User Settings v0)", () => {
     // + 1 runtime.agy.pre_tool_use_guard (workspaces-x0hp3; default "" = no agy PreToolUse guard).
     // + 1 policies.edg.pre_tool_use_guard (workspaces-vqugr; default "" = EDG steps are put to the rig-body guard only).
     // + 1 policies.edg.max_wall_ceiling_ms (workspaces-egtav; default 1800000 = the 30-minute EDG wall ceiling).
-    expect(Object.keys(body.settings).length).toBe(96);
+    // + 1 daemon.record_blocks (workspaces-bh7w0; default off = what blocks the daemon is not recorded).
+    expect(Object.keys(body.settings).length).toBe(97);
+    expect(body.settings["daemon.record_blocks"]).toMatchObject({ value: false, source: "default" });
     expect(body.settings["policies.edg.max_wall_ceiling_ms"]).toMatchObject({ value: 1_800_000, source: "default" });
     expect(body.settings["policies.edg.pre_tool_use_guard"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["runtime.agy.pre_tool_use_guard"]).toMatchObject({ value: "", source: "default" });

@@ -46,6 +46,33 @@ The existing 250 ms event-loop tick provides bounded recent timing context and
 when the loop resumes. An indefinite stall or killed process cannot report its
 end. This does not change the existing lifetime histogram or health verdict.
 
+## What held the daemon
+
+A gap says how long the daemon was blocked, not by what. To record that, run
+`rig config set daemon.record_blocks true`, then have the operator restart the daemon. It is off by
+default, and while it is off nothing of it runs.
+
+While it is on, a second thread watches the main one. When the main thread has not moved for 1 s, the
+second thread looks at it five times, 40 ms apart, through the inspector built into Node, inside the process
+(no port is opened). Each look stops the main thread for well under a millisecond on an ordinary host, longer
+on a starved one. When the main thread is free again, one line with `phase: event_loop_block` is written:
+
+- `began`: when the thread was last seen moving. It matches the `event_loop_gap` line of the same block: that
+  line is written at the end of the block, `gapMs` later.
+- `stuckMs`: how long it had been stuck when the block was noticed. `waitedMs`: how long the first look then
+  took to come. `looks`: how many looks fell inside the block.
+- `heldBy`: `javascript`; `not-javascript` (the thread could not be reached for a second or more, for example a
+  synchronous child process or one long database call); or `ended-first` (the block was over before it could be
+  looked at twice).
+- `calls`, for `javascript`: the calls that at least half of the looks agree on, outermost first. Each is a
+  function name, the file and line it is written at in the code of the daemon, and the looks it was in (`5/5`).
+  `...` stands for calls left out in the middle.
+
+A block of 3 s or more is always looked at; of shorter ones, one a minute; never more than 60 blocks an hour. The looks cover about 200 ms, not the whole
+block. Beginning them lengthened a block by 60 to 90 ms on Linux with Node 24.
+The line holds no arguments, no values, and no paths outside the code of the daemon. If the second thread fails,
+the daemon log says so once and the daemon goes on without it.
+
 Diagnostic limits: 128 admitted requests per monotonic minute, 128 active traces,
 16 distinct phases per trace, 60-second observation lifetime, 40 recent ticks,
 1 KiB per record and 1024 outstanding diagnostic writes. Overflow drops diagnostic

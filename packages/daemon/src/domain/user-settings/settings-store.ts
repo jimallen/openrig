@@ -35,6 +35,8 @@ import { EDG_WALL_CEILING_MS, EdgWallPolicy } from "../edg/ports.js";
 export const SETTINGS_VALID_KEYS = [
   "daemon.port",
   "daemon.host",
+  // workspaces-bh7w0: record what held the main thread of the daemon when it was blocked (default off; read at daemon start).
+  "daemon.record_blocks",
   // OPR.0.4.6.MH1 FR-1 — the persisted host-selection pointer, ONE
   // static key, lockstep with cli/src/config-store.ts VALID_KEYS (the
   // twins parity test pins both). Default "local" (unset ≡ local host).
@@ -237,6 +239,7 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   // compatibility. New typed keys use OPENRIG_* only.
   "daemon.port": { primary: "OPENRIG_PORT", legacy: "RIGGED_PORT" },
   "daemon.host": { primary: "OPENRIG_HOST", legacy: "RIGGED_HOST" },
+  "daemon.record_blocks": { primary: "OPENRIG_DAEMON_RECORD_BLOCKS" },
   "db.path": { primary: "OPENRIG_DB", legacy: "RIGGED_DB" },
   "transcripts.enabled": { primary: "OPENRIG_TRANSCRIPTS_ENABLED", legacy: "RIGGED_TRANSCRIPTS_ENABLED" },
   "transcripts.path": { primary: "OPENRIG_TRANSCRIPTS_PATH", legacy: "RIGGED_TRANSCRIPTS_PATH" },
@@ -357,6 +360,7 @@ export function settingEnvNames(key: SettingsValidKey): readonly string[] {
 export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "daemon.port": ["daemon", "port"],
   "daemon.host": ["daemon", "host"],
+  "daemon.record_blocks": ["daemon", "recordBlocks"],
   "db.path": ["db", "path"],
   "transcripts.enabled": ["transcripts", "enabled"],
   "transcripts.path": ["transcripts", "path"],
@@ -639,6 +643,7 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
   switch (key) {
     case "daemon.port": return 7433;
     case "daemon.host": return "127.0.0.1";
+    case "daemon.record_blocks": return false;
     case "db.path": return path.join(home, DEFAULT_DB_FILE);
     case "transcripts.enabled": return true;
     case "transcripts.path": return path.join(home, TRANSCRIPTS_FOLDER);

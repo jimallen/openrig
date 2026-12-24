@@ -63,6 +63,7 @@ Examples:
 
 Keys:
   daemon.*               port, host
+  daemon.record_blocks   when the daemon stops answering for a second or more, record which of its functions held it, in logs/slow-operations.jsonl (default off; the operator restarts the daemon to apply)
   db.path
   transcripts.*          enabled, path, lines, poll_interval_seconds
                          (lines/poll_interval set scrollback CAPTURE depth + cadence.

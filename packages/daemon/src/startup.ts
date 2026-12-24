@@ -4003,11 +4003,23 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     ? new RequestPhaseObserver(slowOpRecorder, nodeMonotonicClock, systemClock)
     : undefined;
   deps.requestPhaseObserver = requestPhaseObserver;
+  // workspaces-bh7w0: daemon.record_blocks, read once at start. Off (the default): no witness is loaded and no thread is started.
+  if (slowOpRecorder?.recordDiagnostic && openSettingsStore().resolveOne("daemon.record_blocks").value === true) {
+    const { EventLoopBlockRecorder } = await import("./domain/event-loop-block.js");
+    const { NodeLoopBlockWitness } = await import("./adapters/node-loop-block-witness.js");
+    deps.eventLoopBlockRecorder = new EventLoopBlockRecorder({
+      witness: new NodeLoopBlockWitness(), sink: slowOpRecorder, clock: systemClock, log: (line) => { console.warn(line); },
+    });
+    deps.eventLoopBlockRecorder.start();
+  }
   const eventLoopMonitor = new EventLoopMonitor({
     probe: createNodeEventLoopProbe(),
     monotonicClock: nodeMonotonicClock,
     clock: systemClock,
-    onTick: (at, previous) => requestPhaseObserver?.tick(at, previous),
+    onTick: (at, previous) => {
+      deps.eventLoopBlockRecorder?.beat();
+      requestPhaseObserver?.tick(at, previous);
+    },
   });
   const routeTimingRecorder = new RouteTimingRecorder();
   deps.eventLoopMonitor = eventLoopMonitor;

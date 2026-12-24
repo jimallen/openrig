@@ -182,3 +182,11 @@ it("index starts the watch after bind and stops it on shutdown", () => {
   expect(index).toContain("deps.acceptSettingWatch?.start();");
   expect(index).toContain('["accept-setting-watch", () => deps.acceptSettingWatch?.stop()],');
 });
+
+// workspaces-bh7w0: the recorder of what blocks the daemon lives on the tick of the monitor, so it is stopped before it.
+it("index stops the recorder of blocks on shutdown, before the monitor", () => {
+  const index = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  const recorder = index.indexOf('["event-loop-block-recorder", () => deps.eventLoopBlockRecorder?.stop()],');
+  expect(recorder).toBeGreaterThan(0);
+  expect(index.indexOf('["event-loop-monitor", () => { eventLoopMonitor.stop(); }],')).toBeGreaterThan(recorder);
+});

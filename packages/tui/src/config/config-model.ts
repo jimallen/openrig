@@ -75,6 +75,7 @@ const LABELS: Record<string, string> = {
   "pi.operator_login_dir": "Operator Pi login folder",
   "usage.pi_openrouter_charge": "OpenRouter charge for Pi requests",
   "ui.enabled": "Web UI",
+  "daemon.record_blocks": "Record what blocks the daemon",
   "health.context_pressure.warning_percent": "Context warning threshold",
   "health.context_pressure.critical_percent": "Context critical threshold",
   "health.conversation_size.large_bytes": "Large conversation threshold (bytes)",
