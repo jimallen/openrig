@@ -87,6 +87,13 @@ export function parseLinuxProcStat(raw: string): { pid: number; comm: string; pp
   return { pid, comm, ppid };
 }
 
+/** When a process started, as the exact clock-tick text of its `/proc/<pid>/stat` line (field 22), or null. Together with the pid and the boot it
+ *  names one process and no later one. */
+export function linuxProcStartTicks(raw: string): string | null {
+  const ticks = raw.slice(raw.lastIndexOf(")") + 1).trim().split(/\s+/)[19];
+  return ticks !== undefined && /^\d+$/.test(ticks) ? ticks : null;
+}
+
 /** Parse `ps -A -ww -o pid=,ppid=,uid=,state=,comm=` output strictly (macOS/BSD).
  *  `comm=` is last because macOS executable paths may contain spaces (e.g. `Herdr Core.app`, `iOS 27.2.simruntime`).
  *  An unrelated exiting/kernel row with empty `comm=` parses with `command: ""` (never poisoning the whole table;

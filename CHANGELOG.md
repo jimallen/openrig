@@ -13,8 +13,8 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 ### `rig worktree gc` and `sweep --apply` keep a worktree that a hidden process may stand in (workspaces-hsx5w)
 
 - Symptom: on Linux a running Codex does not show its working directory. Both commands only counted such a process, so they could remove a merged, clean worktree while the process stood in it.
-- Now a process of your user that hides its working directory keeps every worktree, with the new reason `in-use-unknown` and its pid. A Codex seat that OpenRig's launch shell started keeps only the worktree that shell stands in, so cleaning up still works while seats run.
-- A Codex started by hand, or a Codex seat restarted in place, keeps every worktree until it ends. If the processes of your user cannot all be inspected, on Linux or macOS, every worktree is kept too.
+- Now a process of your user that hides its working directory keeps every worktree, with the new reason `in-use-unknown` and its pid. A Codex seat keeps only the worktree it was launched in, so cleaning up still works while seats run. That place comes from a record the launch shell writes just before it starts Codex, in the new folder `codex-launches` of the OpenRig home. It counts only for that very process.
+- Without such a record a Codex keeps every worktree until it ends: one started by hand, a paste seat restarted in place, and a seat launched before this version. Relaunch such a seat to clean up beside it. If the processes of your user cannot all be inspected, on Linux or macOS, every worktree is kept too.
 
 ### The parked-owner watchdog no longer reads the whole history of a seat's queue (workspaces-ay9ya)
 

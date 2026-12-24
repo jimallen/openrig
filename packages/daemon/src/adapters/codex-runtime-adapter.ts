@@ -64,6 +64,7 @@ import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import type { NodeId } from "../domain/node-id.js";
 import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/provider/codex/codex-hook-trust.js";
 import type { RunningCodexLaunch } from "../domain/provider/codex/running-codex-launch.js";
+import { recordedLaunch, type SeatLaunchRecorder } from "./codex-launch-records.js";
 import { CODEX_HC_TITLE_ARG, CODEX_HC_TITLE_KEY, codexHcTitleCommand } from "./codex-hc-title.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
@@ -160,6 +161,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   readonly presentationConfigKeys: readonly string[] = [CODEX_HC_TITLE_KEY];
   private tmux: TmuxAdapter;
   private seatLaunchEnvironment: SeatLaunchEnvironment | undefined;
+  private readonly launchRecords: SeatLaunchRecorder | undefined;
   /** workspaces-hfdb.3: `transport.codex_socket` (read at each launch) and the seat-home files a socket launch needs. */
   private codexSocket: { enabled: () => boolean; files: CodexSeatSocketFiles } | undefined;
   private fs: CodexAdapterFsOps;
@@ -222,6 +224,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     seatLaunchEnvironment?: SeatLaunchEnvironment;
     /** workspaces-hfdb.3: launch each seat under hc on its own app-server socket while `enabled()` answers true. Absent: paste. */
     codexSocket?: { enabled: () => boolean; files: CodexSeatSocketFiles };
+    /** workspaces-hsx5w: has the launch shell record itself and its directory just before it starts Codex. Absent: no record. */
+    launchRecords?: SeatLaunchRecorder;
     fsOps: CodexAdapterFsOps;
     listProcesses?: () => CodexProcess[] | Promise<CodexProcess[]>;
     /** workspaces-o9o.25: record-at-apply for plugin files (startup wires the projection manifest). Absent: no-op. */
@@ -260,6 +264,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.prepareTeamWorkspace = deps.prepareTeamWorkspace;
     this.seatLaunchEnvironment = deps.seatLaunchEnvironment;
     this.codexSocket = deps.codexSocket;
+    this.launchRecords = deps.launchRecords;
     this.fs = deps.fsOps;
     this.codexHome = deps.codexHome;
     this.stateDir = deps.stateDir;
@@ -595,7 +600,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       // 0.5.2-07 A2-3: the FORK path threads the SPEC model too (fork-instantiate reverted it before).
       const cmd = `codex${daemonArg}${postureArg}${networkArg}${mcpArg}${modelArg}${effortArg} fork${queueStateDirArg} ${shellQuote(parentId)}`;
       const wrap = this.socketWrap(binding, prepared, opts.name, cmd, ` fork ${shellQuote(parentId)}`, prepared.stateDirs);
-      const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, binding.tmuxSession, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
+      const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.scriptCommand(binding, binding.tmuxSession, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
       if (!textResult.ok) {
         return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
       }
@@ -629,7 +634,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     await this.settleSeatGate(binding.tmuxSession, opts.resumeToken ?? null);
     const wrap = this.socketWrap(binding, prepared, opts.name, cmd, opts.resumeToken ? ` resume ${shellQuote(opts.resumeToken)}` : "",
       [...gitDirs, ...prepared.stateDirs]);
-    const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, binding.tmuxSession, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
+    const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.scriptCommand(binding, binding.tmuxSession, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
     if (!textResult.ok) {
       return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
     }
@@ -679,7 +684,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
    *  does. Nothing is prepared again, so the command runs exactly as it was built and checked. */
   async sendResumeCommand(tmuxSession: SessionName, command: string, resumeToken: string): Promise<HarnessLaunchResult> {
     await this.settleSeatGate(tmuxSession, resumeToken);
-    const textResult = await this.tmux.sendShellCommand(tmuxSession, command, undefined, { asTerminalProgram: true, preserveVisibleScreen: true });
+    const textResult = await this.tmux.sendShellCommand(tmuxSession, recordedLaunch(this.launchRecords, tmuxSession, command), undefined, { asTerminalProgram: true, preserveVisibleScreen: true });
     if (!textResult.ok) return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
     return this.verifyResumeInPane(tmuxSession, resumeToken);
   }
@@ -802,6 +807,14 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     return this.tmux.hostKind === "hc" ? codexHcTitleCommand(name, command) : command;
   }
 
+  /** The seat command as the launch script runs it. A paste launch is a child of that script's shell, so that shell records itself first
+   *  (workspaces-hsx5w). A socket launch is a child of its wrapper, which records itself: the script's shell may stand elsewhere. */
+  private async scriptCommand(binding: NodeBinding, tmuxSession: SessionName, cmd: string, name: SessionName, codexWrap?: (entry: string) => string): Promise<string> {
+    const wrapState = { wrapped: false };
+    const command = await this.seatCommand(binding, tmuxSession, cmd, name, codexWrap && ((entry) => { wrapState.wrapped = true; return codexWrap(entry); }));
+    return wrapState.wrapped ? command : recordedLaunch(this.launchRecords, name, command);
+  }
+
   /**
    * workspaces-hfdb.3 (design workspaces-hfdb-design.md, Amendment 2): the socket form of `legacy`, as a wrap for the seat launch
    * environment, or undefined for paste. Only under hc, with the launch environment (its fallback keeps paste when the entry cannot be
@@ -856,7 +869,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     const serverArgs = `${profile.serverArgs.map((w) => ` ${shellQuote(w)}`).join("")}${operational}${prepared.mcpArg} app-server --listen ${url}`;
     const tuiArgs = ` -p ${CODEX_SEAT_PROFILE_NAME}${operational}${CODEX_HC_TITLE_ARG}${prepared.modelArg}${prepared.effortArg} --remote ${url}${subcommand}`;
     const plan = codexSocketSupervisorPlan({ seatHome: home, socket: sock, log: codexSocketServerLogFile(home), cwd: binding.cwd, purpose });
-    const script = codexSocketSupervisorSh.render(plan, { serverArgs, tuiArgs, fallbackArgs: legacy.slice("codex".length) });
+    const script = codexSocketSupervisorSh.render(plan, { serverArgs, tuiArgs, fallbackArgs: legacy.slice("codex".length), launchRecord: this.launchRecords?.command(name) ?? "" });
     return { ok: true, wrap: (entry) => codexSocketSeatCommand(entry, script), tui: `codex${tuiArgs}`, server: `codex${serverArgs}`, home };
   }
 

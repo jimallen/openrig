@@ -151,10 +151,12 @@ free it, check that nobody worked in those folders and delete its `.build` folde
 On Linux the probe reads `/proc/<pid>/cwd` and counts processes it cannot read (reported as a note). A process of this user among them, such as
 a running Codex, may stand in any worktree, so it keeps all of them with `in-use-unknown` (workspaces-hsx5w). Two kinds keep less:
 
-- A Codex started by the launch shell of an OpenRig seat keeps only the worktree that shell stands in.
+- A Codex seat keeps only the worktree it was launched in. The launch shell records itself and its directory in `codex-launches` of the OpenRig
+  home just before it starts Codex. The record counts only while that same shell still runs, in that directory, as the parent of the Codex.
 - System daemons such as `systemd`, `sshd` and `ssh-agent` keep nothing.
 
-A Codex started by hand, and a Codex seat restarted in place so that it has no launch shell, keep every worktree until they end. If the
+Without that record a Codex keeps every worktree until it ends: one started by hand, a seat restarted in place so that it has no launch shell,
+and a seat launched by an OpenRig version that kept no such records (relaunch it). If the
 processes of this user cannot all be inspected for another reason, on Linux or macOS, every worktree is kept with the same code and the error.
 
 On macOS and other hosts it runs `lsof -d cwd -Fn`. `lsof` exit status 1 (some processes not inspectable) with the rest printed

@@ -37,6 +37,13 @@ function mockTmux(overrides?: {
 }
 
 describe("CodexResumeAdapter", () => {
+  it("has the launch shell record itself before it resumes Codex (workspaces-hsx5w)", async () => {
+    const tmux = mockTmux();
+    const send = vi.spyOn(tmux, "sendShellCommand");
+    await new CodexResumeAdapter(tmux, { settleMs: 0, launchRecords: { command: (name) => "record " + name } })
+      .resume(mintSessionName("impl@rig"), "codex_id", "uuid-123", "/work");
+    expect(must(send.mock.calls[0])[1]).toMatch(/^record impl@rig\n(?:.* )?codex /);
+  });
   describe("canResume", () => {
     it("codex_id + token -> true", () => {
       const adapter = new CodexResumeAdapter(mockTmux(), { settleMs: 0 });

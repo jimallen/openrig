@@ -23,6 +23,7 @@ import { codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domai
 import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";
 import { CODEX_HC_TITLE_ARG, codexHcTitleCommand } from "./codex-hc-title.js";
+import { recordedLaunch, type SeatLaunchRecorder } from "./codex-launch-records.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 import { isShellForeground } from "../domain/shell-classifier.js";
 
@@ -33,6 +34,8 @@ export type { ResumeResult };
 interface CodexResumeOptions {
   prepareTeamWorkspace?: PrepareCodexTeamWorkspace;
   seatLaunchEnvironment?: SeatLaunchEnvironment;
+  /** workspaces-hsx5w: has the launch shell record itself and its directory just before it starts Codex. Absent: no record. */
+  launchRecords?: SeatLaunchRecorder;
   launchPath?: string | undefined;
   codexHome?: string | undefined;
   pollMs?: number;
@@ -188,7 +191,8 @@ export class CodexResumeAdapter implements CodexSeatResume {
     const command = this.options.seatLaunchEnvironment
       ? await this.options.seatLaunchEnvironment.command(tmuxSessionName, cmd, { codexCwd: cwd, runtime: "codex" })
       : launchEnv.length ? `env ${launchEnv.join(" ")} ${cmd}` : cmd;
-    const textResult = await this.tmux.sendShellCommand(tmuxSessionName, this.tmux.hostKind === "hc" ? codexHcTitleCommand(tmuxSessionName, command) : command, undefined, { asTerminalProgram: true });
+    const titled = this.tmux.hostKind === "hc" ? codexHcTitleCommand(tmuxSessionName, command) : command;
+    const textResult = await this.tmux.sendShellCommand(tmuxSessionName, recordedLaunch(this.options.launchRecords, tmuxSessionName, titled), undefined, { asTerminalProgram: true });
     if (!textResult.ok) {
       return { ok: false, code: "resume_failed", message: textResult.message };
     }

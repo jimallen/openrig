@@ -5,10 +5,14 @@ import {
   type CodexSocketSupervisorRenderer,
 } from "../domain/provider/codex/codex-seat-socket-launch.js";
 
-export interface CodexSocketShellWords { serverArgs: string; tuiArgs: string; fallbackArgs: string }
+export interface CodexSocketShellWords {
+  serverArgs: string; tuiArgs: string; fallbackArgs: string;
+  /** Run once the wrapper stands in the working directory of the seat, before it starts Codex (codex-launch-records.ts). Absent: no line. */
+  launchRecord?: string;
+}
 interface WrapperInput {
   seatHome: string; sock: string; log: string; cwd: string;
-  serverArgs: string; tuiArgs: string; fallbackArgs: string | null;
+  serverArgs: string; tuiArgs: string; fallbackArgs: string | null; launchRecord?: string;
 }
 
 function renderSupervisorSh(input: WrapperInput, plan: CodexSocketSupervisorPlan): string {
@@ -29,6 +33,7 @@ function renderSupervisorSh(input: WrapperInput, plan: CodexSocketSupervisorPlan
     input.fallbackArgs === null
       ? `cd -- ${q(input.cwd)} || ${noPaste(plan.restart.cwdFailureStatus, "cwd_failed", `the seat's working directory ${input.cwd} could not be entered`)}`
       : `cd -- ${q(input.cwd)} || exec "$@"${input.fallbackArgs}`,
+    ...(input.launchRecord ? [input.launchRecord] : []),
     "umask 077",
     `sock=${q(input.sock)}; log=${q(input.log)}`,
     'rm -f -- "$sock"',
@@ -72,6 +77,7 @@ export const codexSocketSupervisorSh: CodexSocketSupervisorRenderer<CodexSocketS
       seatHome: plan.seatHome, sock: plan.socket, log: plan.log, cwd: plan.cwd,
       serverArgs: words.serverArgs, tuiArgs: words.tuiArgs,
       fallbackArgs: plan.failure === "paste" ? words.fallbackArgs : null,
+      ...(words.launchRecord === undefined ? {} : { launchRecord: words.launchRecord }),
     }, plan);
   },
 };

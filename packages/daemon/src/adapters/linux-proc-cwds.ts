@@ -8,8 +8,10 @@
 // macOS has its own reader, darwin-lsof-cwds.ts (workspaces-o2ic.3), and host-process-cwds.ts picks one.
 import { readdir, readFile, readlink, stat } from "node:fs/promises";
 import type { ProcessCwds, UnplacedProcess, WorktreeProcess } from "../domain/worktree-sweep.js";
-import { codexSeatLaunchCwd } from "../domain/worktree/unplaced-process.js";
-import { classifyUnreadableCwdProcess, parseLinuxProcStat, type ProcessAncestryNode } from "../domain/worktree/worktree-process-classification.js";
+import { codexSeatLaunchCwd, type SeatLaunchRecord } from "../domain/worktree/unplaced-process.js";
+import { getOpenRigHome } from "../openrig-compat.js";
+import { classifyUnreadableCwdProcess, linuxProcStartTicks, parseLinuxProcStat, type ProcessAncestryNode } from "../domain/worktree/worktree-process-classification.js";
+import { BOOT_ID_FILE, NodeCodexLaunchRecords } from "./codex-launch-records.js";
 import { processDetails } from "./worktree-process-details.js";
 
 export interface ProcCwdsIo {
@@ -21,8 +23,16 @@ export interface ProcCwdsIo {
   statOf?(pid: string): Promise<string>;
   /** The exact arguments of a process. Read only for the parent of a process that hides its cwd. */
   argvOf?(pid: string): Promise<readonly string[]>;
+  bootId?(): Promise<string>;
+  /** What the launch shells of Codex seats recorded about themselves. Read only when a process hides its cwd. */
+  launchRecords?(): Promise<readonly SeatLaunchRecord[]>;
   openrigRootPids?(): Promise<ReadonlySet<number>> | ReadonlySet<number>;
   details?(): Promise<Map<number, Omit<WorktreeProcess, "cwd">>>;
+}
+
+/** The exact arguments in a `/proc/<pid>/cmdline`: each one ends with a NUL, an empty one included. */
+export function cmdlineArguments(raw: string): readonly string[] {
+  return raw.split("\0").slice(0, -1);
 }
 
 export const nodeProcCwdsIo = (openrigRootPids?: ProcCwdsIo["openrigRootPids"]): ProcCwdsIo => ({
@@ -32,7 +42,9 @@ export const nodeProcCwdsIo = (openrigRootPids?: ProcCwdsIo["openrigRootPids"]):
   ownerUid: async (pid) => (await stat(`/proc/${pid}`)).uid,
   cwdOf: (pid) => readlink(`/proc/${pid}/cwd`),
   statOf: (pid) => readFile(`/proc/${pid}/stat`, "utf8"),
-  argvOf: async (pid) => (await readFile(`/proc/${pid}/cmdline`, "utf8")).split("\0").slice(0, -1),
+  argvOf: async (pid) => cmdlineArguments(await readFile(`/proc/${pid}/cmdline`, "utf8")),
+  bootId: async () => (await readFile(`/proc/${BOOT_ID_FILE}`, "utf8")).trim(),
+  launchRecords: () => new NodeCodexLaunchRecords(getOpenRigHome()).read(),
   openrigRootPids: openrigRootPids ?? (() => new Set([process.pid])),
   details: processDetails,
 });
@@ -101,13 +113,17 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
       }
     };
 
-    /** Where the seat launch shell that started this process stands, or null. The process must still have that parent after the reads. */
+    /** Where OpenRig's launch shell recorded that it started this process, or null. The process must still have that parent after the reads, so
+     *  every fact read about the parent is about one process. */
     const launchCwdOf = async (node: ProcessAncestryNode | null): Promise<string | null> => {
-      if (!node || !io.argvOf || !io.statOf) return null;
+      if (!node || !io.argvOf || !io.statOf || !io.bootId || !io.launchRecords) return null;
       const parent = String(node.ppid);
       try {
         if ((await io.ownerUid(parent)) !== io.uid) return null;
-        const launchCwd = codexSeatLaunchCwd(node.command, { argv: await io.argvOf(parent), cwd: await io.cwdOf(parent) });
+        const [argv, cwd, stat, bootId, records] = await Promise.all([io.argvOf(parent), io.cwdOf(parent), io.statOf(parent), io.bootId(), io.launchRecords()]);
+        const startTicks = linuxProcStartTicks(stat);
+        if (startTicks === null) return null;
+        const launchCwd = codexSeatLaunchCwd(node.command, { pid: node.ppid, startTicks, bootId, argv, cwd }, records);
         if (launchCwd === null || launchCwd.endsWith(DELETED_SUFFIX)) return null;
         return parseLinuxProcStat(await io.statOf(String(node.pid)))?.ppid === node.ppid ? launchCwd : null;
       } catch {

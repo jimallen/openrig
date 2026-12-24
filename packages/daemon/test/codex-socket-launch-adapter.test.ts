@@ -26,6 +26,8 @@ import type { SeatMcpSelection } from "../src/domain/provider/codex/codex-mcp-se
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { createHash } from "node:crypto";
 import { must } from "./helpers/must.js";
+import { parseLaunchRecord, type SeatLaunchRecorder } from "../src/adapters/codex-launch-records.js";
+import { RECORD_BOOT, RECORD_START, recorderOverFakeProc } from "./helpers/launch-record-shell.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 const emptyFs = (home: string): CodexAdapterFsOps => ({ homedir: home, readFile: () => { throw new Error("not found"); }, writeFile: () => { return; }, exists: () => false, mkdirp: () => { return; } });
@@ -34,7 +36,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); for (const r of root
 const FAKE = (record: string) => `#!${process.execPath}
 const fs = require("node:fs"), net = require("node:net");
 const argv = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify({ argv, home: process.env.CODEX_HOME, cwd: process.cwd() }) + "\\n");
+fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify({ argv, home: process.env.CODEX_HOME, cwd: process.cwd(), ppid: process.ppid }) + "\\n");
 if (argv.includes("app-server")) {
   if (process.env.FAKE_SERVER_FAILS) process.exit(3);
   process.on("SIGTERM", () => process.exit(0));
@@ -92,13 +94,14 @@ function fixture(opts: { longHome?: boolean | undefined } = {}) {
   const tmux = () => seatTmux("hc", ids);
   const fsOps = { homedir: home, readFile: (p: string) => fs.readFileSync(p, "utf8"), writeFile: (p: string, c: string) => { fs.writeFileSync(p, c); }, exists: fs.existsSync, mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); } };
 
-  async function launch(kind: "fresh" | "resume" | "fork", socket: { on: boolean } | null, extra: { codexHome?: string; binding?: Partial<NodeBinding>; prepareTeamWorkspace?: PrepareCodexTeamWorkspace; mcp?: SeatMcpSelection } = {}) {
+  async function launch(kind: "fresh" | "resume" | "fork", socket: { on: boolean } | null, extra: { codexHome?: string; binding?: Partial<NodeBinding>; prepareTeamWorkspace?: PrepareCodexTeamWorkspace; mcp?: SeatMcpSelection; launchRecords?: SeatLaunchRecorder } = {}) {
     const { tmux: t, sent } = tmux();
     const adapter = new CodexRuntimeAdapter({
       tmux: t, fsOps, launchPath: env.PATH, seatLaunchEnvironment: new SeatLaunchEnvironment(t, env, nodeMonotonicClock, root, nodeSeatLaunchEnvironmentFiles, cli, extra.codexHome),
       resolveGitAddDirs: gitDirs(["/repo/.git"]), ...quietDeps, ...(extra.codexHome ? { codexHome: extra.codexHome } : {}),
       ...(extra.prepareTeamWorkspace ? { prepareTeamWorkspace: extra.prepareTeamWorkspace } : {}),
       ...(socket ? { codexSocket: { enabled: () => socket.on, files: new NodeCodexSeatSocketFiles(instance) } } : {}),
+      ...(extra.launchRecords ? { launchRecords: extra.launchRecords } : {}),
       ...(extra.mcp ? { readSeatMcpServers: () => must(extra.mcp), mcpTrustIo: MCP_TRUST.io } : {}),
     });
     await adapter.launchHarness(binding(cwd, extra.binding),
@@ -118,9 +121,15 @@ function fixture(opts: { longHome?: boolean | undefined } = {}) {
   const run = async (command: string, extraEnv: Record<string, string> = {}) => {
     if (fs.existsSync(record)) fs.unlinkSync(record);
     await exec("/bin/bash", ["--noprofile", "--norc", "-c", command], { cwd: home, env: { ...env, ...extraEnv }, timeout: 15000 });
-    return fs.readFileSync(record, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { argv: string[]; home: string; cwd: string });
+    return fs.readFileSync(record, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { argv: string[]; home: string; cwd: string; ppid: number });
   };
-  return { root, instance, seatHome, cwd, docs, ids, launch, relaunch, run, socket: path.join(seatHome, "run", "app.sock"), profileFile: path.join(seatHome, "openrig-seat.config.toml") };
+  /** As a pane does it: the command in a script of its own, run by /bin/sh, here in `from`. */
+  const runScript = async (command: string, from: string, extraEnv: Record<string, string> = {}) => {
+    const script = path.join(root, "staged.txt");
+    fs.writeFileSync(script, command + "\n");
+    return run("cd '" + from + "' && exec /bin/sh '" + script + "'", extraEnv);
+  };
+  return { root, instance, seatHome, cwd, docs, ids, launch, relaunch, run, runScript, socket: path.join(seatHome, "run", "app.sock"), profileFile: path.join(seatHome, "openrig-seat.config.toml") };
 }
 
 function binding(cwd: string, extra: Partial<NodeBinding> = {}): NodeBinding {
@@ -167,6 +176,38 @@ describe("transport.codex_socket on, under hc: the wrapper runs the seat's app-s
     expect(server.argv).toEqual(expect.arrayContaining(['sandbox_mode="danger-full-access"', 'approval_policy="never"']));
     expect(parseToml(fs.readFileSync(f.profileFile, "utf8"))).toMatchObject({ sandbox_mode: "danger-full-access", approval_policy: "never" });
     expect(tui.argv.filter((w) => REFUSED_ON_REMOTE.includes(w))).toEqual([]);
+  });
+});
+
+describe("workspaces-hsx5w: the shell that starts Codex records itself and its directory first", () => {
+  const recording = (f: ReturnType<typeof fixture>) => {
+    const file = path.join(f.root, "launch-record");
+    return { launchRecords: recorderOverFakeProc(path.join(f.root, "proc"), () => file), read: () => fs.existsSync(file) ? parseLaunchRecord(fs.readFileSync(file, "utf8")) : null };
+  };
+  it.each(["fresh", "resume", "fork"] as const)("on paste, %s: the shell of the launch script, where it stands", async (kind) => {
+    const f = fixture(), { launchRecords, read } = recording(f);
+    const rows = await f.runScript(await f.launch(kind, { on: false }, { launchRecords }), f.docs);
+    expect(rows).toHaveLength(1);
+    expect(read()).toEqual({ pid: must(rows[0]).ppid, startTicks: RECORD_START, bootId: RECORD_BOOT, cwd: f.docs });
+  });
+  it("on a socket: the wrapper, in the directory of the seat, and not the shell of the launch script", async () => {
+    const f = fixture(), { launchRecords, read } = recording(f);
+    const rows = await f.runScript(await f.launch("fresh", { on: true }, { launchRecords }), f.docs);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(read()).toEqual({ pid: row.ppid, startTicks: RECORD_START, bootId: RECORD_BOOT, cwd: f.cwd });
+  });
+  it("when the socket fails and Codex runs in place of the wrapper: no record names its parent", async () => {
+    const f = fixture(), { launchRecords, read } = recording(f);
+    const rows = await f.runScript(await f.launch("fresh", { on: true }, { launchRecords }), f.docs, { FAKE_SERVER_FAILS: "1" });
+    expect(must(rows[1]).argv).not.toContain("--remote");
+    expect(must(read()).pid).not.toBe(must(rows[1]).ppid);
+  });
+  it("a resume typed into the shell of a restarted seat is recorded too", async () => {
+    const f = fixture();
+    const { tmux, sent } = seatTmux("hc", f.ids);
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps: emptyFs(f.root), ...quietDeps, launchRecords: { command: (name) => "record " + name } });
+    await adapter.sendResumeCommand(mintSessionName(SEAT), "codex resume old", "old");
+    expect(sent()).toBe("record " + SEAT + "\ncodex resume old");
   });
 });
 
