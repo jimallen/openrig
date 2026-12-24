@@ -4,7 +4,7 @@
 // identity tie-breaker: a deliberately retained predecessor may keep writing forever.
 
 import { dirname, join } from "node:path";
-import { commandHead } from "../command-head.js";
+import { commandHead, readableCommand } from "../command-head.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import type { SessionName } from "../session-name.js";
 import { programOfNative } from "../runtime.js";
@@ -80,10 +80,18 @@ function findDescendants(processes: ProcessRow[], parentPid: number, matches: (c
 }
 
 function commandBasenameIs(name: string): (command: string) => boolean {
-  return (command) => commandHead(command).trim().split(/\s+/).filter(Boolean).some((token) => {
-    const unquoted = token.replace(/^['"]|['"]$/g, "");
-    return unquoted.split("/").pop() === name;
-  });
+  return (command) => commandHead(command).trim().split(/\s+/).filter(Boolean).some(wordIs(name));
+}
+
+function wordIs(name: string): (word: string) => boolean {
+  return (word) => word.replace(/^['"]|['"]$/g, "").split("/").pop() === name;
+}
+
+/** The conversation a process under the pane was launched with, or undefined. */
+function launchedConversation(processes: ProcessRow[], pid: number): string | undefined {
+  const command = readableCommand(processes.find((p) => p.pid === pid)?.command ?? "", wordIs(programOfNative("claude-code")));
+  const match = (/--session-id[= ]([0-9a-f-]{36})/.exec(command)) ?? (/--resume[= ]([0-9a-f-]{36})/.exec(command));
+  return match?.[1];
 }
 
 /** The pane process's Claude session-id LAUNCH ARGUMENT. It is authoritative only after the caller
@@ -100,9 +108,8 @@ export async function paneClaudeSessionIdArgument(
   if (claudePids.length === 0) return { ok: false, reason: `no claude process under the live pane of ${sessionTarget}` };
   const ids: Set<string> = new Set();
   for (const pid of claudePids) {
-    const command = processes.find((p) => p.pid === pid)?.command ?? "";
-    const match = (/--session-id[= ]([0-9a-f-]{36})/.exec(command)) ?? (/--resume[= ]([0-9a-f-]{36})/.exec(command));
-    if (match?.[1]) ids.add(match[1]);
+    const id = launchedConversation(processes, pid);
+    if (id) ids.add(id);
   }
   const [onlyId] = ids;
   if (ids.size === 1 && onlyId !== undefined) return { ok: true, id: onlyId };
@@ -168,9 +175,8 @@ export async function resolveIdentityVerifiedClaudeRecord(
   }
   const paneIds: Set<string> = new Set();
   for (const pid of claudePids) {
-    const command = processes.find((process) => process.pid === pid)?.command ?? "";
-    const match = (/--session-id[= ]([0-9a-f-]{36})/.exec(command)) ?? (/--resume[= ]([0-9a-f-]{36})/.exec(command));
-    if (match?.[1]) paneIds.add(match[1]);
+    const id = launchedConversation(processes, pid);
+    if (id) paneIds.add(id);
   }
   const [paneId] = paneIds;
   if (paneId === undefined) {

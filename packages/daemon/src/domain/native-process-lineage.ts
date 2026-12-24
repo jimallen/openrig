@@ -1,6 +1,6 @@
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable, PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError } from "./process-table.js";
 export { PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError };
-import { commandHead } from "./command-head.js";
+import { commandHead, readableCommand } from "./command-head.js";
 import { isShellForeground } from "./shell-classifier.js";
 import type { PanePidReads } from "./seat-terminal.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
@@ -194,9 +194,10 @@ function needsClaudeExecutablePath(row: NativeProcessRow): boolean {
 function commandUsesExpectedToken(command: string, runtime: NativeRuntime, expectedToken: string): boolean {
   const executable = vendorOf(runtime);
   const isRuntime = (token: string): boolean => runtime === "claude-code" ? claudeExecutable(token) : executableName(token) === executable;
-  const executableIndex = tokens(commandHead(command)).findIndex(isRuntime);
+  const argv = tokens(readableCommand(command, isRuntime));
+  const executableIndex = argv.findIndex(isRuntime);
   if (executableIndex < 0) return false;
-  const args = tokens(command).slice(executableIndex + 1);
+  const args = argv.slice(executableIndex + 1);
   if (runtime === "claude-code") {
     for (let index = 0; index < args.length; index += 1) {
       const arg = args[index];
@@ -424,7 +425,7 @@ function directClaudeChildren(parent: NativeProcessRow, processes: NativeProcess
  * whose argv merely mentions claude are not runtimes. */
 function claudeRuntimeParent(row: NativeProcessRow): boolean {
   if (claudeRuntimeRow(row)) return true;
-  const [argv0 = "", ...args] = tokens(row.command);
+  const [argv0 = "", ...args] = tokens(commandHead(row.command));
   if (executableName(argv0) === "node" && args.some((arg) => claudeExecutable(arg))
     && (row.executableName === undefined || executableName(row.executableName) === "node")) return true;
   return row.executableName === undefined && claudeExecutable(argv0);

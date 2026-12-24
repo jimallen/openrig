@@ -15,7 +15,7 @@ import {
   findExactNativeResumeProcess, listNativeProcesses, nativePaneOccupancy, observeClaudePaneRuntime, verifyClaudePaneProcess, type NativeProcessRow,
 } from "../src/domain/native-process-lineage.js";
 import { paneClaudeSessionIdArgument } from "../src/domain/model-divergence/current-generation-record.js";
-import { COMMAND_HEAD_CHARS, commandHead } from "../src/domain/command-head.js";
+import { COMMAND_HEAD_CHARS, commandHead, runsProgram } from "../src/domain/command-head.js";
 import { nodeId } from "../src/domain/node-id.js";
 import type { ProcessTable } from "../src/domain/process-table.js";
 import { DEFAULT_RELAUNCH_CHECK_SETTINGS, judgeChildren } from "../src/domain/relaunch-checks.js";
@@ -151,13 +151,19 @@ describe("the daemon answers /healthz while it reads the process table of a host
 
 // review-368 and 368b: a build run by the seat itself. Every compiler is beneath the agent, in its foreground group, as many and as long as the reviewer had them (a table
 // may be 256 MB). The name of a runtime, or the conversation looked for, in the path of every source file must cost no more than a neutral path does.
-describe.each(["app", "claude-project", "codex-project", `sessions/${token(0)}`])("the daemon answers /healthz while it reads what runs beneath a seat that builds in %s", (folder) => {
+// 368c: nor may an early word of a compiler that is the name of a runtime: a module, a define.
+describe.each([
+  ["in app", "app", ""], ["in claude-project", "claude-project", ""], ["in codex-project", "codex-project", ""], ["in a folder of the conversation", `sessions/${token(0)}`, ""],
+  ["a module named app", "app", "-module-name app "], ["a module named claude", "app", "-module-name claude "], ["with a define named claude", "app", "-D claude "],
+  ["a module named codex", "app", "-module-name codex "],
+])("the daemon answers /healthz while it reads what runs beneath a seat that builds %s", (_name, folder, early) => {
+  const names = (runtime: string) => early.includes(runtime);
   const SOURCE = `/Users/me/Code/${folder}/Sources/Feature/SomeLongViewModelName.swift `;
   const lineOf = (length: number) => SOURCE.repeat(Math.ceil(length / SOURCE.length)).slice(0, length);
   const shell: NativeProcessRow = { pid: 1000, ppid: 1, pgid: 1000, tpgid: 1001, executableName: "zsh", command: "-zsh", startedAt: STARTED };
   const agent = (command: string, executableName: string): NativeProcessRow => ({ pid: 1001, ppid: 1000, pgid: 1001, tpgid: 1001, executableName, command, startedAt: STARTED });
   const build = (program: string, count: number, length: number): NativeProcessRow[] => {
-    const files = lineOf(length);
+    const files = (program === "node" ? "/opt/tools/compile.js " : "") + early + lineOf(length);
     return Array.from({ length: count }, (_, i) => (
       { pid: 50_000 + i, ppid: 1001, pgid: 1001, tpgid: 1001, executableName: program, command: `${program} ${files}`, startedAt: STARTED }));
   };
@@ -168,7 +174,8 @@ describe.each(["app", "claude-project", "codex-project", `sessions/${token(0)}`]
   it.each([["swift-frontend", 403_260], ["node", 501_552]] as const)("a resume check of a Claude that moved to another conversation, over 300 %s children", async (program, length) => {
     const rows = [shell, agent(claudeLine, "claude"), ...build(program, 300, length)];
     const { slowestMs, result } = await slowestHealthz(() => findExactNativeResumeProcess(rows, 1000, "claude-code", token(0), rotation));
-    expect(result?.pid).toBe(1001);
+    // Any argument of a Node child that is claude has always refused this proof.
+    expect(result?.pid ?? null).toBe(program === "node" && names("claude") ? null : 1001);
     expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
@@ -182,7 +189,9 @@ describe.each(["app", "claude-project", "codex-project", `sessions/${token(0)}`]
   it("the search for the Codex processes of a pane, over 500 children", async () => {
     const rows = [shell, agent("node '/opt/bin/codex' resume", "node"), ...build("swift-frontend", 500, 403_260)];
     const { slowestMs, result } = await slowestHealthz(() => findCodexDescendantPids(rows, 1000));
-    expect(result).toEqual([1001]);
+    // Any word that is codex has always made a process one of these.
+    expect(result).toHaveLength(names("codex") ? 501 : 1);
+    expect(result).toContain(1001);
     expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
@@ -202,8 +211,9 @@ describe.each(["app", "claude-project", "codex-project", `sessions/${token(0)}`]
   it.each(["claude-code", "codex"] as const)("whether the pane holds a %s", async (runtime) => {
     const rows = [shell, ...build("swift-frontend", 300, 403_260).map((row) => ({ ...row, ppid: 1000 }))];
     const { slowestMs, result } = await slowestHealthz(() => nativePaneOccupancy(runtime, { target: "%0", tmux: { getPanePid: paneOf }, listProcesses: () => rows }));
-    // The first source file of a build in codex-project names codex in the third word, which this loose test has always taken for Codex.
-    expect(result).toBe(folder === "claude-project" && runtime === "claude-code" || folder === "codex-project" && runtime === "codex" ? "present" : "absent");
+    // This loose test has always taken a second or third word that holds the name for the runtime.
+    const name = runtime === "codex" ? "codex" : "claude";
+    expect(result).toBe(names(name) || folder.includes(name) ? "present" : "absent");
     expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
@@ -225,6 +235,27 @@ describe("a command line read only as far as it is needed is still split the sam
     expect((await verifyClaudePaneProcess({ target: "%0", tmux: { getPanePid: paneOf }, listProcesses: () => claude, expectedToken: token(0) }))?.process.pid).toBe(1001);
     const codex = pane(`codex -c note=${long} resume ${token(0)}`).map((row) => row.pid === 1001 ? { ...row, executableName: "codex" } : row);
     expect(findExactNativeResumeProcess(codex, 1000, "codex", token(0))?.pid).toBe(1001);
+  });
+
+  it.each([
+    ["/bin/sh /shim/claude", "sh"], ["node --no-warnings /opt/bin/claude", "node"], ["node --import ./a.mjs /opt/bin/claude", "node"], ["bash -c claude", "bash"],
+  ])("a Claude started as %s with a line far longer than a head is still read whole", (start, executableName) => {
+    const line = `${start} --settings {"note":"${"x".repeat(20_000)}"} --resume ${token(0)}`;
+    const rows = pane(line).map((row) => row.pid === 1001 ? { ...row, executableName } : row);
+    expect(findExactNativeResumeProcess(rows, 1000, "claude-code", token(0))?.pid).toBe(1001);
+  });
+
+  it.each([
+    ["claude --resume x", true], ["/opt/bin/claude", true], ["\"claude\" -p", true], ["", false],
+    ["node /opt/bin/claude", true], ["node --no-warnings /opt/bin/claude", true], ["node -r ./a.cjs /opt/bin/claude", true], ["node --max-old-space-size=8 /opt/bin/claude", true],
+    ["bun run claude", true], ["python3.12 -u /opt/bin/claude", true], ["/bin/sh /shim/claude", true], ["bash -lc claude", true],
+    // Not the program, whatever else the line holds.
+    ["swift-frontend -module-name claude a.swift", false], ["cc -D claude a.c", false], ["cc claude", false], ["env claude", false],
+    ["node build.js claude", false], ["node build.js -D claude", false], ["bash build.sh claude", false], ["node -r /opt/bin/claude relay.js", false],
+    // The word may be the value of an option not known here, so the line is searched to its head only.
+    ["node --title claude relay.js", false], ["node --max-old-space-size 8192 /opt/bin/claude", false],
+  ])("%s runs claude: %s", (command, runs) => {
+    expect(runsProgram(command, (word) => word.split("/").pop() === "claude")).toBe(runs);
   });
 
   it("the head of a line is its first whole words, and half of a path names nothing", () => {
