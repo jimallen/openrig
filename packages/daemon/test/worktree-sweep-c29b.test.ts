@@ -214,10 +214,23 @@ describe("workspaces-c29b: EACCES on provably unrelated system processes vs fail
     }).kind).toBe("unrelated_system_process");
   });
 
-  it.skipIf(process.platform !== "linux")("on real Linux (with real same-UID sshd/systemd/ssh-agent EACCES processes), linuxProcCwds excuses them, lacks at most unplaced processes, and sees process.cwd()", async () => {
-    const out = await linuxProcCwds()();
-    // workspaces-31yzx: a live Codex seat on the host is unplaced, not a failed read; any other failure still fails this row.
-    if (!out.ok) expect(out.unplaced, out.reason).toBeDefined();
-    expect(out.cwds).toContain(process.cwd());
+  // workspaces-31yzx, review-372 F1: the shape of a Linux host, as a fake table. The real reader is checked on its own cwd in linux-proc-cwds.test.ts.
+  it("on a Linux host with same-uid sshd/systemd/ssh-agent EACCES processes it excuses them all, and a live Codex beside them is the only one it lacks", async () => {
+    const host: Record<number, FakeProc> = {
+      1: { uid: 0, ppid: 0, comm: "systemd" },
+      89010: { uid: 0, ppid: 1, comm: "sshd" },
+      1066200: { uid: 0, ppid: 89010, comm: "sshd" },
+      1066223: { uid: 1000, ppid: 1066200, comm: "sshd", cwdErrorCode: "EACCES" },
+      2873: { uid: 1000, ppid: 1, comm: "systemd", cwdErrorCode: "EACCES" },
+      23684: { uid: 1000, ppid: 2873, comm: "gnome-keyring-d", cwd: "/" },
+      107878: { uid: 1000, ppid: 23684, comm: "ssh-agent", cwdErrorCode: "EACCES" },
+      500: { uid: 1000, ppid: 2873, comm: "node", cwd: "/r/.workspaces/a" },
+    };
+    expect(await linuxProcCwds(makeIo(host))()).toEqual({ ok: true, cwds: ["/r/.workspaces/a", "/"] });
+
+    const withCodex = await linuxProcCwds(makeIo({ ...host, 2046014: { uid: 1000, ppid: 500, comm: "codex", cwdErrorCode: "EACCES" } }))();
+    expect(withCodex).toMatchObject({ ok: false, cwds: ["/r/.workspaces/a", "/"], unplaced: [{ pid: 2046014, command: "codex" }] });
+    expect(withCodex).toHaveProperty("unplaced.length", 1);
   });
+
 });
