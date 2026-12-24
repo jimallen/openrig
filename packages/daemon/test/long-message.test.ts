@@ -16,6 +16,7 @@ import { LONG_PART_BYTES, messageOfPart, partId, pastesWhole, splitLongMessage }
 import { handoverTextId, startupTextId } from "../src/domain/seat-messaging/message-ids.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { must } from "./helpers/must.js";
+import { resumedThread } from "./helpers/resumed-thread.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RELAY = resolve(here, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
@@ -198,7 +199,7 @@ describe("the gate hook adds the text", () => {
       const file = path.join(home, "r.jsonl");
       fs.writeFileSync(file, `${codexLine(prompt)}\n`);
       expect(must([...must(codexRolloutMarkers(file)).values()][0]).spooled).toBe(true);
-      expect(reconcileCodexSeatGate(store(), SEAT, file).received).toEqual([]);
+      expect(reconcileCodexSeatGate(store(), SEAT, resumedThread(file)).received).toEqual([]);
       expect(store().read(SEAT, { id: "m", nonce: NONCE }).kind).toBe("not_seen");
     });
     it("a record and its prompt: a real arrival, made durable, never cleared", () => {

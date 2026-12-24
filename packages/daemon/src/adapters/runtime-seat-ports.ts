@@ -15,6 +15,7 @@ import type { SeatMarker } from "./seat-gate-marker.js";
 import { gateLogInFlight, seatGateLogPath } from "./seat-gate-store.js";
 import { ClaudeSeatHop, CodexSeatHop, PiSeatHop, type ForegroundGroupOf, type HcHopInput, type HopGuard, type HopRows } from "./seat-hops.js";
 import type { HcClient } from "./hc-client.js";
+import type { CodexThreadLook } from "../domain/context-usage-sources.js";
 import type { ClaudeNativeInbox } from "../domain/claude-native-inbox.js";
 import { seatInputPoint } from "../domain/seat-messaging/input-point.js";
 import { sqliteConnectionForEventLog } from "./sqlite-rig-event-log.js";
@@ -46,6 +47,8 @@ export interface RuntimeSeatPortsDeps {
   inbox: () => Pick<ClaudeNativeInbox, "eligibility" | "writeToSeat" | "transcriptOf">;
   fileIncludes: (path: string, needle: string) => Promise<PromptFileAnswer>;
   rolloutOf: (seat: string) => string | null;
+  /** The rollout of one thread of a Codex seat, whichever thread the seat has now. */
+  rolloutOfThread: (seat: string, threadId: string) => CodexThreadLook;
   codexSocket?: CodexSeatServer;
   foregroundGroup?: ForegroundGroupOf;
   /** Tests of the grace a Codex rollout may lag a long message's record (OF-229). Everything else takes the gate's own default. */
@@ -128,7 +131,7 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
         transcriptsOf: (name) => { const path = this.deps.inbox().transcriptOf(name) ?? store.declaredTranscript(name); return path === null ? [] : [path]; },
       });
     }
-    if (runtime === "codex") return store.declaredVersion(seat) === null ? null : codexSeatGate({ store, nonceOf: nonce, rolloutPathOf: (name) => this.deps.rolloutOf(name) ?? store.declaredTranscript(name), bodyGraceMs: this.deps.bodyGraceMs, clock: this.deps.clock });
+    if (runtime === "codex") return store.declaredVersion(seat) === null ? null : codexSeatGate({ store, nonceOf: nonce, rolloutPathOf: (name) => this.deps.rolloutOf(name) ?? store.declaredTranscript(name), rolloutOfThread: this.deps.rolloutOfThread, bodyGraceMs: this.deps.bodyGraceMs, clock: this.deps.clock });
     const stateRoot = this.stateRoot(runtime);
     if (stateRoot === null || this.runnerState(seat, target)?.seatGate === undefined) return null;
     return piSeatGate({ stateRoot, nonceOf: nonce });

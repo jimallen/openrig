@@ -2,6 +2,7 @@ import { testPumpCustody } from "./helpers/pump-custody.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 // Which seats the pump serves: those that declared a gate at launch. fixture, terminal and stub seats have none, and a seat of a gated runtime
 // on an older relay or runner stays as it was.
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,7 +62,7 @@ describe("the seats the pump serves", () => {
     portsDeps = { eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home), systemClock), stateRoots: roots(), client: { call: () => Promise.reject(new Error("no core here")) },
       guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: () => Promise.resolve({ ok: true }), sendKeys: () => Promise.resolve({ ok: true }) },
-      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => Promise.resolve(false), rolloutOf: () => null,
+      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => Promise.resolve(false), rolloutOf: () => null, rolloutOfThread: () => ({ kind: "absent" as const }),
       clock: systemClock,
     };
     ports = new RuntimeSeatPorts(portsDeps);
@@ -117,6 +118,20 @@ describe("the seats the pump serves", () => {
     expect(await must(ports.hopFor(name)).attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 }, testPumpCustody([messageId("m1")]))).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(enqueue).toHaveBeenCalledOnce();
     expect(paste).not.toHaveBeenCalled();
+  });
+
+  it("8d24v: a Codex gate looks for the thread a record was left unsettled in, by the reader the ports were given", async () => {
+    const name = seat("codex").name; declareHook(name);
+    const rollout = join(home, "rollout.jsonl"); writeFileSync(rollout, "");
+    const marker = { id: messageId("m1"), nonce: "0123456789abcdef" };
+    const rows = new MessageStore(db); vi.spyOn(rows, "nonceOf").mockReturnValue(marker.nonce);
+    mkdirSync(join(seatGateRoot(home), seatGateFolder(name), "seen"), { recursive: true });
+    writeFileSync(join(seatGateRoot(home), seatGateFolder(name), "seen", createHash("sha256").update([marker.id, marker.nonce].join(":")).digest("hex")),
+      JSON.stringify({ ...marker, recordedAt: "2031-06-01T00:00:00.000Z", via: "hook", agentPid: null, transcriptPath: null, durable: false, unsettledIn: "thread-1" }));
+    const rolloutOfThread = vi.fn(() => ({ kind: "found" as const, rolloutPath: rollout }));
+    ports = new RuntimeSeatPorts({ ...portsDeps, rows, rolloutOfThread });
+    expect(await must(ports.gateFor(name)).lookup(name, marker.id)).toEqual({ kind: "not_seen" });
+    expect(rolloutOfThread).toHaveBeenCalledExactlyOnceWith(name, "thread-1");
   });
 
   it("6lw1: a Claude seat's hop asks the composer-style reader the ports were given, for a draft, and pastes on a same-text suggestion", async () => {

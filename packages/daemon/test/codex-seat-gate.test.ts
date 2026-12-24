@@ -14,6 +14,7 @@ import { systemClock } from "../src/adapters/system-clock.js";
 import { HookSeenStore, seatGateRoot } from "../src/adapters/hook-seen-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { CRASH_PRELOAD, NONCE, RELAY, SEAT, brokenRelay, codexHookEnv, codexSessionStart, marker, rolloutUserLine, stubCodexSeat, submitToCodex, type StubCodexSeat } from "./helpers/stub-codex-hook.js";
+import { resumedThread } from "./helpers/resumed-thread.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
@@ -31,7 +32,7 @@ const seenFile = (s: StubCodexSeat, id: string, nonce = NONCE) => join(seenDir(s
 const gate = (s: StubCodexSeat, rollout: string | null = s.rollout, nonce: string | null = NONCE) =>
   codexSeatGate({ store: storeOf(s), nonceOf: () => nonce, rolloutPathOf: () => rollout, clock: systemClock });
 const look = (s: StubCodexSeat, id: string, rollout: string | null = s.rollout, nonce: string | null = NONCE) => gate(s, rollout, nonce).lookup(SEAT, messageId(id));
-const reconcile = (s: StubCodexSeat, rollout: string | null = s.rollout) => reconcileCodexSeatGate(storeOf(s), SEAT, rollout);
+const reconcile = (s: StubCodexSeat, rollout: string | null = s.rollout) => reconcileCodexSeatGate(storeOf(s), SEAT, rollout === null ? null : resumedThread(rollout));
 
 describe("the gate on a Codex prompt, daemon stopped", () => {
   it("lets the first copy through and blocks the repeat, one turn; a new id still passes", () => {

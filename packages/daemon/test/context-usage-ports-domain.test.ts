@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
-import type { ContextUsageSources } from "../src/domain/context-usage-sources.js";
+import type { CodexThreadLook, ContextUsageSources } from "../src/domain/context-usage-sources.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { systemClock } from "../src/adapters/system-clock.js";
@@ -15,6 +15,7 @@ const sources: ContextUsageSources = {
   readSidecar: () => ({ ok: true, data: sample }),
   invalidateOccupantSidecar: () => { return; },
   readCodexThread: () => ({ rolloutPath: "fixture:transcript" }),
+  lookForCodexThread: () => ({ kind: "found", rolloutPath: "fixture:transcript" }),
   readLatestCodexTokenCount: () => ({ timestamp: timeTextOf("1970-01-02T00:00:00.000Z"), payload: { type: "token_count", info: { last_token_usage: { total_tokens: 50 }, model_context_window: 100 } } }),
 };
 const opts = { host: { homeDir: () => "fixture-home" }, stateDir: "fixture-state", clock: systemClock };
@@ -55,6 +56,18 @@ describe("context usage through in-memory ports", () => {
       const { store } = homes(new Map([[ownHome, "/seat-home/rollout.jsonl"], [undefined, "/shared-home/rollout.jsonl"]]));
       expect(store.readSeatCodexTranscriptPath("thread-1", seat)).toBe("/seat-home/rollout.jsonl");
       expect(store.readCodexAndNormalize({ threadId: "thread-1", sessionName: seat }).transcriptPath).toBe("/seat-home/rollout.jsonl");
+    });
+
+    it("a look that acts on absence stops at the seat's own home unless the thread is not there: a copy in the shared home may be older", () => {
+      const held: CodexThreadLook = { kind: "held" }, absent: CodexThreadLook = { kind: "absent" };
+      const own: CodexThreadLook = { kind: "found", rolloutPath: "/seat-home/rollout.jsonl" }, shared: CodexThreadLook = { kind: "found", rolloutPath: "/shared-home/rollout.jsonl" };
+      const lookWith = (inOwn: CodexThreadLook, inShared: CodexThreadLook) => new ContextUsageStore(new FakeContextUsageRecords(), opts, { ...sources,
+        lookForCodexThread: (thread, home) => (thread !== "thread-1" ? absent : home === ownHome ? inOwn : home === undefined ? inShared : absent) }).lookForSeatCodexRollout("thread-1", seat);
+      expect(lookWith(held, shared)).toEqual(held);
+      expect(lookWith(own, held)).toEqual(own);
+      expect(lookWith(absent, shared)).toEqual(shared);
+      expect(lookWith(absent, held)).toEqual(held);
+      expect(lookWith(absent, absent)).toEqual(absent);
     });
 
     it("control: a thread only in the shared home is found there", () => {

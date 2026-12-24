@@ -18,6 +18,7 @@ import { GAVE_UP_WINDOW_MS, GateUnconfirmedHealthSource } from "../src/domain/se
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
+import { resumedThread } from "./helpers/resumed-thread.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RELAY = resolve(here, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
@@ -128,7 +129,7 @@ describe("OF-243: the gate stops resending a part whose text never shows", () =>
   it("a seat restart's reconcile counts its clear too, so the resend is labelled and the bound sees it", () => {
     fs.writeFileSync(missing, `${JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: `${spooledNote(null, { id: "m", nonce: NONCE })}\n[openrig-msg m:${NONCE}]` }] } })}\n`);
     writeRecord();
-    expect(reconcileCodexSeatGate(store(), SEAT, missing).cleared).toEqual([{ id: "m", nonce: NONCE }]);
+    expect(reconcileCodexSeatGate(store(), SEAT, resumedThread(missing)).cleared).toEqual([{ id: "m", nonce: NONCE }]);
     expect(fs.existsSync(recordPath())).toBe(false);
     expect(store().resentOf(SEAT, { id: "m", nonce: NONCE })).toBe(1);
   });
@@ -137,11 +138,11 @@ describe("OF-243: the gate stops resending a part whose text never shows", () =>
     const marker = { id: "m", nonce: NONCE };
     for (let count = 1; count <= 3; count += 1) {
       writeRecord();
-      expect(reconcileCodexSeatGate(store(), SEAT, missing).cleared).toEqual([marker]);
+      expect(reconcileCodexSeatGate(store(), SEAT, resumedThread(missing)).cleared).toEqual([marker]);
       expect(store().resentOf(SEAT, marker)).toBe(count);
     }
     writeRecord();
-    expect(reconcileCodexSeatGate(store(), SEAT, missing).cleared).toEqual([]);
+    expect(reconcileCodexSeatGate(store(), SEAT, resumedThread(missing)).cleared).toEqual([]);
     expect(store().resentOf(SEAT, marker)).toBe(3);
     expect(store().read(SEAT, marker).kind).toBe("seen");
     expect(store().gaveUp(86_400_000)).toEqual([{ seat: SEAT, id: "m", at: new Date(clock).toISOString() }]);
@@ -152,12 +153,12 @@ describe("OF-243: the gate stops resending a part whose text never shows", () =>
     expect(await cycle()).toBe("not_seen");
     expect(store().resentOf(SEAT, marker)).toBe(1);
     writeRecord();
-    expect(reconcileCodexSeatGate(store(), SEAT, missing).cleared).toEqual([marker]);
+    expect(reconcileCodexSeatGate(store(), SEAT, resumedThread(missing)).cleared).toEqual([marker]);
     expect(store().resentOf(SEAT, marker)).toBe(2);
     expect(await cycle()).toBe("not_seen");
     expect(store().resentOf(SEAT, marker)).toBe(3);
     writeRecord();
-    expect(reconcileCodexSeatGate(store(), SEAT, missing).cleared).toEqual([]);
+    expect(reconcileCodexSeatGate(store(), SEAT, resumedThread(missing)).cleared).toEqual([]);
     expect(store().resentOf(SEAT, marker)).toBe(3);
     expect(store().read(SEAT, marker).kind).toBe("seen");
     expect(store().gaveUp(86_400_000)).toHaveLength(1);

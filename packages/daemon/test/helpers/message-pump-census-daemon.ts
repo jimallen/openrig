@@ -33,7 +33,7 @@ const noted = (hop: LastHop): LastHop => ({
   },
 });
 
-let reconcileSeat: ((sessionName: SessionName, threadId: string | null) => void) | undefined;
+let reconcileSeat: ((sessionName: SessionName, threadId: string | null) => Promise<void>) | undefined;
 let inbox: ClaudeNativeInbox | undefined;
 // Record entry into daemon boot once static ESM/tsx imports finish so hopSaw's waitBound.observe() sees genuine
 // boot progress without masking a child that stalls before its first hop line (workspaces-l871).
@@ -57,9 +57,10 @@ const reconcile = join(dir, "reconcile");
 const seat = process.env["MPD_SEAT"];
 setInterval(() => {
   if (!seat || !existsSync(reconcile)) return;
-  reconcileSeat?.(mintSessionName(seat), null);
-  note("reconciled");
-  appendFileSync(reconcile + ".done", "x");
+  void reconcileSeat?.(mintSessionName(seat), null).then(() => {
+    note("reconciled");
+    appendFileSync(reconcile + ".done", "x");
+  });
 }, 50).unref();
 // A new Claude process on the seat: the daemon's own registration, as the relay's SessionStart makes it.
 const register = join(dir, "register-claude");

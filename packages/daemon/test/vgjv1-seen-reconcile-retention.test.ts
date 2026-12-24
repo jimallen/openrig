@@ -34,6 +34,7 @@ import { isSeenRecordPrunable } from "../src/domain/seat-messaging/seen-retentio
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { resumedThread } from "./helpers/resumed-thread.js";
 
 const SEAT = "exec-cos@eztrack";
 const NONCE = "aaaaaaaaaaaaaaaa";
@@ -205,7 +206,7 @@ describe("workspaces-vgjv.1: reconcileSeen skips durable-only historical transcr
     });
 
     const readSpy = vi.spyOn(fs, "readFileSync");
-    reconcileCodexSeatGate(store, SEAT, currentRollout);
+    reconcileCodexSeatGate(store, SEAT, resumedThread(currentRollout));
 
     const readOld = readSpy.mock.calls
       .map((call) => String(call[0]))

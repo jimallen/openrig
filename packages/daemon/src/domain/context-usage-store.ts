@@ -1,4 +1,4 @@
-import type { ContextUsageSources, CodexTokenCountEvent, SidecarRaw } from "./context-usage-sources.js";
+import type { CodexThreadLook, ContextUsageSources, CodexTokenCountEvent, SidecarRaw } from "./context-usage-sources.js";
 import type { ContextUsageSamples } from "./context-usage-samples.js";
 import type { ContextUsageRecord, ContextUsageRecords } from "./context-usage-records.js";
 import { timeTextOf, type Clock } from "./time-values.js";
@@ -113,6 +113,12 @@ export class ContextUsageStore {
   /** A seat's native thread's rollout, under readSeatCodexThread's rule, even before its first token count. */
   readSeatCodexTranscriptPath(threadId: string, sessionName: SessionName): string | null {
     return this.readSeatCodexThread(threadId, sessionName)?.rolloutPath ?? null;
+  }
+
+  /** The same look, for a caller that acts on what is not there. While the state file of the seat's own home is held the question is open: a copy in the shared home may be older. */
+  lookForSeatCodexRollout(threadId: string, sessionName: SessionName): CodexThreadLook {
+    const own = this.sources.lookForCodexThread(threadId, codexSeatHomePath(this.instanceHome, sessionName));
+    return own.kind === "absent" ? this.sources.lookForCodexThread(threadId) : own;
   }
 
   /** Resolve an explicitly selected native thread, even before its first token count. */

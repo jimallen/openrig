@@ -697,7 +697,7 @@ describe("C15 behavioral fake-clock proofs across all 25 converted non-domain fi
           transcriptOf: () => null,
         }),
         fileIncludes: () => Promise.resolve(false),
-        rolloutOf: () => rollout,
+        rolloutOf: () => rollout, rolloutOfThread: () => ({ kind: "absent" as const }),
         bodyGraceMs: 5_000,
         clock: wall.clock,
       });

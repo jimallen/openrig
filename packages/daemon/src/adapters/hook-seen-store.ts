@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { decideUnconfirmedBody } from "../domain/seat-messaging/unconfirmed-body-policy.js";
+import { mayHaveLandedUnread, type SettledConversation } from "../domain/seat-messaging/restart-settlement.js";
 import {
   isSeenRecordPrunable,
   SEEN_RETENTION_MS,
@@ -40,6 +41,9 @@ export interface SeenRecord {
   /** A long message's record only (OF-229): the sha256 (hex) of the text the relay put on its stdout. The record is written before the relay has exited, and an agent
    *  takes a hook's output only from a hook that exited, so the record alone does not say the agent has the text. Absent from a record of an older relay. */
   bodySha256?: string;
+  /** The conversation the record was left unsettled in, by a restart that could not learn its file (another process held the agent's state file). The agent that
+   *  made the record is gone and whether the prompt landed is unknown, so the gate looks again before it says seen (hook-seat-gate.ts). */
+  unsettledIn?: string;
 }
 
 export function seatGateRoot(openrigHome: string): string {
@@ -223,6 +227,12 @@ export class HookSeenStore {
       : { id: marker.id, nonce: marker.nonce, recordedAt: this.clock.now(), via: "transcript", agentPid: null, transcriptPath: null, durable: true });
   }
 
+  /** Whether the prompt landed is unknown until the file of this conversation is known. */
+  leaveUnsettled(seat: string, marker: SeatMarker, conversation: string): void {
+    const read = this.read(seat, marker);
+    if (read.kind === "seen" && !read.record.durable) this.replace(seat, { ...read.record, unsettledIn: conversation });
+  }
+
   /** The agent never took it: a resend may pass. */
   clear(seat: string, marker: SeatMarker): void {
     fs.rmSync(this.recordPath(seat, marker), { force: true });
@@ -329,6 +339,9 @@ export function reconcileSeen(input: {
   /** The sha256 of every text the agent was given as context, in a file: null when it cannot be read. Given, a record that names its text (`bodySha256`) and whose
    *  file holds the note but not the text is cleared, not settled: the relay was killed after its record, and the agent never had the text. */
   bodies?: (path: string) => Set<string> | null;
+  /** The seat's conversation, and whether its file is among `transcripts`. While it is not, a record that names no file of its own may be in it: such a record is left
+   *  unsettled in it, whatever the other files say, and nothing is pruned. A record left unsettled in another conversation is not judged by this one. */
+  conversation?: SettledConversation | undefined;
   /** Optional fail-closed retention policy; when omitted, 0 durable records are pruned. */
   retention?: SeenRetentionPolicy;
 }): SeenReconcile {
@@ -380,13 +393,15 @@ export function reconcileSeen(input: {
     const marker = { id: record.id, nonce: record.nonce };
     if (record.durable || present.has(seatMarkerKey(marker))) continue;
     if (input.agentGone !== true && (record.agentPid === null || input.processAlive(record.agentPid))) continue;
-    if (!complete || paths.size === 0) { result.unsettled.push(marker); continue; }
+    const unread = mayHaveLandedUnread({ namesItsFile: Boolean(record.transcriptPath), unsettledIn: record.unsettledIn }, input.conversation);
+    if (unread && record.unsettledIn === undefined && input.conversation) input.store.leaveUnsettled(input.seat, marker, input.conversation.id);
+    if (unread || !complete || paths.size === 0) { result.unsettled.push(marker); continue; }
     input.store.clear(input.seat, marker);
     result.cleared.push(marker);
   }
   if (input.retention !== undefined) {
     const declared = input.store.readDeclaredTranscript(input.seat);
-    if (!complete || declared.kind === "unreadable") {
+    if (!complete || input.conversation?.fileKnown === false || declared.kind === "unreadable") {
       result.pruned = [];
     } else {
       const activeTranscripts: Set<string> = new Set();

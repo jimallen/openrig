@@ -17,7 +17,9 @@ const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: 
 
 function world(reconcileThrows = false) {
   const order: string[] = [];
-  const reconcileSeatGate = (seat: string, thread: string | null) => {
+  // It takes time, as a wait for a state file that another process holds does (workspaces-8d24v): what is typed must wait for it.
+  const reconcileSeatGate = async (seat: string, thread: string | null) => {
+    await new Promise((resolve) => { setImmediate(resolve); });
     order.push(`reconcile:${seat}:${thread ?? "null"}`);
     if (reconcileThrows) throw new Error("store unreadable");
   };
@@ -77,5 +79,7 @@ describe("every resume settles the seen store before it types", () => {
   it("the daemon hands the reconcile to both adapters", () => {
     const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
     expect(startup.match(/new Codex(Resume|Runtime)Adapter\([^\n]*reconcileSeatGate: reconcileCodexSeat/g)).toHaveLength(2);
+    // And its gate looks for a thread a restart left a record unsettled in, by the look the restart itself makes.
+    expect(startup.match(/lookForSeatCodexRollout\(threadId, sessionName\)|rolloutOfThread: \(seat, threadId\) => contextUsageStore\.lookForSeatCodexRollout\(threadId, sessionName\(seat\)\),/g)).toHaveLength(2);
   });
 });

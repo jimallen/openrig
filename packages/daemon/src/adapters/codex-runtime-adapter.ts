@@ -207,7 +207,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   // version-matched to the running daemon (NOT ${PLUGIN_ROOT}, NOT a per-cwd copy).
   private activityRelayPath: string | undefined;
   // S2: settle the seat's seen store against its rollout. Called only with the old process gone, before the resume is typed.
-  private reconcileSeatGate: ((sessionName: SessionName, threadId: string | null) => void) | undefined;
+  private reconcileSeatGate: ((sessionName: SessionName, threadId: string | null) => Promise<void>) | undefined;
   // OF-183: whether this daemon may change a given Codex config.toml. Startup always injects the real policy; absent
   // (unit tests, other embedders) keeps every write as it was.
   private configWritePolicy: CodexConfigWritePolicy;
@@ -236,7 +236,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     resolveCodexHomeByPid?: (pid: number) => Promise<string | undefined> | string | undefined;
     sleep?: (ms: number) => Promise<void>;
     activityRelayPath?: string;
-    reconcileSeatGate?: (sessionName: SessionName, threadId: string | null) => void;
+    reconcileSeatGate?: (sessionName: SessionName, threadId: string | null) => Promise<void>;
     /** Explicit CODEX_HOME; absent preserves the legacy OS/PID home behavior. */
     codexHome?: string | undefined;
     stateDir?: string;
@@ -626,7 +626,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
     // On every launch, a fresh one too: the process before it may have died holding a recorded prompt (M5). With no thread, a record's own
     // rollout path is still searched.
-    this.settleSeatGate(binding.tmuxSession, opts.resumeToken ?? null);
+    await this.settleSeatGate(binding.tmuxSession, opts.resumeToken ?? null);
     const wrap = this.socketWrap(binding, prepared, opts.name, cmd, opts.resumeToken ? ` resume ${shellQuote(opts.resumeToken)}` : "",
       [...gitDirs, ...prepared.stateDirs]);
     const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, binding.tmuxSession, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
@@ -678,16 +678,16 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   /** Type a command buildResumeCommand built into the pane's shell, then verify the resume as launchHarness
    *  does. Nothing is prepared again, so the command runs exactly as it was built and checked. */
   async sendResumeCommand(tmuxSession: SessionName, command: string, resumeToken: string): Promise<HarnessLaunchResult> {
-    this.settleSeatGate(tmuxSession, resumeToken);
+    await this.settleSeatGate(tmuxSession, resumeToken);
     const textResult = await this.tmux.sendShellCommand(tmuxSession, command, undefined, { asTerminalProgram: true, preserveVisibleScreen: true });
     if (!textResult.ok) return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
     return this.verifyResumeInPane(tmuxSession, resumeToken);
   }
 
   /** A store that cannot be settled must not stop the resume: its records stay, and the next restart settles them. */
-  private settleSeatGate(sessionName: SessionName, threadId: string | null): void {
+  private async settleSeatGate(sessionName: SessionName, threadId: string | null): Promise<void> {
     try {
-      this.reconcileSeatGate?.(sessionName, threadId);
+      await this.reconcileSeatGate?.(sessionName, threadId);
     } catch (err) {
       console.error(`[openrig] ${sessionName}: seat gate not reconciled: ${err instanceof Error ? err.message : String(err)}`);
     }

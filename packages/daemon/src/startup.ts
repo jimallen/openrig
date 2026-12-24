@@ -194,6 +194,7 @@ import { composeClaudeManagedLaunch } from "./adapters/sqlite-claude-managed-lau
 import { ClaudeResumeAdapter } from "./adapters/claude-resume.js";
 import { CodexResumeAdapter } from "./adapters/codex-resume.js";
 import { reconcileCodexSeatGate } from "./adapters/codex-seat-gate.js";
+import { lookUntilAnswered } from "./domain/seat-messaging/restart-settlement.js";
 import { codexDaemonSupportProbe } from "./domain/provider/codex/codex-daemon-support.js";
 import { codexVersionProbe } from "./adapters/hc-runtime-requirements.js";
 import { codexNetworkDefaultReader } from "./domain/provider/codex/codex-network-default.js";
@@ -475,7 +476,7 @@ interface DaemonOptions {
   /** Seat Messaging: gives a crash test the daemon's own inbox, so a new Claude process's registration is the real one. */
   onClaudeInboxReady?: (inbox: ClaudeNativeInbox) => void;
   /** Seat Messaging: gives a crash test the closure a Codex seat's restart runs, so the test runs that very closure. */
-  onCodexReconcileReady?: (reconcile: (sessionName: SessionName, threadId: string | null) => void) => void;
+  onCodexReconcileReady?: (reconcile: (sessionName: SessionName, threadId: string | null) => Promise<void>) => void;
   /** Seat Messaging S3: a test's shorter schedule. */
   messagePumpTiming?: Partial<import("./domain/seat-messaging/message-pump.js").MessagePumpTiming> | undefined;
   /** Tests of how long a Codex rollout may lag a long message's gate record before the text is taken as lost (OF-229). Default: the gate's own. */
@@ -1109,10 +1110,18 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Each consumer registers its own (S4), before the pump starts.
   const messageObligations = new MessageObligations();
   const seenRetention = { isMessageOpen: (id: string) => outboxHandlerInstance.hasOpenMessage(id) };
-  const reconcileCodexSeat = (sessionName: SessionName, threadId: string | null) => {
-    const { cleared } = reconcileCodexSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME), systemClock), sessionName, threadId === null ? null : contextUsageStore.readSeatCodexTranscriptPath(threadId, sessionName), seenRetention);
-    // Rows in `cleared` did not arrive: the pump resends them.
-    if (messagePumpEnabled) for (const marker of cleared) seatMessages.reopenCleared(messageId(marker.id), marker.nonce);
+  const reconcileCodexSeat = async (sessionName: SessionName, threadId: string | null): Promise<void> => {
+    const settle = (thread: Parameters<typeof reconcileCodexSeatGate>[2]): void => {
+      const { cleared } = reconcileCodexSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME), systemClock), sessionName, thread, seenRetention);
+      // Rows in `cleared` did not arrive: the pump resends them.
+      if (messagePumpEnabled) for (const marker of cleared) seatMessages.reopenCleared(messageId(marker.id), marker.nonce);
+    };
+    if (threadId === null) { settle(null); return; }
+    const lookNow = () => contextUsageStore.lookForSeatCodexRollout(threadId, sessionName);
+    const look = lookNow();
+    settle({ id: threadId, look });
+    // Settled as unknown before the wait, so that the pump is not told seen meanwhile.
+    if (look.kind === "held") settle({ id: threadId, look: await lookUntilAnswered(lookNow, { clock: nodeMonotonicClock, sleep: nodeSleep }) });
   };
   opts?.onCodexReconcileReady?.(reconcileCodexSeat);
   const codexResume = new CodexResumeAdapter(tmuxAdapter, { mcpTrustIo: pathJudgeIo, listProcesses: nativeListProcesses, reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, seatLaunchEnvironment, codexHome: configuredCodexHome, launchPath: process.env["PATH"], detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env["PATH"], undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env["PATH"], undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, existingMcpServerNames });
@@ -1846,6 +1855,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     foregroundGroup: foregroundGroupProgramsOf(processTable), client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPromptInPieces,
     bodyGraceMs: opts?.seatGateBodyGraceMs,
     codexSocket: new CodexAppServerSocket((seat) => codexSeatSocketPath(OPENRIG_HOME, seat)),
+    rolloutOfThread: (seat, threadId) => contextUsageStore.lookForSeatCodexRollout(threadId, sessionName(seat)),
     rolloutOf: currentSessionCodexRollout,
     input: hcHopInput(hcAdapter),
     // workspaces-6lw1: an observer of its own, with no input, so this read can never type into a seat.

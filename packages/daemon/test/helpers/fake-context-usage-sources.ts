@@ -1,4 +1,4 @@
-import type { CodexTokenCountEvent, ContextUsageSources, SidecarRaw } from "../../src/domain/context-usage-sources.js";
+import type { CodexThreadLook, CodexTokenCountEvent, ContextUsageSources, SidecarRaw } from "../../src/domain/context-usage-sources.js";
 import type { SessionName } from "../../src/domain/session-name.js";
 
 /** An in-memory source with explicit canonical/legacy and unreadable controls. */
@@ -21,8 +21,11 @@ export class FakeContextUsageSources implements ContextUsageSources {
   }
   invalidateOccupantSidecar(session: SessionName): void { if (this.canonical.get(session) !== null) this.canonical.delete(session); }
   readCodexThread(thread: string): { rolloutPath: string } | null {
-    if (this.codexUnreadable) return null;
-    const row = this.threads.get(thread); return row ? { rolloutPath: row.rolloutPath } : null;
+    const look = this.lookForCodexThread(thread); return look.kind === "found" ? { rolloutPath: look.rolloutPath } : null;
+  }
+  lookForCodexThread(thread: string): CodexThreadLook {
+    const row = this.codexUnreadable ? undefined : this.threads.get(thread);
+    return row ? { kind: "found", rolloutPath: row.rolloutPath } : { kind: "absent" };
   }
   readLatestCodexTokenCount(path: string): CodexTokenCountEvent | null {
     const row = [...this.threads.values()].find((item) => item.rolloutPath === path);

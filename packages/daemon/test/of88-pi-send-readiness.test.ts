@@ -283,7 +283,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(path.join(dir, "gates"), systemClock), stateRoots: { pi: stateRoot },
       client: { call: () => Promise.reject(new Error("no core here")) }, guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: hopInput, sendKeys: hopInput },
-      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => Promise.resolve(false), rolloutOf: () => null,
+      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => Promise.resolve(false), rolloutOf: () => null, rolloutOfThread: () => ({ kind: "absent" as const }),
       clock: systemClock,
     });
     const pump = new MessagePump({

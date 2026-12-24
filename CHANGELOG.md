@@ -21,6 +21,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: on a host with many archived rigs, the accept-setting watch and the model-error-loop notice could keep the daemon from answering for a second or more at each look. Each built every seat of every rig, archived ones included, and measured the conversation of each seat, which neither of them reads.
 - Now a reader of the live seats builds only the seats of rigs that are not archived, and measures the conversation or compares the persona only where it reports it: the two health sources that do so. The listing of all rigs measures neither. What any of them shows is unchanged.
 - The lookup of a Codex conversation in the state file of Codex waited up to five seconds for a file that another process held, once per seat, with the daemon standing still. It now waits 100 ms, once for all seats that share the file, and remembers the answer until the file changes. While the file is held, a conversation not looked up before reads as unknown.
+- A restart of a Codex seat does not take that for an answer. It looks again for up to five seconds, with the daemon serving others, before the seat is started again. A message whose arrival is still not known then is not confirmed: the daemon settles it once the file can be read, and sends it again if the conversation does not hold it.
 
 ### Build products of Swift dependencies no longer count as secrets (workspaces-z95ks)
 

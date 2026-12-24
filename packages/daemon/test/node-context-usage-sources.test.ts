@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -93,6 +93,28 @@ describe("the state file of Codex (workspaces-8d24v)", () => {
       expect(whileLocked(home.state, () => msOf(() => { found = home.source.readCodexThread("thread"); }))).toBeLessThan(2_000);
       expect(found).toBeNull();
       expect(home.source.readCodexThread("thread")).toEqual({ rolloutPath: home.rollout });
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+  it("a look says the file is held, which a file with no such thread and a file that is no database are not", () => {
+    const root = mkdtempSync(join(tmpdir(), "codex-state-"));
+    try {
+      const home = codexHome(root);
+      expect(whileLocked(home.state, () => [home.source.lookForCodexThread("thread"), home.source.lookForCodexThread("thread")])).toEqual([{ kind: "held" }, { kind: "held" }]);
+      expect(home.source.lookForCodexThread("thread")).toEqual({ kind: "found", rolloutPath: home.rollout });
+      expect(home.source.lookForCodexThread("another")).toEqual({ kind: "absent" });
+      const broken = join(root, "broken");
+      mkdirSync(broken);
+      writeFileSync(join(broken, "state_5.sqlite"), "no database");
+      expect(home.source.lookForCodexThread("thread", broken)).toEqual({ kind: "absent" });
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+  it("while the newest state file is held, what an older one names is good for a reader and no answer to a look", () => {
+    const root = mkdtempSync(join(tmpdir(), "codex-state-"));
+    try {
+      const home = codexHome(root);
+      const newest = join(root, "state_6.sqlite");
+      copyFileSync(home.state, newest);
+      expect(whileLocked(newest, () => [home.source.readCodexThread("thread"), home.source.lookForCodexThread("thread")])).toEqual([{ rolloutPath: home.rollout }, { kind: "held" }]);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
   it("many seats that share a locked file wait for it once, and it is waited for again after it answered", () => {

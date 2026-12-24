@@ -54,7 +54,7 @@ interface CodexResumeOptions {
   mcpTrustIo?: PathJudgeIo;
   existingMcpServerNames?: (launch: { cwd: string; sessionName: SessionName; profile: string | null }) => ReturnType<typeof codexConfigServerNames>;
   /** S2: settle the seat's seen store against its rollout, with the old process gone and before the resume is typed. */
-  reconcileSeatGate?: (sessionName: SessionName, threadId: string | null) => void;
+  reconcileSeatGate?: (sessionName: SessionName, threadId: string | null) => Promise<void>;
 }
 
 export class CodexResumeAdapter implements CodexSeatResume {
@@ -179,7 +179,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
     );
 
     try {
-      this.options.reconcileSeatGate?.(tmuxSessionName, resumeToken);
+      await this.options.reconcileSeatGate?.(tmuxSessionName, resumeToken);
     } catch (err) {
       // Its records stay, and the next restart settles them.
       console.error(`[openrig] ${tmuxSessionName}: seat gate not reconciled: ${err instanceof Error ? err.message : String(err)}`);

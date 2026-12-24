@@ -183,7 +183,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
         transcriptOf: () => null,
       }),
       fileIncludes: () => Promise.resolve(false),
-      rolloutOf: () => null,
+      rolloutOf: () => null, rolloutOfThread: () => ({ kind: "absent" as const }),
     });
     pump = new MessagePump({
       store,

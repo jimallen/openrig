@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import { storedInstantOrNull } from "../domain/sqlite-time.js";
 import { instantOf, type Clock } from "../domain/time-values.js";
+import type { CodexThreadLook } from "../domain/context-usage-sources.js";
 import type { GateLookup, GateLookupMode, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import { decideUnconfirmedBody } from "../domain/seat-messaging/unconfirmed-body-policy.js";
 export { BODY_GRACE_MS, MAX_UNCONFIRMED_RESENDS } from "../domain/seat-messaging/unconfirmed-body-policy.js";
@@ -30,6 +31,8 @@ export interface HookSeatGateDeps {
   /** Given, a record that names its text is believed only when this says one of the files holds it. Asked of all files at once, so that none changes while
    *  the next is read. The Claude gate gives none. */
   bodyOnFile?: (paths: readonly string[], bodySha256: string) => Promise<PromptFileAnswer>;
+  /** The file of the conversation a restart left a record unsettled in. Only the Codex gate has such records. */
+  fileOfConversation?: ((seat: string, conversation: string) => CodexThreadLook) | undefined;
   /** How long the agent's file may lag a record before the text is taken as lost. Default `BODY_GRACE_MS`. */
   bodyGraceMs?: number | undefined;
   clock: Clock;
@@ -69,6 +72,25 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
     deps.store.clear(seat, marker);
     return { kind: "not_seen" };
   };
+  /** The same answer for a record a restart left unsettled in a conversation, once the file of that conversation is known. */
+  const leftUnsettled = async (seat: string, id: MessageId, nonce: string, record: SeenRecord, conversation: string, stillSo: () => boolean): Promise<GateLookup | null> => {
+    const look = deps.fileOfConversation?.(seat, conversation) ?? { kind: "held" };
+    if (look.kind === "held") return { kind: "unavailable", cause: "conversation_file_unknown" };
+    if (look.kind === "absent") return bodyUnconfirmed(seat, id, nonce, record, stillSo);
+    if (record.bodySha256 !== undefined) return bodyUnconfirmed(seat, id, nonce, { ...record, transcriptPath: look.rolloutPath }, stillSo);
+    const included = await deps.fileIncludes(look.rolloutPath, `[openrig-msg ${id}:${nonce}]`);
+    const marker = { id, nonce };
+    const now = deps.store.read(seat, marker);
+    if (included === "changing" || !stillSo() || now.kind !== "seen" || now.record.recordedAt !== record.recordedAt) return CHANGED;
+    if (included === null) return { kind: "unavailable", cause: "transcript_unreadable" };
+    if (included) {
+      deps.store.markReceived(seat, marker);
+      return null;
+    }
+    // The agent that made the record is gone, so nothing of it is still on its way to the file.
+    deps.store.clear(seat, marker);
+    return { kind: "not_seen" };
+  };
   return {
     family: "hook",
     version: HOOK_GATE_VERSION,
@@ -80,7 +102,7 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
       const start = setOutFrom();
       const stillSo = (): boolean => setOutFrom() === start;
       const recorded = async (record: SeenRecord): Promise<GateLookup> =>
-        await bodyUnconfirmed(seat, id, nonce, record, stillSo) ?? { kind: "seen", record: { id, recordedAt: storedInstantOrNull(record.recordedAt), recordedAtText: record.recordedAt, nonce } };
+        await (record.unsettledIn === undefined || record.durable ? bodyUnconfirmed(seat, id, nonce, record, stillSo) : leftUnsettled(seat, id, nonce, record, record.unsettledIn, stillSo)) ?? { kind: "seen", record: { id, recordedAt: storedInstantOrNull(record.recordedAt), recordedAtText: record.recordedAt, nonce } };
       const read = deps.store.read(seat, { id, nonce });
       if (read.kind === "seen") return recorded(read.record);
       if (read.kind === "unavailable") return read;

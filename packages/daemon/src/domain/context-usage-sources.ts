@@ -19,11 +19,17 @@ export interface CodexTokenCountEvent {
   } };
 }
 
+/** What a look for the rollout of a Codex thread told. `held`: another process holds a state file, which gave no answer in time. That is no evidence:
+ *  the thread may be in it. A state file that cannot be read for another reason names no thread, now or later, and counts as `absent`. */
+export type CodexThreadLook = { readonly kind: "found"; readonly rolloutPath: string } | { readonly kind: "absent" } | { readonly kind: "held" };
+
 /** External observations used to derive seat context usage. */
 export interface ContextUsageSources {
   getSidecarPath(sessionName: string): string;
   readSidecar(sessionName: string): { ok: true; data: SidecarRaw } | { ok: false; reason: "missing_sidecar" | "parse_error" };
   invalidateOccupantSidecar(sessionName: SessionName): void;
+  /** The rollout of a thread, or null when none can be named now. A reader that acts on absence asks `lookForCodexThread`. */
   readCodexThread(threadId: string, codexHome?: string): { rolloutPath: string } | null;
+  lookForCodexThread(threadId: string, codexHome?: string): CodexThreadLook;
   readLatestCodexTokenCount(rolloutPath: string): CodexTokenCountEvent | null;
 }

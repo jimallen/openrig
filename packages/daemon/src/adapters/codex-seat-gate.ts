@@ -8,6 +8,7 @@
 
 import { createHash } from "node:crypto";
 import type { MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
+import type { CodexThreadLook } from "../domain/context-usage-sources.js";
 import type { Clock } from "../domain/time-values.js";
 import { hookSeatGate } from "./hook-seat-gate.js";
 import { holdsPrompt, reconcileSeen, type HookSeenStore, type SeenReconcile, type SeenRetentionPolicy } from "./hook-seen-store.js";
@@ -57,6 +58,8 @@ export interface CodexSeatGateDeps {
   nonceOf: (id: MessageId) => string | null;
   /** The rollout of the seat's current thread, when known. */
   rolloutPathOf: (seat: string) => string | null;
+  /** The rollout of one thread of this seat, for a record a restart left unsettled in it. */
+  rolloutOfThread?: ((seat: string, threadId: string) => CodexThreadLook) | undefined;
   /** How long the rollout may lag a long message's record before its text is taken as lost (see hook-seat-gate.ts). */
   bodyGraceMs?: number | undefined;
   clock: Clock;
@@ -76,22 +79,24 @@ export function codexSeatGate(deps: CodexSeatGateDeps): SeatGate {
       if (found === "changing") return found;
       return found.some((bodies) => bodies?.has(sha)) || (found.includes(null) ? null : false);
     },
-    bodyGraceMs: deps.bodyGraceMs, clock: deps.clock, maxResends: deps.maxResends,
+    fileOfConversation: deps.rolloutOfThread, bodyGraceMs: deps.bodyGraceMs, clock: deps.clock, maxResends: deps.maxResends,
     transcriptsOf: (seat) => { const path = deps.rolloutPathOf(seat); return path === null ? [] : [path]; },
   });
 }
 
-/** Run on a seat restart, with the old process gone and before the new one starts. A Codex hook names no agent pid. */
+/** Run on a seat restart, with the old process gone and before the new one starts. A Codex hook names no agent pid. `thread`: the one that is resumed, with what
+ *  the look for its rollout told; null on a fresh launch. */
 export function reconcileCodexSeatGate(
   store: HookSeenStore,
   seat: string,
-  rolloutPath: string | null,
+  thread: { readonly id: string; readonly look: CodexThreadLook } | null,
   retention?: SeenRetentionPolicy,
 ): SeenReconcile {
   return reconcileSeen({
     store,
     seat,
-    transcripts: [rolloutPath],
+    transcripts: [thread?.look.kind === "found" ? thread.look.rolloutPath : null],
+    conversation: thread === null ? undefined : { id: thread.id, fileKnown: thread.look.kind !== "held" },
     processAlive: () => false,
     markers: codexRolloutMarkers,
     bodies: codexRolloutBodies,

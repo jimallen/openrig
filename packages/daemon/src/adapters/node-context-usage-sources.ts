@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, unlinkSync } from "node:fs";
-import type { ContextUsageSources, CodexTokenCountEvent, SidecarRaw } from "../domain/context-usage-sources.js";
+import type { CodexThreadLook, ContextUsageSources, CodexTokenCountEvent, SidecarRaw } from "../domain/context-usage-sources.js";
 import type { ContextUsageStoreOpts } from "../domain/context-usage-store.js";
 import { resolveCodexDbPaths } from "../domain/codex-thread-id.js";
 import { nodeCodexDbFiles } from "./sqlite-codex-thread-log-store.js";
@@ -20,6 +20,9 @@ function versionOf(dbPath: string): string {
     return found ? [found.dev, found.ino, found.size, found.mtimeNs].join(":") : "none";
   }).join(" ");
 }
+
+/** Whether another connection holds the database, so that the same question may be answered later. */
+const isHeld = (err: unknown): boolean => err instanceof Database.SqliteError && /^SQLITE_(?:BUSY|LOCKED)/.test(err.code);
 
 /** Filesystem and read-only Codex state sources for context observations. */
 export class NodeContextUsageSources implements ContextUsageSources {
@@ -60,14 +63,29 @@ export class NodeContextUsageSources implements ContextUsageSources {
     } catch { return { ok: false, reason: "parse_error" }; }
   }
   readCodexThread(threadId: string, codexHome?: string): { rolloutPath: string } | null {
+    const { rolloutPath } = this.searchCodexThread(threadId, codexHome);
+    return rolloutPath === null ? null : { rolloutPath };
+  }
+  lookForCodexThread(threadId: string, codexHome?: string): CodexThreadLook {
+    const { rolloutPath, held } = this.searchCodexThread(threadId, codexHome);
+    // A file that is held comes before the one that named a rollout, and may name another.
+    if (held) return { kind: "held" };
+    return rolloutPath === null ? { kind: "absent" } : { kind: "found", rolloutPath };
+  }
+  /** The first rollout a state file names for the thread, and whether a file asked before it was held. */
+  private searchCodexThread(threadId: string, codexHome: string | undefined): { rolloutPath: string | null; held: boolean } {
+    let held = false;
     const paths = codexHome ? resolveCodexDbPaths("", "state", nodeCodexDbFiles, codexHome) : this.resolveCodexStateDbPaths();
     for (const dbPath of paths) {
       try {
         const rolloutPath = this.rolloutIn(dbPath, threadId);
-        if (rolloutPath) return { rolloutPath };
-      } catch { this.silent.add(dbPath); }
+        if (rolloutPath) return { rolloutPath, held };
+      } catch (err) {
+        this.silent.add(dbPath);
+        held ||= isHeld(err);
+      }
     }
-    return null;
+    return { rolloutPath: null, held };
   }
   /** The rollout this state file names for the thread. What it said before stands while the file is the same and the rollout is there. */
   private rolloutIn(dbPath: string, threadId: string): string | null {

@@ -19,6 +19,7 @@ import { messageId, type SeatMessage } from "../src/domain/seat-messaging/ports.
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { must } from "./helpers/must.js";
+import { resumedThread } from "./helpers/resumed-thread.js";
 
 const TUI = fileURLToPath(new URL("./helpers/stub-codex-tui.cjs", import.meta.url));
 const RELAY = fileURLToPath(new URL("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs", import.meta.url));
@@ -128,7 +129,7 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
     execFileSync(process.execPath, [RELAY], { input: JSON.stringify({ hook_event_name: "SessionStart" }), env: relayEnv });
     const gate = codexSeatGate({ store, nonceOf: () => NONCE, rolloutPathOf: () => s.rollout, clock: systemClock });
     await expect(gate.lookup(s.name, messageId("a"))).resolves.toMatchObject({ kind: "seen" });
-    expect(reconcileCodexSeatGate(store, s.name, s.rollout)).toEqual({ received: [{ id: "a", nonce: NONCE }], cleared: [], unsettled: [] });
+    expect(reconcileCodexSeatGate(store, s.name, resumedThread(s.rollout))).toEqual({ received: [{ id: "a", nonce: NONCE }], cleared: [], unsettled: [] });
     const hookRun = execFileSync(process.execPath, [RELAY], {
       input: JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: body }), encoding: "utf8", env: relayEnv,
     });

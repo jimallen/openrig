@@ -737,6 +737,7 @@ describe("workspaces-43k2.76.13 (C12): domain ambient clock/pid/stdio & raw cloc
       readSidecar: () => ({ ok: true, data: sample }),
       invalidateOccupantSidecar: () => undefined,
       readCodexThread: () => null,
+      lookForCodexThread: () => ({ kind: "absent" }),
       readLatestCodexTokenCount: () => null,
     };
     const store = new ContextUsageStore(

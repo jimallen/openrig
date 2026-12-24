@@ -16,6 +16,7 @@ import { systemClock } from "../src/adapters/system-clock.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
+import { resumedThread } from "./helpers/resumed-thread.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RELAY = resolve(here, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
@@ -202,13 +203,13 @@ describe("OF-229: the record is believed when the text is on file", () => {
     it("the note and the text on file: the record is made durable", () => {
       writeRecord();
       fs.appendFileSync(rollout, `${developerLine(BODY)}\n`);
-      expect(reconcileCodexSeatGate(store(), SEAT, rollout)).toEqual({ received: [], cleared: [], unsettled: [] });
+      expect(reconcileCodexSeatGate(store(), SEAT, resumedThread(rollout))).toEqual({ received: [], cleared: [], unsettled: [] });
       const read = store().read(SEAT, { id: "m", nonce: NONCE });
       expect(read.kind === "seen" && read.record.durable).toBe(true);
     });
     it("the note on file and the text not: the record is cleared, not made durable, so the pump resends it", () => {
       writeRecord();
-      expect(reconcileCodexSeatGate(store(), SEAT, rollout)).toEqual({ received: [], cleared: [{ id: "m", nonce: NONCE }], unsettled: [] });
+      expect(reconcileCodexSeatGate(store(), SEAT, resumedThread(rollout))).toEqual({ received: [], cleared: [{ id: "m", nonce: NONCE }], unsettled: [] });
       expect(fs.existsSync(recordPath())).toBe(false);
     });
     it("a file that cannot be read for the text settles nothing, and clears nothing", () => {
