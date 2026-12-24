@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type DependencyTreeCandidate, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree/worktree-removal.js";
 import type { TrackedDerivation } from "../domain/worktree/tracked-derivation.js";
 import { hostProcessCwds } from "./host-process-cwds.js";
-import type { DerivationOptions } from "./node-derivation-work.js";
+import { DerivationWork, type DerivationOptions } from "./node-derivation-work.js";
 import { pinnedCheckouts } from "./node-swift-package-checkouts.js";
 import { derivedFromTracked } from "./node-tracked-derivation.js";
 import type { WorktreeProcess } from "../domain/worktree-sweep.js";
@@ -289,9 +289,10 @@ async function scanIgnored(worktree: string, cap: number, derivation: Derivation
       await findNestedRepos(worktree, rel, out.nestedRepos, budget, verifiedCache);
     }
     // These first: the sources of a dependency vouch for its build products only once its folder is proved.
-    const pinned = await pinnedCheckouts(worktree, out.nestedRepos, git, derivation);
+    const work = new DerivationWork(git, derivation);
+    const pinned = await pinnedCheckouts(worktree, out.nestedRepos, work);
     out.rebuildableRepos = pinned.map(({ dir }) => dir + "/.git");
-    out.derived = await derivedFromTracked(worktree, undecided, git, derivation, pinned);
+    out.derived = await derivedFromTracked(worktree, undecided, work, pinned);
   } catch (err) {
     out.error = err instanceof Error ? err.message : String(err);
   }

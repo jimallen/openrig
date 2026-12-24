@@ -369,7 +369,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
   it("removes a merged worktree that holds a pinned Swift dependency, and keeps one where somebody worked in it (workspaces-z95ks)", async () => {
     const f = makeFixture();
     const revision = git(f.repo, "rev-parse", "HEAD");
-    fs.writeFileSync(path.join(f.repo, "Package.resolved"), JSON.stringify({ pins: [{ location: "https://example.invalid/origin.git", state: { revision } }], version: 2 }));
+    fs.writeFileSync(path.join(f.repo, "Package.resolved"), JSON.stringify({ pins: [{ identity: "origin", kind: "remoteSourceControl", location: "https://example.invalid/origin.git", state: { revision } }], version: 2 }));
     git(f.repo, "add", ".");
     git(f.repo, "-c", "core.hooksPath=/dev/null", "commit", "-m", "pin");
     git(f.repo, "-c", "core.hooksPath=/dev/null", "push", "origin", "main");

@@ -15,7 +15,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: `rig worktree gc` kept a merged tree for good once SwiftPM had built a package with dependencies in it. The clones in `.build/checkouts` and `.build/index-build/checkouts` counted as nested repositories, and build products such as `TokenConsumer.o` of swift-syntax or `CredentialSourcePolicy~partial.swiftmodule` counted as secrets.
 - Now such a clone does not keep the tree when it is at the revision its package's `Package.resolved` pins and holds nothing else. `rig worktree sweep` follows the same rule.
 - The build products of those dependencies' sources, and `~partial.swiftmodule` files of tracked sources, are recognised by name and by their bytes, as other build products already were.
-- Any other nested repository still keeps the tree: one that somebody changed, that holds a stash, an own commit or a secret-looking ignored file, that is at another revision, or that lies anywhere else. So does a real secret beside the build products.
+- Any other nested repository still keeps the tree: one that somebody changed, that holds a stash, a commit or tag made in it, or a secret-looking ignored file, that two entries of the pin file claim, that is at another revision, or that lies anywhere else. So does a real secret beside the build products.
 
 ### `rig usage edg` answers in time on a busy host (workspaces-3ap17)
 

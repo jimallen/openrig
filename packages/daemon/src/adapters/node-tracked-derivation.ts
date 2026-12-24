@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import * as path from "node:path";
 import { buildProductName, isBuildProductOf, type TrackedDerivation } from "../domain/worktree/tracked-derivation.js";
 import { buildsInto, type PinnedCheckout } from "../domain/worktree/swift-package-checkout.js";
-import { DerivationWork, type DerivationOptions, type RunGit } from "./node-derivation-work.js";
+import type { DerivationWork } from "./node-derivation-work.js";
 import { inCheckout } from "./node-swift-package-checkouts.js";
 
 const LIST_FILES = ["ls-tree", "-r", "-z"];
@@ -52,9 +52,9 @@ function blobIds(bytes: Buffer): string[] {
  * Which of the files (relative to the tree) hold only committed content. Throws, with the reason, when the budget runs out: nothing is
  * then proved, and the caller keeps the tree. A pinned checkout's sources count for the files under its own package's .build folder.
  */
-export async function derivedFromTracked(worktree: string, files: readonly string[], runGit: RunGit, options: DerivationOptions = {}, checkouts: readonly PinnedCheckout[] = []): Promise<TrackedDerivation[]> {
+export async function derivedFromTracked(worktree: string, files: readonly string[], work: DerivationWork, checkouts: readonly PinnedCheckout[] = []): Promise<TrackedDerivation[]> {
   if (files.length === 0) return [];
-  const work = new DerivationWork("secret-looking files", files.length, runGit, options);
+  work.begin("secret-looking files", files.length);
   const head = await committedFiles(worktree, [...LIST_FILES, "HEAD"], work);
   if (head === null) return [];
   const dependencies: Dependency[] = [];

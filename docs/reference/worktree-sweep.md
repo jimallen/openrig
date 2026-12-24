@@ -137,12 +137,15 @@ included), and any other name in the list above, such as `.env.local` or a key f
 SwiftPM keeps a clone of every dependency in `<package>/.build/checkouts/<name>` and `<package>/.build/index-build/checkouts/<name>`. Such a clone
 does not keep the worktree when it is proved to hold only what the next build fetches again (workspaces-z95ks):
 
-- `<package>/Package.resolved` pins one revision for the dependency of that name, and the clone's HEAD is that revision.
+- Exactly one entry of `<package>/Package.resolved` names the dependency, by address and by identity, and the clone's HEAD is the revision it pins.
+  Two entries for one name keep the worktree, even with the same revision.
 - Its status is clean, no index entry is flagged `assume-unchanged` or `skip-worktree`, and no ignored file in it looks like a secret.
-- No branch and no stash in it holds a commit that did not come from the remote.
+- It stores no Git object of its own. SwiftPM's clone borrows every object from the mirror beside it, so an own object is work done in the clone: a
+  commit on a branch, under a tag, in a stash, or left only in the reflog. A clone made without that sharing is kept too.
 
 Any other nested repository still keeps the worktree: one at another revision, one that somebody changed, one in any other folder, a submodule of a
-dependency, or one that cannot be read. This check has 20 seconds of its own per worktree; after that the worktree is kept as `ignored-files-unreadable`.
+dependency, or one that cannot be read. This check and the one of secret-looking files share one limit per worktree (20 seconds, 256 MiB read); past it
+the worktree is kept as `ignored-files-unreadable`.
 
 ### In-use probe
 

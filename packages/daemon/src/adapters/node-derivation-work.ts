@@ -1,5 +1,5 @@
-// workspaces-5k4o4, z95ks: the budget of one proof about a worktree's ignored files. node-tracked-derivation.ts and node-swift-package-checkouts.ts
-// each spend one; a limit that is reached keeps the tree.
+// workspaces-5k4o4, z95ks: the one budget of all proofs about a worktree's ignored files. node-swift-package-checkouts.ts and
+// node-tracked-derivation.ts spend it in turn; a limit that is reached keeps the tree.
 import { constants, promises as fs } from "node:fs";
 import type { MonotonicClock } from "../domain/monotonic-clock.js";
 import { nodeMonotonicClock } from "./node-monotonic-clock.js";
@@ -36,22 +36,25 @@ class DerivationStopped extends Error {
 
 /** One tree's budget: every read and every CLI call goes through it, and it throws when a limit is passed. */
 export class DerivationWork {
-  private readonly subject: string;
   private readonly limits: DerivationLimits;
   private readonly clock: MonotonicClock;
   private readonly deadline: number;
   private readonly runGit: RunGit;
+  private subject = "ignored files";
   private bytes = 0;
 
-  /** The subject names what is being proved in the reason a caller reports. */
-  constructor(subject: string, files: number, runGit: RunGit, options: DerivationOptions) {
+  constructor(runGit: RunGit, options: DerivationOptions = {}) {
     const { clock, ...limits } = options;
-    this.subject = subject;
     this.limits = { ...DERIVATION_LIMITS, ...limits };
     this.clock = clock ?? nodeMonotonicClock;
     this.runGit = runGit;
-    if (files > this.limits.files) throw new DerivationStopped(subject, "more than " + String(this.limits.files) + " files");
     this.deadline = this.clock.nowMs() + this.limits.ms;
+  }
+
+  /** Start the next proof on what is left. The subject names it in the reason a caller reports. */
+  begin(subject: string, files = 0): void {
+    this.subject = subject;
+    if (files > this.limits.files) throw new DerivationStopped(subject, "more than " + String(this.limits.files) + " files");
   }
 
   private overTime(): DerivationStopped {

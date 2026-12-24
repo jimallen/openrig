@@ -40,20 +40,39 @@ function field(value: unknown, name: string): unknown {
   return typeof value === "object" && value !== null ? new Map<string, unknown>(Object.entries(value)).get(name) : undefined;
 }
 
-/** The pins of a Package.resolved, and the field that holds each one's address: format 1 differs from 2 and 3. */
-function pinsOf(resolved: unknown): { readonly pins: unknown; readonly address: string } {
+/** One entry of a Package.resolved, whatever its format. */
+interface Pin {
+  /** The name SwiftPM gives the checkout, or null when the entry has no address. */
+  readonly checkout: string | null;
+  /** The package's identity; undefined in format 1, which has none. */
+  readonly identity: unknown;
+  readonly revision: unknown;
+}
+
+/** The pins of a Package.resolved, or none when its format is not known. */
+function pinsOf(resolved: unknown): Pin[] {
   const version = field(resolved, "version");
-  if (version === 1) return { pins: field(field(resolved, "object"), "pins"), address: "repositoryURL" };
-  return { pins: version === 2 || version === 3 ? field(resolved, "pins") : null, address: "location" };
+  const revisionOf = (pin: unknown): unknown => field(field(pin, "state"), "revision");
+  const listed = version === 1 ? field(field(resolved, "object"), "pins") : field(resolved, "pins");
+  if (!Array.isArray(listed)) return [];
+  if (version === 1) return listed.map((pin: unknown) => ({ checkout: checkoutName(field(pin, "repositoryURL")), identity: undefined, revision: revisionOf(pin) }));
+  if (version !== 2 && version !== 3) return [];
+  // An entry without an identity is not one SwiftPM wrote.
+  return listed.map((pin: unknown) => ({ checkout: checkoutName(field(pin, "location")), identity: field(pin, "identity") ?? null, revision: revisionOf(pin) }));
 }
 
 /** SwiftPM names a checkout after the last part of the dependency's address. */
-function checkoutName(address: string): string {
+function checkoutName(address: unknown): string | null {
+  if (typeof address !== "string") return null;
   const trimmed = address.replace(/\/+$/, "");
   return trimmed.slice(trimmed.lastIndexOf("/") + 1).replace(/\.git$/, "");
 }
 
-/** The one full revision a Package.resolved pins for a dependency, or null. */
+/**
+ * The full revision a Package.resolved pins for a dependency, or null. Exactly one pin must claim it, by name or by
+ * identity, compared without case because two such names are one folder on macOS. With two, nothing says which package the folder holds, even
+ * when their revisions agree.
+ */
 export function pinnedRevision(resolvedText: string, dependency: string): string | null {
   let resolved: unknown;
   try {
@@ -61,15 +80,14 @@ export function pinnedRevision(resolvedText: string, dependency: string): string
   } catch {
     return null;
   }
-  const { pins, address } = pinsOf(resolved);
-  if (!Array.isArray(pins)) return null;
-  const revisions: Set<unknown> = new Set();
-  for (const pin of pins) {
-    const from = field(pin, address);
-    if (typeof from === "string" && checkoutName(from) === dependency) revisions.add(field(field(pin, "state"), "revision"));
-  }
-  const [revision] = revisions;
-  return revisions.size === 1 && typeof revision === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision) ? revision : null;
+  const identity = dependency.toLowerCase();
+  const claims = pinsOf(resolved).filter((pin) => pin.checkout?.toLowerCase() === identity || pin.identity === identity);
+  const [pin] = claims;
+  if (pin === undefined || claims.length > 1 || pin.checkout !== dependency) return null;
+  // SwiftPM's identity of a package is the last part of its address in lower case.
+  if (pin.identity !== undefined && pin.identity !== identity) return null;
+  const { revision } = pin;
+  return typeof revision === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision) ? revision : null;
 }
 
 /** What a checkout holds, as its own repository reports it. */
@@ -80,12 +98,15 @@ export interface CheckoutContents {
   readonly ignoredFiles: readonly string[];
   /** The tag of every index entry; any but "H" hides edits from the status. */
   readonly indexTags: readonly string[];
-  /** Whether a branch or the stash holds a commit that came neither from the remote nor with the pinned revision. */
-  readonly ownCommits: boolean;
+  /**
+   * Whether the repository stores any object itself. SwiftPM's checkout borrows every object from the mirror beside it, so one of its own was
+   * made here: a commit, tag, stash or staged file, whichever ref still holds it, or none.
+   */
+  readonly ownObjects: boolean;
 }
 
 /** Whether a checkout holds the pinned revision and nothing a person could miss. */
 export function holdsOnlyRevision(contents: CheckoutContents, revision: string): boolean {
-  return contents.head === revision && !contents.changed && !contents.ownCommits
+  return contents.head === revision && !contents.changed && !contents.ownObjects
     && contents.indexTags.every((tag) => tag === "H") && !contents.ignoredFiles.some((file) => looksSecret(file));
 }

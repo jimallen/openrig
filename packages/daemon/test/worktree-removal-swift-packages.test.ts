@@ -54,6 +54,10 @@ function put(dir: string, rel: string, content: string | Buffer): void {
 const resolved = (revision: string, location = ADDRESS): string =>
   JSON.stringify({ originHash: "0", pins: [{ identity: SYNTAX, kind: "remoteSourceControl", location, state: { revision, version: "602.0.0" } }], version: 3 }, null, 2) + "\n";
 
+/** A version 3 file with these addresses and revisions. */
+const pins = (...entries: (readonly [string, string])[]): string =>
+  JSON.stringify({ pins: entries.map(([location, revision]) => ({ identity: SYNTAX, kind: "remoteSourceControl", location, state: { revision } })), version: 3 });
+
 /** What SwiftPM leaves for one dependency: the shared mirror, and a detached checkout of it at a revision. */
 function checkOut(at = CHECKOUT, revision = pinned): string {
   const mirror = path.join(tree, ".build/repositories/swift-syntax-1a2b3c");
@@ -147,6 +151,18 @@ describe("workspaces-z95ks: a dependency checkout at its pinned revision does no
     expect(await reasons()).toEqual([]);
   });
 
+  it("a checkout that SwiftPM moved on to a later release holds nothing of its own", async () => {
+    const dir = checkOut(CHECKOUT, older);
+    const upstream = path.join(root, "upstream");
+    run(upstream, "tag", "-a", "603.0.0", "-m", "release");
+    put(tree, "Package.resolved", resolved(run(upstream, "rev-parse", "HEAD")));
+    commitTree();
+    run(path.join(tree, ".build/repositories/swift-syntax-1a2b3c"), "remote", "update", "-p");
+    run(dir, "remote", "update", "-p");
+    switchTo(dir, "-f", run(upstream, "rev-parse", "HEAD"));
+    expect(await reasons()).toEqual([]);
+  });
+
   it("a pinned revision that the remote branch no longer holds is still the pinned revision", async () => {
     const dir = checkOut();
     run(dir, "update-ref", "refs/remotes/origin/main", older);
@@ -165,6 +181,12 @@ describe("workspaces-z95ks: every other nested repository still holds the tree",
     ["it is at another revision", (dir) => { switchTo(dir, "-f", older); }],
     ["a commit was made on top", (dir) => { commit(dir, "--allow-empty", "-m", "mine"); }],
     ["a local branch holds a commit nobody else has", (dir) => { switchTo(dir, "-b", "mine"); commit(dir, "--allow-empty", "-m", "mine"); switchTo(dir, "-f", "--detach", pinned); }],
+    ["only a tag holds a commit made in it", (dir) => { commit(dir, "--allow-empty", "-m", "mine"); run(dir, "tag", "local-work"); switchTo(dir, "-f", pinned); }],
+    ["only an annotated tag was made in it", (dir) => { run(dir, "tag", "-a", "local-note", "-m", "mine"); }],
+    ["only the reflog holds a commit made in it", (dir) => { commit(dir, "--allow-empty", "-m", "mine"); switchTo(dir, "-f", pinned); }],
+    ["only a ref of another kind holds a commit made in it", (dir) => { commit(dir, "--allow-empty", "-m", "mine"); run(dir, "update-ref", "refs/keep/mine", "HEAD"); switchTo(dir, "-f", pinned); run(dir, "reflog", "expire", "--expire=now", "--all"); }],
+    ["a commit made in it is packed", (dir) => { commit(dir, "--allow-empty", "-m", "mine"); run(dir, "tag", "local-work"); switchTo(dir, "-f", pinned); run(dir, "gc", "-q"); }],
+    ["a tagged commit made in it was pushed to the mirror beside it", (dir) => { commit(dir, "--allow-empty", "-m", "mine"); run(dir, "tag", "local-work"); run(dir, "push", "-q", "origin", "local-work"); switchTo(dir, "-f", pinned); }],
     ["work is stashed in it", (dir) => { put(dir, "README.md", "mine\n"); run(dir, "stash", "-q"); }],
     ["its index cannot be read", (dir) => { fs.writeFileSync(path.join(dir, ".git/index"), "broken\n"); }],
     ["its .git is a file that points elsewhere", (dir) => { fs.renameSync(path.join(dir, ".git"), path.join(root, "moved")); fs.writeFileSync(path.join(dir, ".git"), "gitdir: " + path.join(root, "moved") + "\n"); }],
@@ -204,7 +226,15 @@ describe("workspaces-z95ks: every other nested repository still holds the tree",
     ["its version is not known", () => resolved(pinned).replace("\"version\": 3", "\"version\": 4")],
     ["it pins another package", () => resolved(pinned, "https://example.invalid/other.git")],
     ["the pin has no full revision", () => resolved(pinned.slice(0, 12))],
-    ["two pins of that name disagree", () => JSON.stringify({ pins: [pinned, older].map((revision) => ({ location: ADDRESS, state: { revision } })), version: 3 })],
+    ["two pins of that name disagree", () => pins([ADDRESS, pinned], [ADDRESS, older])],
+    ["one pin is there twice", () => pins([ADDRESS, pinned], [ADDRESS, pinned])],
+    ["two addresses give the same name and revision", () => pins([ADDRESS, pinned], ["https://example.invalid/fork/swift-syntax", pinned])],
+    ["two names differ only in case, which one folder can hold on macOS", () => pins([ADDRESS, pinned], ["https://example.invalid/fork/Swift-Syntax.git", pinned])],
+    ["the pin's identity is that of another package", () => resolved(pinned).replace("\"identity\": \"swift-syntax\"", "\"identity\": \"other\"")],
+    ["two names differ only in case in format 1, which has no identities", () => JSON.stringify({ object: { pins: [ADDRESS, "https://example.invalid/fork/Swift-Syntax.git"].map((repositoryURL) => ({ package: "SwiftSyntax", repositoryURL, state: { revision: pinned } })) }, version: 1 })],
+    ["another address claims the same identity", () => pins([ADDRESS, pinned], ["https://example.invalid/other.git", pinned])],
+    ["the pin's name and the folder's differ in case", () => pins(["https://example.invalid/Swift-Syntax.git", pinned])],
+    ["the pin has no identity", () => resolved(pinned).replace("\"identity\"", "\"name\"")],
   ])("when %s", async (_why, content) => {
     const text = content();
     if (text === null) fs.rmSync(path.join(tree, "Package.resolved"));
@@ -313,5 +343,31 @@ describe("workspaces-z95ks: products of a dependency's sources, and partial modu
     put(tree, "Tools/.build/TokenConsumer.o", MACHO);
     put(tree, ".buildcache/TokenConsumer.o", MACHO);
     expect(await reasons()).toEqual([secret(".buildcache/TokenConsumer.o", "Tools/.build/TokenConsumer.o", "local/TokenConsumer.o")]);
+  });
+});
+
+describe("workspaces-z95ks (review-367 F3): the proofs of one tree share one budget", () => {
+  const PRODUCT = PRODUCTS + "/TokenConsumer.o";
+  const stopped = (why: string): { code: string; detail: string }[] => [{ code: "ignored-files-unreadable", detail: "secret-looking files not checked: " + why }, secret(PRODUCT)];
+  const together = (): number => fs.statSync(path.join(tree, "Package.resolved")).size + MACHO.length;
+  beforeEach(() => {
+    checkOut();
+    put(tree, PRODUCT, MACHO);
+  });
+
+  it("bytes: what the checkout proof read counts for the product proof", async () => {
+    expect(await reasons({ derivation: { bytes: together() } })).toEqual([]);
+    expect(await reasons({ derivation: { bytes: together() - 1 } })).toEqual(stopped("more than " + String(together() - 1) + " bytes"));
+  });
+
+  it("time: both proofs run against one deadline", async () => {
+    let reads = 0;
+    const clock = { nowMs: (): number => (reads += 1) * 1_000 };
+    expect(await reasons({ derivation: { ms: 1_000_000, clock } })).toEqual([]);
+    const all = reads * 1_000;
+    reads = 0;
+    expect(await reasons({ derivation: { ms: all, clock } })).toEqual([]);
+    reads = 0;
+    expect(await reasons({ derivation: { ms: all - 1_000, clock } })).toEqual(stopped("over " + String(all - 1_000) + " ms"));
   });
 });
