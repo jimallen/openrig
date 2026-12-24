@@ -218,8 +218,13 @@ export function judgeLeases(read: () => SeatLeaseObservation[], despite: readonl
   return { verdict: "clear", stale };
 }
 
+/** The words of a command line, each read when it is asked for: a compiler names every source file of its module there (workspaces-bh7w0). */
+function* wordsOf(command: string): Generator<string, void> {
+  for (const [word] of command.matchAll(/\S+/g)) yield word;
+}
+
 function executableOf(row: NativeProcessRow): string {
-  const name = row.executableName ?? row.command.trim().split(/\s+/)[0] ?? "";
+  const name = row.executableName ?? wordsOf(row.command).next().value ?? "";
   return name.split("/").pop() ?? name;
 }
 
@@ -229,21 +234,22 @@ function summary(row: NativeProcessRow): ProcessSummary {
 
 /** The names a process is known by: its executable, its argv[0], and for an interpreter, each part of the path of the program it runs. */
 function identityNames(row: NativeProcessRow): string[] {
-  const argv = row.command.trim().split(/\s+/);
+  const words = wordsOf(row.command);
   const base = (path: string) => path.split("/").pop() ?? path;
   const executable = executableOf(row);
-  const argv0Base = base(argv[0] ?? "");
+  const argv0 = words.next().value ?? "";
+  const argv0Base = base(argv0);
   const names = [executable, argv0Base];
   if (RELAUNCH_CHECK_DEFAULTS.interpreters.test(executable) || RELAUNCH_CHECK_DEFAULTS.interpreters.test(argv0Base)) {
-    let i = 1;
     // Skip options and an option's value where the interpreter's own syntax gives it one (node --import tsx, uv run, npx -y).
-    while (i < argv.length) {
-      const arg = argv[i];
-      if (arg === undefined || !(arg.startsWith("-") || arg === "run" || argv[i - 1] === "--import" || argv[i - 1] === "-r")) break;
-      i += 1;
+    let before = argv0;
+    for (let arg = words.next().value; arg !== undefined; arg = words.next().value) {
+      if (!(arg.startsWith("-") || arg === "run" || before === "--import" || before === "-r")) {
+        names.push(...arg.split("/").filter((part) => part !== "" && part !== "." && part !== ".."));
+        break;
+      }
+      before = arg;
     }
-    const program = argv[i];
-    if (program) names.push(...program.split("/").filter((part) => part !== "" && part !== "." && part !== ".."));
   }
   return names.filter((name) => name !== "");
 }

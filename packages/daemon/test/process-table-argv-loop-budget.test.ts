@@ -7,18 +7,23 @@ import { setTimeout as delay } from "node:timers/promises";
 import { serve, type ServerType } from "@hono/node-server";
 import type Database from "better-sqlite3";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { parseForegroundGroup } from "../src/adapters/node-process-table.js";
 import { parsePsLstart } from "../src/adapters/ps-lstart.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { HEALTHZ_RESPONSIVENESS_BUDGET_MS } from "../src/domain/event-loop-monitor.js";
 import {
   findExactNativeResumeProcess, listNativeProcesses, nativePaneOccupancy, observeClaudePaneRuntime, verifyClaudePaneProcess, type NativeProcessRow,
 } from "../src/domain/native-process-lineage.js";
+import { paneClaudeSessionIdArgument } from "../src/domain/model-divergence/current-generation-record.js";
 import { nodeId } from "../src/domain/node-id.js";
 import type { ProcessTable } from "../src/domain/process-table.js";
+import { DEFAULT_RELAUNCH_CHECK_SETTINGS, judgeChildren } from "../src/domain/relaunch-checks.js";
+import { findCodexDescendantPids } from "../src/domain/resume-metadata-refresher.js";
 import { SeatIdentityReconciler, type RunningSeat, type SeatIdentityReconcilerDeps } from "../src/domain/seat-identity-reconciler.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
+import { processStart } from "./helpers/process-start-stamp.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
@@ -143,7 +148,78 @@ describe("the daemon answers /healthz while it reads the process table of a host
   });
 });
 
+// review-368: a build run by the seat itself. Every compiler is beneath the agent, in its foreground group: 300 of them, 403,260 characters each, 121 MB in all (a
+// table may be 256 MB). Each reader of "the processes beneath this pane" is here, not only those of the reported stall.
+describe("the daemon answers /healthz while it reads what runs beneath a seat that runs the build itself", () => {
+  const LINE = COMPILE.slice(0, 403_260);
+  const shell: NativeProcessRow = { pid: 1000, ppid: 1, pgid: 1000, tpgid: 1001, executableName: "zsh", command: "-zsh", startedAt: STARTED };
+  const agent = (command: string, executableName: string): NativeProcessRow => ({ pid: 1001, ppid: 1000, pgid: 1001, tpgid: 1001, executableName, command, startedAt: STARTED });
+  const build = (program = "swift-frontend"): NativeProcessRow[] => Array.from({ length: 300 }, (_, i) => (
+    { pid: 50_000 + i, ppid: 1001, pgid: 1001, tpgid: 1001, executableName: program, command: `${program} ${LINE}`, startedAt: STARTED }));
+  const old = "an-older-conversation";
+  const rotation = { token: old, process: { pid: 1001, startedAt: processStart(STARTED) } };
+  const claudeLine = `claude --resume ${old}`;
+
+  it.each(["swift-frontend", "node"])("a resume check of a Claude that moved to another conversation, over %s children", async (program) => {
+    const rows = [shell, agent(claudeLine, "claude"), ...build(program)];
+    const { slowestMs, result } = await slowestHealthz(() => findExactNativeResumeProcess(rows, 1000, "claude-code", token(0), rotation));
+    expect(result?.pid).toBe(1001);
+    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+  });
+
+  it("the search for the Codex processes of a pane", async () => {
+    const rows = [shell, agent("node '/opt/bin/codex' resume", "node"), ...build()];
+    const { slowestMs, result } = await slowestHealthz(() => findCodexDescendantPids(rows, 1000));
+    expect(result).toEqual([1001]);
+    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+  });
+
+  it("the search for the conversation a pane's Claude was launched with", async () => {
+    const rows = [shell, agent(`/opt/bin/claude --session-id ${token(0)}`, "claude"), ...build()];
+    const { slowestMs, result } = await slowestHealthz(() => paneClaudeSessionIdArgument("s0", { getPanePid: () => Promise.resolve(1000), listProcesses: () => Promise.resolve(rows.map(({ pid, ppid, command }) => ({ pid, ppid, command }))) }));
+    expect(result).toEqual({ ok: true, id: token(0) });
+    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+  });
+
+  it("the relaunch check of the agent's children", async () => {
+    const { slowestMs, result } = await slowestHealthz(() => judgeChildren([shell, agent(claudeLine, "claude"), ...build()], 1000, [], "claude-code"));
+    expect(result.verdict).toBe("held");
+    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+  });
+
+  it("the programs of the pane's foreground group", async () => {
+    const listing = build().map((row) => `1001 1001 ${row.executableName ?? ""} ${row.command}`).join("\n");
+    const { slowestMs, result } = await slowestHealthz(() => parseForegroundGroup(listing, 1001));
+    expect(result).toHaveLength(300);
+    expect(result[0]).toEqual({ name: "swift-frontend", argv0: "swift-frontend" });
+    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+  });
+});
+
 describe("a command line read only as far as it is needed is still split the same way", () => {
+  it.each([
+    ["node --import tsx ./tools/relay.mjs", "clear"],
+    ["node -r ./preload.cjs --no-warnings /opt/tools/relay.mjs a.js", "clear"],
+    ["uv run relay.mjs", "clear"],
+    ["node ./other.mjs relay.mjs", "held"],
+    ["cc relay.mjs", "held"],
+  ])("the relaunch check finds the program of %s after its options, and calls the agent's children %s", (command, verdict) => {
+    const rows = pane("claude").concat({ pid: 1002, ppid: 1001, pgid: 1001, tpgid: 1001, command, startedAt: STARTED });
+    expect(judgeChildren(rows, 1000, [], "claude-code", { ...DEFAULT_RELAUNCH_CHECK_SETTINGS, ignoreChildren: ["relay.mjs"] }).verdict).toBe(verdict);
+  });
+
+  it.each([
+    ["node /opt/bin/CLAUDE --resume other", null],
+    ["node /opt/node_modules/@anthropic-ai/claude-code/cli.js", null],
+    ["node /srv/claude-notes/build.js", 1000],
+    ["node /srv/build.js", 1000],
+  ])("a Claude that moved to another conversation, with %s beneath it, resolves to %s", (command, expected) => {
+    const rotated: NativeProcessRow = { pid: 1000, ppid: 1, pgid: 1000, tpgid: 1000, executableName: "claude", command: "claude --resume old", startedAt: STARTED };
+    const beneath: NativeProcessRow = { pid: 1001, ppid: 1000, pgid: 1000, tpgid: 1000, executableName: "node", command, startedAt: STARTED };
+    const rotation = { token: "old", process: { pid: 1000, startedAt: processStart(STARTED) } };
+    expect(findExactNativeResumeProcess([rotated, beneath], 1000, "claude-code", token(0), rotation)?.pid ?? null).toBe(expected);
+  });
+
   const pane = (command: string): NativeProcessRow[] => [
     { pid: 1000, ppid: 1, pgid: 1000, tpgid: 1001, executableName: "zsh", command: "-zsh", startedAt: STARTED },
     { pid: 1001, ppid: 1000, pgid: 1001, tpgid: 1001, executableName: "claude", command, startedAt: STARTED },

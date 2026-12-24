@@ -24,9 +24,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ### The daemon keeps answering while the host runs a large build (workspaces-bh7w0)
 
-- Symptom: while a host ran a large build, for example many Swift compilers, the daemon could stop answering for as long as the build lasted: `rig ps` printed nothing, `rig send` got `ECONNRESET` and `/healthz` timed out. It recovered by itself.
-- Cause: each check of a seat's process read the whole command line of every process on the host. A compiler names every source file of its module there, so one check of nine seats could hold the daemon for seconds, every 5 seconds.
-- Now such a check reads only the program name of a process that is not the seat's own. Which process counts as a seat's agent is unchanged.
+### Checks of a seat no longer read the whole command line of every process (workspaces-bh7w0)
+
+- Symptom: on a host whose processes had very long command lines, for example many Swift compilers, one check of a seat could keep the daemon from answering for seconds. A compiler names every source file of its module on its command line, and the checks split all of it.
+- Now a check that looks at many processes reads the first words of a command line, and splits the whole line only when it holds the name or the conversation it looks for. This covers the identity, occupancy, resume, relaunch and Codex process checks.
+- Which process counts as a seat's agent is unchanged. A daemon that stops answering for another reason is not helped by this.
 
 ### `rig usage edg` answers in time on a busy host (workspaces-3ap17)
 

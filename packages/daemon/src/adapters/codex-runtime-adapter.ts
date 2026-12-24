@@ -58,6 +58,7 @@ import { runSyncSite } from "../domain/sync-site-wrap.js";
 import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "../domain/provider/codex/codex-config-write-policy.js";
 
 import { listNativeProcessesBestEffort, observeCodexPaneProcess, type NativeProcessRow } from "../domain/native-process-lineage.js";
+import { findCodexDescendantPids } from "../domain/resume-metadata-refresher.js";
 import { UNAVAILABLE_PROCESS_TABLE } from "../domain/process-table.js";
 import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -1887,40 +1888,6 @@ async function defaultProfilePreflight(profile: string, selected?: { cwd: string
 // property that the pre-B12 sync implementation violated.
 // Best effort: an unreadable table leaves the fresh thread id pending, as an empty one always did; it never fails a launch
 // that already ran (workspaces-o9o.67).
-
-function findCodexDescendantPids(
-  processes: { pid: number; ppid: number; command: string }[],
-  parentPid: number
-): number[] {
-  const childrenByParent: Map<number, { pid: number; command: string }[]> = new Map();
-  for (const proc of processes) {
-    const siblings = childrenByParent.get(proc.ppid) ?? [];
-    siblings.push({ pid: proc.pid, command: proc.command });
-    childrenByParent.set(proc.ppid, siblings);
-  }
-
-  const matches: number[] = [];
-  const visit = (pid: number): void => {
-    for (const child of childrenByParent.get(pid) ?? []) {
-      visit(child.pid);
-      if (commandLooksLikeCodex(child.command)) {
-        matches.push(child.pid);
-      }
-    }
-  };
-
-  visit(parentPid);
-  return matches;
-}
-
-function commandLooksLikeCodex(command: string): boolean {
-  const tokens = command.trim().split(/\s+/).filter(Boolean);
-  return tokens.some((token) => {
-    const unquoted = token.replace(/^['"]|['"]$/g, "");
-    const base = nodePath.basename(unquoted);
-    return base === "codex";
-  });
-}
 
 function isSkippableCodexUpdatePrompt(paneContent: string): boolean {
   return hasCodexUpdateHeader(paneContent)

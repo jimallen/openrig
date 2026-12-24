@@ -274,7 +274,7 @@ export function parseForegroundGroup(ps: string, pgid: number): import("../domai
     if (!m || Number(m[1]) !== pgid || Number(m[2]) !== pgid) continue;
     const rest = m[3];
     if (rest === undefined) throw new Error("unreachable: foreground group regex match missing command group");
-    const [name = "", argv0 = ""] = rest.trim().split(/\s+/);
+    const [name = "", argv0 = ""] = rest.trim().split(/\s+/, 2);
     out.push({ name, argv0: argv0 === "" ? name : argv0 });
   }
   return out;

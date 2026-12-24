@@ -266,6 +266,11 @@ export function processArgv(command: string): string[] {
   return tokens(command);
 }
 
+/** The first word of that split, the rest of the line unread; empty when there is none. */
+export function processProgram(command: string): string {
+  return argv0Of(command);
+}
+
 /** The conversation a Claude command line names (--resume, --session-id, or a fork's own --session-id);
  *  null when it names none or can't be parsed as one. */
 export function claudeCommandSessionToken(command: string): string | null {
@@ -500,10 +505,11 @@ function claudeBeneath(top: NativeProcessRow, byParent: Map<number, NativeProces
  *  package's cli.js/cli.mjs. Node's own options are not parsed, so none can hide the script. */
 function mayBeClaudeRuntime(row: NativeProcessRow): boolean {
   if (claudeProcess(row)) return true;
-  const [argv0 = "", ...args] = tokens(row.command);
+  const argv0 = argv0Of(row.command);
   if (claudeExecutable(argv0)) return true;
-  return executableName(argv0) === "node"
-    && args.some(arg => claudeExecutable(arg) || /\/@anthropic-ai\/claude-code\/cli\.m?js$/.test(arg));
+  // Every argument looked for spells claude, so a Node line that does not is not split (review-368: a build beneath the seat).
+  if (executableName(argv0) !== "node" || !/claude/i.test(row.command)) return false;
+  return tokens(row.command).slice(1).some(arg => claudeExecutable(arg) || /\/@anthropic-ai\/claude-code\/cli\.m?js$/.test(arg));
 }
 
 /** The same OS observation serves menu input, restore proof and periodic identity.

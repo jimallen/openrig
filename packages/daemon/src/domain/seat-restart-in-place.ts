@@ -7,7 +7,7 @@ import type { SessionRecords } from "./session-records.js";
 import type { HarnessLaunchResult, NodeBinding } from "./runtime-adapter.js";
 import type { PersistedEvent, RigEvent } from "./rig-event-types.js";
 import {
-  codexCommandIsAppServer, codexCommandResumeToken, UNAVAILABLE_NATIVE_LISTER, listNativeProcessesBestEffort, ProcessTableUnavailableError, processArgv, verifyCodexPaneProcess,
+  codexCommandIsAppServer, codexCommandResumeToken, UNAVAILABLE_NATIVE_LISTER, listNativeProcessesBestEffort, ProcessTableUnavailableError, processArgv, processProgram, verifyCodexPaneProcess,
   type NativeProcessLister, type NativeProcessRow,
 } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
@@ -1090,7 +1090,7 @@ export class CodexInPlaceRestart {
 // -- helpers --
 
 function executableBase(row: NativeProcessRow): string {
-  const name = row.executableName ?? processArgv(row.command)[0] ?? "";
+  const name = row.executableName ?? processProgram(row.command);
   return (name.split("/").pop() ?? name).replace(/^-/, "");
 }
 

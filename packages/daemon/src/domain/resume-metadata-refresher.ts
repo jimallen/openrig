@@ -19,6 +19,7 @@ import { observeClaudePaneRuntime, reportProcessTableFailure, reportProcessTable
 import { validateResumeToken, isTypedResumeWord, observedResumeTokenToWrite } from "./resume-token-validation.js";
 import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import type { SessionName } from "./session-name.js";
+import { programOfNative } from "./runtime.js";
 import type { MonotonicClock } from "./monotonic-clock.js";
 import type { Clock } from "./time-values.js";
 
@@ -450,7 +451,7 @@ export async function defaultListProcessesStrict(table: ProcessTable): Promise<{
   return (await withTrueStartTimes(output)).map((row) => ({ ...row, startedAt: processStartStampOf(row.startedAt) }));
 }
 
-function findCodexDescendantPids(
+export function findCodexDescendantPids(
   processes: { pid: number; ppid: number; command: string }[],
   parentPid: number
 ): number[] {
@@ -476,6 +477,8 @@ function findCodexDescendantPids(
 }
 
 function commandLooksLikeCodex(command: string): boolean {
+  // A line that does not hold the name is not split: this is asked of every process beneath a pane, a build included (workspaces-bh7w0).
+  if (!command.includes(programOfNative("codex"))) return false;
   const tokens = command.trim().split(/\s+/).filter(Boolean);
   return tokens.some((token) => {
     const unquoted = token.replace(/^['"]|['"]$/g, "");
