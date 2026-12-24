@@ -13,6 +13,10 @@ import { createProgram } from "../src/index.js";
 import { defaultCwdProbe, lsofCwdProbe, newestActivityMs, parseDuration, parseWorktreeList, renderSweepReport, sweepWorktrees, type CwdProbeResult, type LsofRun, type RepoReport, type WorktreeVerdict } from "../src/worktree-sweep.js";
 import { must } from "./helpers/must.js";
 
+vi.mock("@openrig/daemon/worktree-removal-facts", async (importOriginal) => {
+  const { withoutHiddenProcesses } = await import("./helpers/without-hidden-processes.js");
+  return withoutHiddenProcesses(await importOriginal<typeof import("@openrig/daemon/worktree-removal-facts")>());
+});
 vi.mock("../src/worktree-seat-inventory.js", () => ({ localWorktreeSeatInventory: { read: () => Promise.resolve({ ok: true, value: { sessions: [], nodeIds: [] } }) } }));
 
 const NOBODY_HOME: CwdProbeResult = { cwds: [], unreadable: 0 };

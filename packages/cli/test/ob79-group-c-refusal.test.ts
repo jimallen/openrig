@@ -4,7 +4,7 @@ import { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseSubprocessGuidedRefusal } from "../src/daemon-refusal.js";
-import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
+import { GUIDED_REFUSAL, guidedRefusalDaemon, OWN_PROCESSES_ONLY } from "./helpers/guided-refusal-daemon.js";
 
 interface Answer { status: number; body: unknown }
 interface Row {
@@ -316,6 +316,7 @@ describe("workspaces-ob79.2 Slice C: --json guided refusal document across core 
         const extraEnv: Record<string, string> = {
           ...(localDaemonJson ? { OPENRIG_HOME: openrigHome } : {}),
           ...(args[0] === "heartbeat" ? { OPENRIG_SHARED_DOCS_ROOT: join(daemon.home, "shared-docs") } : {}),
+          ...(args[0] === "worktree" ? OWN_PROCESSES_ONLY : {}),
           ...(args[0] === "preflight" ? { OPENRIG_TEST_LISTENER: "loopback" } : {}),
         };
         const result = await runCliProcess(daemon, resolvedArgs, { omitOpenrigUrl, extraEnv });

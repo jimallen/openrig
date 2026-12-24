@@ -14,6 +14,10 @@ import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
 import { must } from "./helpers/must.js";
 import { sweepWorktrees } from "../src/worktree-sweep.js";
 
+vi.mock("@openrig/daemon/worktree-removal-facts", async (importOriginal) => {
+  const { withoutHiddenProcesses } = await import("./helpers/without-hidden-processes.js");
+  return withoutHiddenProcesses(await importOriginal<typeof import("@openrig/daemon/worktree-removal-facts")>());
+});
 vi.mock("../src/worktree-seat-inventory.js", () => ({ localWorktreeSeatInventory: { read: () => Promise.resolve({ ok: true, value: { sessions: [], nodeIds: [] } }) } }));
 
 const LINUX = process.platform === "linux";

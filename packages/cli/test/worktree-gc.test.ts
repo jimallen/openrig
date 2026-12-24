@@ -28,6 +28,10 @@ import { fileURLToPath } from "node:url";
 import { createProgram } from "../src/index.js";
 import { worktreeSeatInventory, type WorktreeSeatInventory } from "../src/worktree-seat-inventory.js";
 
+vi.mock("@openrig/daemon/worktree-removal-facts", async (importOriginal) => {
+  const { withoutHiddenProcesses } = await import("./helpers/without-hidden-processes.js");
+  return withoutHiddenProcesses(await importOriginal<typeof import("@openrig/daemon/worktree-removal-facts")>());
+});
 vi.mock("../../daemon/src/adapters/host-process-cwds.js", () => ({ hostProcessCwds: () => () => Promise.resolve({ ok: true, cwds: [] }) }));
 
 const savedEnv: Record<string, string | undefined> = {};

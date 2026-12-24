@@ -12,6 +12,8 @@ export const GUIDED_REFUSAL = { error: "ob79_refusal", what_to_do: "Connect to t
 const WORKER_SCRIPT = fileURLToPath(new URL("./guided-refusal-worker.mjs", import.meta.url));
 const DIST_INDEX = fileURLToPath(new URL("../../dist/index.js", import.meta.url));
 const DIST_BIN_WRAPPER = fileURLToPath(new URL("../../dist/bin-wrapper.js", import.meta.url));
+/** The environment of a CLI process whose process table holds only itself (own-processes-only.mjs). */
+export const OWN_PROCESSES_ONLY = { NODE_OPTIONS: "--import=" + new URL("./own-processes-only.mjs", import.meta.url).href };
 const SCRUBBED_ENV_KEY = /^(OPENRIG_|RIGGED_|RIG_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/;
 
 export interface RunResult {

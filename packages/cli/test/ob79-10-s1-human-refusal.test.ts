@@ -3,7 +3,7 @@ import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
+import { GUIDED_REFUSAL, guidedRefusalDaemon, OWN_PROCESSES_ONLY } from "./helpers/guided-refusal-daemon.js";
 
 interface Answer { status: number; body: unknown; headers?: Record<string, string> }
 
@@ -530,7 +530,7 @@ describe("workspaces-ob79.10 Slice 1: heartbeat, roster, and worktree human-mode
         const repo = await initGitRepoWithWorktree(daemon.home);
         const port = Number(new URL(daemon.url).port);
         await writeFile(join(daemon.home, "daemon.json"), JSON.stringify({ pid: process.pid, host: "127.0.0.1", port, db: join(daemon.home, "openrig.db") }), { mode: 0o600 });
-        const result = await daemon.run(args(repo), undefined, { json: false });
+        const result = await daemon.run(args(repo), undefined, { json: false, env: OWN_PROCESSES_ONLY });
         expect(daemon.requests, `${name} HTTP ${String(status)} reached seat-inventory`).toContain("GET /api/worktree/seat-inventory");
         expectHumanRefusal(result, `${name} human ${String(status)}`, 1, true);
       } finally {
