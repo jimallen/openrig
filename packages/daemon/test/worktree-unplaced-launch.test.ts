@@ -1,4 +1,5 @@
 // workspaces-hsx5w: which trees a process that hides its working directory may stand in. Every process table here is made up.
+import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { linuxProcCwds, nodeProcCwdsIo, type ProcCwdsIo } from "../src/adapters/linux-proc-cwds.js";
 import { defaultCwdProbe } from "../src/adapters/node-worktree-removal-facts.js";
@@ -61,11 +62,11 @@ describe("where a hidden Codex was launched", () => {
     expect(await hidden({ ...io, argvOf: () => Promise.reject(new Error("gone")) })).toEqual([{ pid: 30, command: "codex" }]);
   });
   it.runIf(process.platform === "linux")("reads exact arguments, empty ones included, from the process table", async () => {
-    const { spawn } = await import("node:child_process");
     const child = spawn(process.execPath, ["-e", "process.stdin.resume(); console.log(1)", "", "a b"], { stdio: ["pipe", "pipe", "ignore"] });
     try {
       await new Promise((resolve) => child.stdout.once("data", resolve));
-      expect((await must(nodeProcCwdsIo().argvOf)(String(child.pid))).slice(3)).toEqual(["", "a b"]);
+      const io = nodeProcCwdsIo();
+      expect((await io.argvOf?.(String(child.pid)))?.slice(3)).toEqual(["", "a b"]);
     } finally { child.stdin.end(); }
   });
 });

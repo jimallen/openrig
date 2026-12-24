@@ -2,7 +2,7 @@
 // clears PR_SET_DUMPABLE). Bounded context: seat worktree placement. Such a process may stand in any tree, so it keeps every one, unless there
 // is evidence of where it stands. The one evidence accepted is a Codex whose direct parent is the shell OpenRig starts a Codex seat with: that
 // shell runs only OpenRig's own launch script, which changes directory at its top level or not at all; its own directory is readable; and a
-// child starts in the directory of its parent. Codex does not change its own directory (read upstream and traced, 2026-12-24).
+// child starts in the directory of its parent. Codex does not change its own directory (read in its source and traced, 2026-12-24).
 import { namesCodexSeatWrapper } from "../provider/ports.js";
 import { runsStagedLaunchScript } from "../staged-send-script.js";
 import { escapeSweepField } from "./report-field.js";
