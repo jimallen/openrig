@@ -12,6 +12,10 @@ import type { NodeWorkspaceInfo } from "./workspace/ports.js";
 import type { ContextUsage } from "./context-usage-types.js";
 import type { BindingAttachmentType, OccupantLifecycle, ContinuityOutcome, HandoverResult } from "./types.js";
 
+/** The facts of an entry that take a look outside the registry for each seat: at its conversation record, at its launch record and the deployed release. A reader that names
+ *  the looks it needs gets an entry without the others: absent means not looked at, never unknown. */
+export type SeatLook = "conversationSize" | "personaRelease";
+
 export interface NodeInventoryEntry {
   /** Size of this seat's current conversation record, or an explicit unknown. */
   conversationSize?: import("./seat-conversation-size.js").ConversationSize;

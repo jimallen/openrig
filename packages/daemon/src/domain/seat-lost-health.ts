@@ -1,9 +1,8 @@
 import type { Clock } from "./time-values.js";
 import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference, type HealthDetectorObservation, type HealthObservationSource } from "./health/ports.js";
 import type { ArchivedRigFacts } from "./archived-rig-facts.js";
-import { rigId } from "./rig-id.js";
 import { attachAgentActivity, type SeatInventory } from "./node-inventory.js";
-import type { NodeInventoryEntry } from "./node-inventory-types.js";
+import type { NodeInventoryEntry, SeatLook } from "./node-inventory-types.js";
 import { identityVerdictConfirmsSessionMissing } from "./seat/ports.js";
 
 const FRESH_SECONDS = 3_600;
@@ -19,10 +18,21 @@ function isLost(entry: NodeInventoryEntry): boolean {
     && identityVerdictConfirmsSessionMissing(entry.identityVerdict);
 }
 
-/** The seats of every rig that is not archived: an archived rig is put away on purpose, whatever its sessions say. */
-export function inventoryOfLiveRigs(archive: ArchivedRigFacts, inventory: SeatInventory): NodeInventoryEntry[] {
-  const archived = archive.archivedRigIds();
-  return [...inventory.ofAllRigs().entries()].filter(([id]) => !archived.has(rigId(id))).flatMap(([, entries]) => entries);
+/** The seats of every rig that is not archived: an archived rig is put away on purpose, whatever its sessions say, and none of its seats is built. No look is taken at
+ *  a seat, so an entry has neither the size of the conversation nor the persona release: the watchers read this every few seconds on the main thread. */
+export function inventoryOfLiveRigs(archive: ArchivedRigFacts, inventory: SeatInventory): Omit<NodeInventoryEntry, SeatLook>[] {
+  return liveSeats(archive, inventory, []);
+}
+
+/** `inventoryOfLiveRigs` with one look taken at every seat, for the reader that reports what it finds. */
+export function inventoryOfLiveRigsLookingAt<L extends SeatLook>(look: L, archive: ArchivedRigFacts, inventory: SeatInventory): Looked<L>[] {
+  return liveSeats(archive, inventory, [look]).filter((entry): entry is Looked<L> => entry[look] !== undefined);
+}
+
+type Looked<L extends SeatLook> = NodeInventoryEntry & Required<Pick<NodeInventoryEntry, L>>;
+
+function liveSeats(archive: ArchivedRigFacts, inventory: SeatInventory, looks: readonly SeatLook[]): NodeInventoryEntry[] {
+  return [...inventory.ofAllRigs({ without: archive.archivedRigIds(), looks }).values()].flat();
 }
 
 /** What the activity enrichment of `rig ps` reads: the activity store, the cached structural and motion observations, the terminal status of a Pi seat. */

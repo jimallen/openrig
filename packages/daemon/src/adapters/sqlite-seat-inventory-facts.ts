@@ -197,8 +197,8 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   seatRows(scope: InventoryScope): SeatInventoryFact[] {
     if (scope === "all") return this.runSeatRowQuery("", "n.rig_id, n.created_at", []);
     if ("rig" in scope) return this.runSeatRowQuery("WHERE n.rig_id = ?", "n.created_at", [scope.rig]);
-    const placeholders = scope.rigs.map(() => "?").join(", ");
-    return this.runSeatRowQuery(`WHERE n.rig_id IN (${placeholders})`, "n.rig_id, n.created_at", scope.rigs);
+    const [test, rigs] = "rigs" in scope ? ["IN", scope.rigs] : ["NOT IN", scope.without];
+    return this.runSeatRowQuery(`WHERE n.rig_id ${test} (${rigs.map(() => "?").join(", ")})`, "n.rig_id, n.created_at", rigs);
   }
 
   private runSeatRowQuery(whereClause: string, orderClause: string, params: readonly string[]): SeatInventoryFact[] {

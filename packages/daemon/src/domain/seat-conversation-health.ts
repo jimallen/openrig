@@ -3,7 +3,7 @@ import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCo
 import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import { conversationSizeHealth } from "./seat-conversation-size.js";
 
-type Seat = Pick<NodeInventoryEntry, "logicalId" | "rigName" | "conversationSize">;
+type Seat = Pick<NodeInventoryEntry, "logicalId" | "rigName"> & Required<Pick<NodeInventoryEntry, "conversationSize">>;
 
 export class SeatConversationHealthSource implements HealthObservationSource {
   private readonly inventory: () => readonly Seat[];
@@ -19,7 +19,7 @@ export class SeatConversationHealthSource implements HealthObservationSource {
   coverage(): readonly HealthSourceCoverage[] {
     const threshold = this.threshold();
     const entries = this.inventory().map(seat => {
-      const size = conversationSizeHealth(seat.conversationSize ?? { state: "unknown", reason: "not measured" }, threshold);
+      const size = conversationSizeHealth(seat.conversationSize, threshold);
       return size.state === "unknown" ? `${seat.logicalId}@${seat.rigName}: unknown (${size.reason})` : `${seat.logicalId}@${seat.rigName}: ${String(size.bytes)} bytes${"large" in size && size.large ? " (large)" : ""}`;
     });
     return entries.length ? [{ source: this.name, evaluatedAt: this.clock.now(), status: "notice", partial: false, reason: `Conversation size: ${entries.join("; ")}` }] : [];

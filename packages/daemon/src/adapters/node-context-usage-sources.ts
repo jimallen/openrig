@@ -8,11 +8,28 @@ import { contextUsageDirectory, legacyContextUsageDirectory, telemetrySidecarPat
 import type { SessionName } from "../domain/session-name.js";
 import { timeTextOf } from "../domain/time-values.js";
 
+/** The longest one look waits for a Codex state file that another process holds: the main thread stands still meanwhile. SQLite would wait five seconds. */
+const STATE_WAIT_MS = 100;
+/** Threads whose rollout is remembered. A daemon runs for weeks and a seat starts many threads. */
+const ROLLOUTS_KEPT = 1_000;
+
+/** What a database holds, as far as the metadata of its file and of its write-ahead log tells: a write changes one of them. */
+function versionOf(dbPath: string): string {
+  return [dbPath, `${dbPath}-wal`].map((path) => {
+    const found = statSync(path, { bigint: true, throwIfNoEntry: false });
+    return found ? [found.dev, found.ino, found.size, found.mtimeNs].join(":") : "none";
+  }).join(" ");
+}
+
 /** Filesystem and read-only Codex state sources for context observations. */
 export class NodeContextUsageSources implements ContextUsageSources {
   private readonly codexHomeDir: string | null;
   private readonly stateDir: string;
   private readonly codexHome: string | undefined;
+  /** The rollout found for a thread, by state file and thread, and the version of the file that named it. */
+  private readonly rollouts: Map<string, { readonly version: string; readonly rolloutPath: string }> = new Map();
+  /** State files that gave no answer when last asked, most often because the wait ran out. None is waited for again until it has answered: seats share a file, and each would wait. */
+  private readonly silent: Set<string> = new Set();
   constructor(opts: Omit<ContextUsageStoreOpts, "clock">) {
     this.stateDir = opts.stateDir;
     this.codexHome = opts.codexHome;
@@ -46,14 +63,28 @@ export class NodeContextUsageSources implements ContextUsageSources {
     const paths = codexHome ? resolveCodexDbPaths("", "state", nodeCodexDbFiles, codexHome) : this.resolveCodexStateDbPaths();
     for (const dbPath of paths) {
       try {
-        const codexDb = new Database(dbPath, { readonly: true });
-        try {
-          const row = codexDb.prepare("SELECT id, rollout_path FROM threads WHERE id = ? LIMIT 1").get(threadId) as { id: string; rollout_path: string } | undefined;
-          if (row?.rollout_path) return { rolloutPath: row.rollout_path };
-        } finally { codexDb.close(); }
-      } catch { continue; }
+        const rolloutPath = this.rolloutIn(dbPath, threadId);
+        if (rolloutPath) return { rolloutPath };
+      } catch { this.silent.add(dbPath); }
     }
     return null;
+  }
+  /** The rollout this state file names for the thread. What it said before stands while the file is the same and the rollout is there. */
+  private rolloutIn(dbPath: string, threadId: string): string | null {
+    const key = JSON.stringify([dbPath, threadId]);
+    const version = versionOf(dbPath);
+    const known = this.rollouts.get(key);
+    if (known?.version === version && existsSync(known.rolloutPath)) return known.rolloutPath;
+    const codexDb = new Database(dbPath, { readonly: true, timeout: this.silent.has(dbPath) ? 0 : STATE_WAIT_MS });
+    try {
+      const row = codexDb.prepare("SELECT id, rollout_path FROM threads WHERE id = ? LIMIT 1").get(threadId) as { id: string; rollout_path: string } | undefined;
+      this.silent.delete(dbPath);
+      if (!row?.rollout_path) return null;
+      const [oldest] = this.rollouts.keys();
+      if (this.rollouts.size >= ROLLOUTS_KEPT && oldest !== undefined) this.rollouts.delete(oldest);
+      this.rollouts.set(key, { version, rolloutPath: row.rollout_path });
+      return row.rollout_path;
+    } finally { codexDb.close(); }
   }
   resolveCodexStateDbPaths(): string[] {
     return this.codexHome || this.codexHomeDir ? resolveCodexDbPaths(this.codexHomeDir ?? "", "state", nodeCodexDbFiles, this.codexHome) : [];

@@ -13,8 +13,16 @@ describe("live-rig seat inventory persistence boundary", () => {
   it("wires every startup inventory call to the local archive facts", () => {
     const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
     expect(startup).toContain("const archivedRigFacts = new SqliteArchivedRigFacts(db)");
-    const calls = [...startup.matchAll(/\binventoryOfLiveRigs(?:WithActivity)?\(([^,\n]+)/g)];
+    const calls = [...startup.matchAll(/\binventoryOfLiveRigs(?:WithActivity|LookingAt)?\((?:"\w+", )?([^,\n]+)/g)];
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.map((call) => call[1]?.trim())).toEqual(calls.map(() => "archivedRigFacts"));
+  });
+  it("only the health source that reports a look asks for it", () => {
+    const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
+    const looks = [...startup.matchAll(/new (\w+)\(\(\) => inventoryOfLiveRigsLookingAt\("(\w+)"/g)].map((call) => [call[1], call[2]]);
+    expect(looks).toEqual([["SeatPersonaHealthSource", "personaRelease"], ["SeatConversationHealthSource", "conversationSize"]]);
+    expect([...startup.matchAll(/\binventoryOfLiveRigsLookingAt\(/g)]).toHaveLength(looks.length);
+    // Every seat with every look is for a request about it, never for a pass on a timer.
+    expect(startup).not.toMatch(/\.ofAllRigs\(/);
   });
 });

@@ -6,7 +6,7 @@ import { resolveActiveOccupantRow } from "./active-occupant.js";
 import { lastRestartBySeat, type SeatLastRestart } from "./seat-restart-outcome.js";
 import type { NodeLifecycleState, NodeOriented, NodeRecoveryGuidance, NodeRestoreOutcome } from "./lifecycle-state-types.js";
 import type { BindingAttachmentType, Binding, SeatActivity } from "./types.js";
-import type { NodeInventoryEntry } from "./node-inventory-types.js";
+import type { NodeInventoryEntry, SeatLook } from "./node-inventory-types.js";
 import type { WorkspaceSpec } from "./workspace/ports.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { activityTimeOf, instantOf } from "./time-values.js";
@@ -489,10 +489,13 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
     const rows = d.facts.seatRows({ rig: rigId });
 
     return rows.map((row) =>
-      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, lastRestarts, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord, env: d.env, attachCommand: d.attachCommand, activityStore: d.activityStore }),
+      buildInventoryEntry(d.facts, row, { looks: EVERY_LOOK, usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, lastRestarts, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord, env: d.env, attachCommand: d.attachCommand, activityStore: d.activityStore }),
     );
   });
 }
+
+/** Every look: what a reader gets that names none. */
+const EVERY_LOOK: readonly SeatLook[] = ["conversationSize", "personaRelease"];
 
 /** Per-rig setup context an inventory row is built against. FS-1 W1.2: the
  *  single-rig (`getNodeInventory`) and all-rigs (`getNodeInventoryForAllRigs`)
@@ -500,6 +503,7 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
  *  byte-identical by construction — the collapse changes only HOW the context +
  *  rows are fetched (per-rig vs batched), never how an entry is derived. */
 interface InventoryBuildContext {
+  looks: readonly SeatLook[];
   conversationRecord?: SeatInventoryDeps["conversationRecord"];
   personaRelease?: SeatInventoryDeps["personaRelease"];
   env?: SeatInventoryDeps["env"];
@@ -566,8 +570,10 @@ function buildInventoryEntry(
   });
   return {
     nodeId: row.nodeId,
-    conversationSize: ctx.conversationRecord?.sizeOf({ nodeId: row.nodeId, runtime: row.runtime, sessionName: row.sessionName }) ?? { state: "unknown", reason: "not measured" },
-    personaRelease: ctx.personaRelease?.(row.nodeId) ?? { state: "unknown", reason: "persona release assessment unavailable" },
+    ...(ctx.looks.includes("conversationSize")
+      ? { conversationSize: ctx.conversationRecord?.sizeOf({ nodeId: row.nodeId, runtime: row.runtime, sessionName: row.sessionName }) ?? { state: "unknown", reason: "not measured" } } : {}),
+    ...(ctx.looks.includes("personaRelease")
+      ? { personaRelease: ctx.personaRelease?.(row.nodeId) ?? { state: "unknown", reason: "persona release assessment unavailable" } } : {}),
     codeModeDrift: evaluateCodeModeDrift({
       runtime: row.runtime,
       rigName: row.rigName,
@@ -660,7 +666,7 @@ function buildInventoryEntry(
  * and one fleet restore-outcome scan, then a NodeInventoryEntry per row through the SAME `buildInventoryEntry` the per-rig path uses, grouped by
  * rig_id with per-rig created_at order preserved. A rig's entries are byte-identical regardless of which caller ran.
  */
-function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<string, NodeInventoryEntry[]> {
+function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[], looks: readonly SeatLook[] = EVERY_LOOK): Map<string, NodeInventoryEntry[]> {
   const snapshotByRig = d.facts.usableSnapshots();
   const workspaceByRig = d.facts.workspaceJsonOfAllRigs();
   const verdictsByRig = d.facts.identityOfAllRigs();
@@ -673,6 +679,7 @@ function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<st
   const out: Map<string, NodeInventoryEntry[]> = new Map();
   for (const row of rows) {
     const entry = buildInventoryEntry(d.facts, row, {
+      looks,
       usableSnapshot: snapshotByRig.get(row.rigId) ?? null,
       workspaceSpec: parseWorkspace(workspaceByRig.get(row.rigId)),
       identityVerdicts: verdictsByRig.get(row.rigId) ?? new Map(),
@@ -692,8 +699,9 @@ function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<st
   return out;
 }
 
-function inventoryOfAllRigs(d: SeatInventoryDeps): Map<string, NodeInventoryEntry[]> {
-  return d.facts.inSnapshot(() => inventoryByRig(d, d.facts.seatRows("all")));
+function inventoryOfAllRigs(d: SeatInventoryDeps, need: FleetNeed): Map<string, NodeInventoryEntry[]> {
+  const without = [...(need.without ?? [])];
+  return d.facts.inSnapshot(() => inventoryByRig(d, d.facts.seatRows(without.length > 0 ? { without } : "all"), need.looks));
 }
 
 // slice-04 — inventory for a SELECTED set of rigs only (e.g. the rigs a summary actually returns), so the per-node fold never widens to rigs
@@ -1491,14 +1499,22 @@ export function identityVerdictDownranksRunning(
   return verdict === "mismatch" || verdict === "pane_missing";
 }
 
+/** What a reader of the whole fleet needs of it. Left out, it gets every rig and every look. */
+export interface FleetNeed {
+  /** Rigs whose seats are not built. */
+  readonly without?: ReadonlySet<string>;
+  /** The looks to take at each seat. */
+  readonly looks?: readonly SeatLook[];
+}
+
 /** The seat inventory read model, in the domain's words (workspaces-pocg.9 U12d-3a). Each call is one consistent read. */
 export interface SeatInventory {
   /** Every seat of the rig, in creation order, with its derived lifecycle, restore outcome and held reason. */
   ofRig(rigId: RigId): NodeInventoryEntry[];
   /** The same for a selected set of rigs, by rig id; an empty set reads nothing. */
   ofRigs(rigIds: ReadonlySet<string>): Map<string, NodeInventoryEntry[]>;
-  /** The same for every rig, by rig id. */
-  ofAllRigs(): Map<string, NodeInventoryEntry[]>;
+  /** The same for every rig, by rig id, or for the part of it that `need` names. */
+  ofAllRigs(need?: FleetNeed): Map<string, NodeInventoryEntry[]>;
   /** One seat in full (binding, startup files, recent events, peers, edges), or null when the rig has no such seat. */
   detail(rigId: RigId, logicalId: LogicalId, opts?: Parameters<typeof detailOf>[3]): NodeDetailEntry | null;
   /** `ofRig` with each seat's context usage (and, given a transcript store, its ingest health) attached. */
@@ -1525,7 +1541,7 @@ export class SeatInventoryService implements SeatInventory {
   nodeIdOf(rigId: RigId, logicalId: LogicalId): NodeId | null { return this.deps.facts.nodeIdOf(rigId, logicalId); }
   identityOfNode(nodeId: NodeId): GenerationIdentity | null { return this.deps.facts.identityOfNode(nodeId); }
   ofRigs(rigIds: ReadonlySet<string>): Map<string, NodeInventoryEntry[]> { return inventoryOfRigs(this.deps, rigIds); }
-  ofAllRigs(): Map<string, NodeInventoryEntry[]> { return inventoryOfAllRigs(this.deps); }
+  ofAllRigs(need: FleetNeed = {}): Map<string, NodeInventoryEntry[]> { return inventoryOfAllRigs(this.deps, need); }
   detail(rigId: RigId, logicalId: LogicalId, opts?: Parameters<typeof detailOf>[3]): NodeDetailEntry | null {
     return this.deps.facts.inSnapshot(() => detailOf(this.deps, rigId, logicalId, opts));
   }

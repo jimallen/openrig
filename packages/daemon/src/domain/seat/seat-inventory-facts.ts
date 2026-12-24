@@ -127,8 +127,8 @@ export interface AssignedWorkCounts {
   blockedWorkCount: number;
 }
 
-/** Which seats a read covers: one rig, a set of rigs, or the whole fleet. Rows come back ordered by rig then creation, so a caller can group them. */
-export type InventoryScope = { rig: RigId } | { rigs: readonly string[] } | "all";
+/** Which seats a read covers: one rig, a set of rigs, every rig but a set, or the whole fleet. Rows come back ordered by rig then creation, so a caller can group them. */
+export type InventoryScope = { rig: RigId } | { rigs: readonly string[] } | { without: readonly string[] } | "all";
 
 /** The newest running session of a seat, including attachments that are not sampled. */
 export interface ActivitySamplingSeat {

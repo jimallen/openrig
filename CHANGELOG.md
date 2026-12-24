@@ -16,6 +16,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Now the sweep names such a process in a `Note` line and files no notice because of it. Dirty trees and trees without an owner marker keep their own class. A clean tree whose owner is stopped is still `UNREADABLE` while the process runs: the sweep does not call a tree idle that the process could be using.
 - Not changed: `rig worktree gc` and `rig worktree sweep` still only count processes they cannot read. Any other failure to read the process table is still an error in the notice.
 
+### The watchers of live seats no longer build every seat ever made (workspaces-8d24v)
+
+- Symptom: on a host with many archived rigs, the accept-setting watch and the model-error-loop notice could keep the daemon from answering for a second or more at each look. Each built every seat of every rig, archived ones included, and measured the conversation of each seat, which neither of them reads.
+- Now a reader of the live seats builds only the seats of rigs that are not archived, and measures the conversation or compares the persona only where it reports it: the two health sources that do so. The listing of all rigs measures neither. What any of them shows is unchanged.
+- The lookup of a Codex conversation in the state file of Codex waited up to five seconds for a file that another process held, once per seat, with the daemon standing still. It now waits 100 ms, once for all seats that share the file, and remembers the answer until the file changes. While the file is held, a conversation not looked up before reads as unknown.
+
 ### Build products of Swift dependencies no longer count as secrets (workspaces-z95ks)
 
 - Symptom: `rig worktree gc` listed compiler output such as `TokenConsumer.o` of swift-syntax or `CredentialSourcePolicy~partial.swiftmodule` as `secret-looking-ignored-file`.

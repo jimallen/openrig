@@ -241,7 +241,8 @@ export class PsProjectionService {
     const assignedByDest = this.inventory.assignedWorkBySession();
     // FS-1 W1.2: node inventory for ALL rigs built in ONE batched pass (was one
     // getNodeInventory query-set PER RIG — the rig-level N+1); indexed per rig below.
-    const inventoryByRig = this.inventory.ofAllRigs();
+    // A rig's line tells neither the size of a conversation nor a persona release, so no look is taken at a seat.
+    const inventoryByRig = this.inventory.ofAllRigs({ looks: [] });
 
     // Read the current registration's timestamp once per node, in one batch.
     // Uptime membership comes from the same effective-running inventory below.
