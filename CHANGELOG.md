@@ -22,6 +22,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - The line holds function names and positions in the code of the daemon only. With the setting off, nothing of this runs.
 - How to read the line: `docs/reference/inventory-request-diagnostics.md`, *What held the daemon*.
 
+### The daemon keeps answering while the host runs a large build (workspaces-bh7w0)
+
+- Symptom: while a host ran a large build, for example many Swift compilers, the daemon could stop answering for as long as the build lasted: `rig ps` printed nothing, `rig send` got `ECONNRESET` and `/healthz` timed out. It recovered by itself.
+- Cause: each check of a seat's process read the whole command line of every process on the host. A compiler names every source file of its module there, so one check of nine seats could hold the daemon for seconds, every 5 seconds.
+- Now such a check reads only the program name of a process that is not the seat's own. Which process counts as a seat's agent is unchanged.
+
 ### `rig usage edg` answers in time on a busy host (workspaces-3ap17)
 
 - Symptom: on a host under load `rig usage edg` could fail with `timed out after 5000ms`, more often as the Codex seats ran more Code Mode cells. The daemon parsed every live Codex seat's cells again for every summary.

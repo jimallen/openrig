@@ -82,7 +82,16 @@ export function validateClaudeSingleTokenFlag(
   return { ok: true, value: trimmed };
 }
 
-function tokens(command: string): string[] {
+/** Whether the character at index is whitespace, exactly as the regular expression class has it. Printable ASCII, nearly all of a command line, is told by its
+ *  code alone. */
+function isWhitespaceAt(command: string, index: number): boolean {
+  const code = command.charCodeAt(index);
+  return (code <= 32 || code >= 127) && /\s/.test(command.charAt(index));
+}
+
+/** The words of a ps command line, the first limit of them at most. A compiler names every source file of its module on its command line (hundreds of KB) and
+ *  a host that builds runs dozens of them, so a reader of every process says how many words it needs (workspaces-bh7w0). */
+function tokens(command: string, limit: number = Infinity): string[] {
   // ps flattens argv: inline settings JSON retains its string delimiters.
   // A quote inside a name or filename is literal, not a shell span delimiter.
   const result: string[] = [];
@@ -97,6 +106,7 @@ function tokens(command: string): string[] {
   for (let index = 0; index < command.length; index += 1) {
     const char = command[index];
     if (char === undefined) break;
+    if (result.length >= limit) return result;
     if (quote !== null) {
       if (quote === '"' && char === "\\") { index += 1; continue; }
       if (char === quote) quote = null;
@@ -104,7 +114,7 @@ function tokens(command: string): string[] {
       || command.startsWith("'{", start) || command.startsWith("--settings={", start)
       || command.startsWith('--settings="', start))) {
       quote = char;
-    } else if (/\s/.test(char)) {
+    } else if (isWhitespaceAt(command, index)) {
       append(index);
       start = index + 1;
     }
@@ -113,6 +123,11 @@ function tokens(command: string): string[] {
   // promote text inside settings into apparent top-level identity options.
   append(command.length);
   return result;
+}
+
+/** The program a command line names, the rest of the line unread; empty when it names none. */
+function argv0Of(command: string): string {
+  return tokens(command, 1)[0] ?? "";
 }
 
 function executableName(token: string): string {
@@ -151,7 +166,7 @@ function nixWrappedClaudeExecutable(path: string, selectedExecutable?: string): 
 }
 
 function claudeProcess(row: NativeProcessRow, selectedExecutable?: string): boolean {
-  const argv0 = tokens(row.command)[0] ?? "";
+  const argv0 = argv0Of(row.command);
   if (!claudeExecutable(argv0, selectedExecutable)) return false;
   const osName = row.executableName ?? "";
   if (executableName(osName) === executableName(argv0)) return true;
@@ -166,7 +181,7 @@ function claudeProcess(row: NativeProcessRow, selectedExecutable?: string): bool
 }
 
 function needsClaudeExecutablePath(row: NativeProcessRow): boolean {
-  const argv0 = tokens(row.command)[0] ?? "";
+  const argv0 = argv0Of(row.command);
   const osName = row.executableName ?? "";
   return claudeExecutable(argv0)
     && executableName(osName) !== executableName(argv0)
@@ -175,6 +190,8 @@ function needsClaudeExecutablePath(row: NativeProcessRow): boolean {
 }
 
 function commandUsesExpectedToken(command: string, runtime: NativeRuntime, expectedToken: string): boolean {
+  // Every word is a piece of the line, so a line that holds the token nowhere is not split.
+  if (!command.includes(expectedToken)) return false;
   const argv = tokens(command);
   const executable = vendorOf(runtime);
   const executableIndex = argv.findIndex((token) => runtime === "claude-code" ? claudeExecutable(token) : executableName(token) === executable);
@@ -371,7 +388,7 @@ function claudeRuntimeRow(row: NativeProcessRow): boolean {
 function directClaudeChildren(parent: NativeProcessRow, processes: NativeProcessRow[], byPid: Map<number, NativeProcessRow>): Map<string, NativeProcessRow> {
   const children: Map<string, NativeProcessRow> = new Map();
   if (parent.pgid === undefined) return children;
-  const isShell = (row: NativeProcessRow) => isShellForeground(executableName(tokens(row.command)[0]?.replace(/^-/, "") ?? ""));
+  const isShell = (row: NativeProcessRow) => isShellForeground(executableName(argv0Of(row.command).replace(/^-/, "")));
   for (const row of processes) {
     if (row === parent || row.pgid !== parent.pgid || !witnessedClaudeRow(row)) continue;
     const identity = claudeSessionIdentity(tokens(row.command).slice(1));
@@ -572,7 +589,7 @@ function nativeProcessCandidates(rows: NativeProcessRow[], panePid: number, runt
   for (const row of rows) {
     const osExecutable = runtime === "claude-code" ? executableName(row.executableName ?? "") : row.executableName;
     if ((runtime === "claude-code" ? !claudeProcess(row, selectedExecutable)
-      : osExecutable !== executable || executableName(tokens(row.command)[0] ?? "") !== executable
+      : osExecutable !== executable || executableName(argv0Of(row.command)) !== executable
         || isCodexAppServer(tokens(row.command).slice(1)))
       || row.pgid !== root.tpgid || row.tpgid !== root.tpgid) continue;
     const chain: NativeProcessRow[] = [];
@@ -674,7 +691,7 @@ export async function claudeHookFromLaunchedProcess(input: {
         const hooked = launchedProcessOf(current);
         return hooked && hooked.startedAt === launched.process.startedAt ? hooked : null;
       }
-      if (claudeExecutable(tokens(current.command)[0] ?? "") || /claude/i.test(current.executableName ?? "")) return null;
+      if (claudeExecutable(argv0Of(current.command)) || /claude/i.test(current.executableName ?? "")) return null;
     }
     return null;
   } catch { return null; }
@@ -854,7 +871,7 @@ export async function observeClaudeDelivery(
       if (new Set(rows.map(row => row.pid)).size === rows.length && root?.startedAt
         && root.pgid === pid && root.tpgid === pid
         && isShellForeground(executableName(root.executableName ?? ""))
-        && isShellForeground(executableName(tokens(root.command)[0]?.replace(/^-/, "") ?? ""))
+        && isShellForeground(executableName(argv0Of(root.command).replace(/^-/, "")))
         && !rows.some(row => row.pid !== pid && row.pgid === root.tpgid)) {
         return { state: "idle_shell", detail: "The bound foreground is an idle shell with no receiving child", fingerprint: JSON.stringify(root) };
       }
@@ -918,13 +935,13 @@ export async function nativePaneOccupancy(runtime: NativeRuntime, input: {
     // (ucomm is only the version); an npm install is `node .../claude-code/cli.js`, so a path naming claude in argv
     // tokens 1-2 counts too.
     const claudeLike = (row: NativeProcessRow): boolean => {
-      const argv = tokens(row.command);
+      const argv = tokens(row.command, 3);
       return /claude/i.test(row.executableName ?? "") || /claude/i.test(argv[0] ?? "")
         || /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(row.executableName ?? "")
         || argv.slice(1, 3).some((token) => /claude/i.test(token));
     };
     const codexLike = (row: NativeProcessRow): boolean => {
-      const argv = tokens(row.command);
+      const argv = tokens(row.command, 3);
       return /codex/i.test(row.executableName ?? "") || /codex/i.test(argv[0] ?? "")
         || argv.slice(1, 3).some((token) => /codex/i.test(token));
     };
