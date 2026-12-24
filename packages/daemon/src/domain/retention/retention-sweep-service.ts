@@ -119,12 +119,18 @@ export class RetentionSweepService {
     // Physical table budget: events shares maxBatches across agent.activity + other ephemeral lanes (workspaces-e3hh).
     if (policy.eventsLaneEnabled) {
       let eventsTableBatches = 0;
-      for (; eventsTableBatches < maxBatches; eventsTableBatches++) {
-        const batch = this.port.pruneAgentActivityEventsBatch(plan);
-        if (batch.deletedRows === 0) break;
+      // The cursor keeps an aged event that is kept from being looked at again in this sweep (workspaces-8uxot).
+      let activityCursor: RetentionScanCursor | undefined;
+      while (eventsTableBatches < maxBatches) {
+        const batch = this.port.pruneAgentActivityEventsBatch(plan, activityCursor);
+        const hasMore = batch.nextCursor !== undefined && batch.nextCursor !== null;
+        if (batch.deletedRows === 0 && !hasMore) break;
         summary.eventsAgentActivityDeleted += batch.deletedRows;
         summary.eventsAgentActivityBatches += 1;
+        eventsTableBatches += 1;
         await yieldToLoop();
+        if (batch.nextCursor === null) break;
+        activityCursor = batch.nextCursor;
       }
 
       for (; eventsTableBatches < maxBatches; eventsTableBatches++) {

@@ -304,6 +304,32 @@ function decodeQuietSkipCursor(cursor: RetentionScanCursor): QuietSkipWatchdogCu
   return { at: decodeScanAt(rec["at"]), rid: rec["rid"] };
 }
 
+interface AgedActivityRow {
+  readonly seq: number;
+  readonly node_id: string | null;
+  readonly created_at: string;
+}
+interface AgentActivityCursor {
+  readonly at: string;
+  readonly seq: number;
+}
+
+function encodeAgentActivityCursor(pos: AgentActivityCursor): RetentionScanCursor {
+  return JSON.stringify({ lane: "agent_activity", at: pos.at, seq: pos.seq });
+}
+
+function decodeAgentActivityCursor(cursor: RetentionScanCursor): AgentActivityCursor {
+  const parsed: unknown = JSON.parse(cursor);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("sqlite-storage-retention: malformed agent activity cursor");
+  }
+  const rec = parsed as Record<string, unknown>;
+  if (rec["lane"] !== "agent_activity" || typeof rec["at"] !== "string" || typeof rec["seq"] !== "number" || !Number.isInteger(rec["seq"])) {
+    throw new Error("sqlite-storage-retention: malformed agent activity cursor");
+  }
+  return { at: rec["at"], seq: rec["seq"] };
+}
+
 /**
  * SQLite adapter for StorageRetentionPort (workspaces-vxhz).
  * Every delete and count rides existing indexes (migrations 032, 047, 062, 084, 094, 114)
@@ -1024,34 +1050,63 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     return { deletedRows: runTx(toDelete) };
   }
 
-  pruneAgentActivityEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
-    if (!this.hasTable("events")) return { deletedRows: 0 };
+  pruneAgentActivityEventsBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult {
+    if (!this.hasTable("events")) return { deletedRows: 0, scannedRows: 0, nextCursor: null };
     return this.db.transaction(() => {
       this.assertSafeEventSeqs();
-      return this.pruneSafeAgentActivityEventsBatch(plan);
+      return this.pruneSafeAgentActivityEventsBatch(plan, cursor);
     })();
   }
 
-  private pruneSafeAgentActivityEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
-    let remaining = plan.policy.batchSize;
-    let deletedRows = 0;
-    const delStmt = this.db.prepare(
-      `DELETE FROM events
-        WHERE seq IN (
-          SELECT seq FROM events
-           WHERE node_id = ? AND type = 'agent.activity' AND seq < ? AND created_at < datetime(?)
-           LIMIT ?
-        )`,
-    );
-    for (const nodeId of this.distinctActivityNodeIds()) {
-      if (remaining <= 0) break;
-      const kthSeq = this.agentActivityKthSeq(nodeId, plan.policy.agentActivityKeepPerNode);
-      if (kthSeq === null) continue;
-      const changes = delStmt.run(nodeId, kthSeq, plan.ephemeralEventsCutoffIso, remaining).changes;
-      deletedRows += changes;
-      remaining -= changes;
+  /** Looks at aged events only, oldest first, through idx_events_type_created_at: a scan by node reads every recent event of a node to find each too
+   *  young, at every batch (workspaces-8uxot). Aged events among a node's newest are kept, and the cursor passes over them for the rest of the sweep. */
+  private pruneSafeAgentActivityEventsBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult {
+    const { batchSize, agentActivityKeepPerNode, agentActivityScanBudgetPerBatch } = plan.policy;
+    const cutoff = plan.ephemeralEventsCutoffIso;
+    const oldestKept: Map<string, number | null> = new Map();
+    const isPrunable = (row: AgedActivityRow): boolean => {
+      if (row.node_id === null) return false;
+      let kthSeq = oldestKept.get(row.node_id);
+      if (kthSeq === undefined) {
+        kthSeq = this.agentActivityKthSeq(row.node_id, agentActivityKeepPerNode);
+        oldestKept.set(row.node_id, kthSeq);
+      }
+      return kthSeq !== null && row.seq < kthSeq;
+    };
+    const prunable: number[] = [];
+    let scannedRows = 0;
+    let last: AgentActivityCursor | null = null;
+    let exhausted = true;
+    for (const row of this.agedActivityRows(cutoff, cursor)) {
+      if (prunable.length >= batchSize || scannedRows >= agentActivityScanBudgetPerBatch) {
+        exhausted = false;
+        break;
+      }
+      scannedRows += 1;
+      last = { at: row.created_at, seq: row.seq };
+      if (isPrunable(row)) prunable.push(row.seq);
     }
-    return { deletedRows };
+    const delStmt = this.db.prepare("DELETE FROM events WHERE seq = ?");
+    let deletedRows = 0;
+    for (const seq of prunable) deletedRows += delStmt.run(seq).changes;
+    return { deletedRows, scannedRows, nextCursor: exhausted || last === null ? null : encodeAgentActivityCursor(last) };
+  }
+
+  /** Aged agent.activity events after the cursor, in (created_at, seq) order: the order of the index, so nothing is sorted. */
+  private *agedActivityRows(cutoffIso: string, cursor?: RetentionScanCursor): Generator<AgedActivityRow, void, undefined> {
+    if (cursor === undefined) {
+      yield* this.db.prepare<[string], AgedActivityRow>(
+        "SELECT seq, node_id, created_at FROM events WHERE type = 'agent.activity' AND created_at < datetime(?) ORDER BY created_at, seq",
+      ).iterate(cutoffIso);
+      return;
+    }
+    const after = decodeAgentActivityCursor(cursor);
+    yield* this.db.prepare<[string, number, string], AgedActivityRow>(
+      "SELECT seq, node_id, created_at FROM events WHERE type = 'agent.activity' AND created_at = ? AND seq > ? AND created_at < datetime(?) ORDER BY seq",
+    ).iterate(after.at, after.seq, cutoffIso);
+    yield* this.db.prepare<[string, string], AgedActivityRow>(
+      "SELECT seq, node_id, created_at FROM events WHERE type = 'agent.activity' AND created_at > ? AND created_at < datetime(?) ORDER BY created_at, seq",
+    ).iterate(after.at, cutoffIso);
   }
 
   pruneOtherEphemeralEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {

@@ -28,6 +28,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Now the message pump reads the file in pieces of 1 MB and answers others between them. The checks that still read in one go, such as those at a seat restart, search the file for the marker first and parse only the lines that hold it.
 - Which messages count as received is unchanged. The file is still read whole at every lookup.
 
+### The daily clean-up of old activity events no longer reads the recent ones (workspaces-8uxot)
+
+- Symptom: with very many recent activity events the daemon answered nobody for up to a second at a time, several times in a row, just after it started and once a day. Each batch of the clean-up read the recent events of a seat again to find that they were too young to delete.
+- Now a batch reads old events only, the oldest first. When one clean-up cannot remove them all, the oldest of all seats go first; before, one seat was finished before the next.
+- What may be deleted is unchanged: activity events older than 48 hours, but never the newest 200 of a seat.
+
 ### The daemon can record what blocks it (workspaces-bh7w0)
 
 - New setting `daemon.record_blocks`, off by default and read at daemon start. While it is on and the daemon stops answering for a second or more, `logs/slow-operations.jsonl` gets a line naming the functions that held it, or saying that it was not JavaScript.

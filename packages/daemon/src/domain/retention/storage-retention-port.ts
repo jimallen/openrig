@@ -100,6 +100,6 @@ export interface StorageRetentionPort {
   pruneWatchdogHistoryBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult;
   pruneWatchdogQuietSkipsBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult;
   pruneUsageSamplesBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult;
-  pruneAgentActivityEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult;
+  pruneAgentActivityEventsBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult;
   pruneOtherEphemeralEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult;
 }

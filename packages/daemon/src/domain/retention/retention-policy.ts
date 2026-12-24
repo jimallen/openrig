@@ -50,6 +50,9 @@ export const DEFAULT_DAEMON_MAX_BATCHES_PER_TABLE = 200;
 /** Default multiplier deriving watchdogScanBudgetPerBatch from batchSize so per-batch candidate
  *  scanning stays strictly bounded regardless of how many rows are kept (workspaces-43k2.4.9 F1). */
 export const DEFAULT_WATCHDOG_SCAN_BUDGET_MULTIPLIER = 4;
+/** Default multiplier deriving agentActivityScanBudgetPerBatch from batchSize. The aged events a sweep looks at and keeps are at most
+ *  agentActivityKeepPerNode per node that ever ran, so the budget is wide enough that they take few of a sweep's batches (workspaces-8uxot). */
+export const DEFAULT_AGENT_ACTIVITY_SCAN_BUDGET_MULTIPLIER = 20;
 
 /** The storage retention defaults, each value exactly as written below. */
 export interface StorageRetentionDefaults {
@@ -118,6 +121,9 @@ export interface RetentionPolicyInput {
   /** Maximum watchdog_history candidate rows examined per pruning batch, independent of kept rows
    *  (defaults to batchSize * DEFAULT_WATCHDOG_SCAN_BUDGET_MULTIPLIER; workspaces-43k2.4.9 F1). */
   watchdogScanBudgetPerBatch?: number;
+  /** Maximum aged agent.activity events examined per pruning batch, kept ones included
+   *  (defaults to batchSize * DEFAULT_AGENT_ACTIVITY_SCAN_BUDGET_MULTIPLIER; workspaces-8uxot). */
+  agentActivityScanBudgetPerBatch?: number;
   maxBatchesPerTable?: number;
   /** Phase 1 default: false — scheduler does NOT prune events until Phase 2 go. */
   eventsLaneEnabled?: boolean;
@@ -142,6 +148,7 @@ export class RetentionPolicy {
   readonly agentActivityKeepPerNode: number;
   readonly batchSize: number;
   readonly watchdogScanBudgetPerBatch: number;
+  readonly agentActivityScanBudgetPerBatch: number;
   readonly maxBatchesPerTable: number;
   readonly eventsLaneEnabled: boolean;
   readonly watchdogQuietSkipLaneEnabled: boolean;
@@ -162,6 +169,7 @@ export class RetentionPolicy {
     agentActivityKeepPerNode: number;
     batchSize: number;
     watchdogScanBudgetPerBatch: number;
+    agentActivityScanBudgetPerBatch: number;
     maxBatchesPerTable: number;
     eventsLaneEnabled: boolean;
     watchdogQuietSkipLaneEnabled: boolean;
@@ -181,6 +189,7 @@ export class RetentionPolicy {
     this.agentActivityKeepPerNode = fields.agentActivityKeepPerNode;
     this.batchSize = fields.batchSize;
     this.watchdogScanBudgetPerBatch = fields.watchdogScanBudgetPerBatch;
+    this.agentActivityScanBudgetPerBatch = fields.agentActivityScanBudgetPerBatch;
     this.maxBatchesPerTable = fields.maxBatchesPerTable;
     this.eventsLaneEnabled = fields.eventsLaneEnabled;
     this.watchdogQuietSkipLaneEnabled = fields.watchdogQuietSkipLaneEnabled;
@@ -246,6 +255,13 @@ export class RetentionPolicy {
         `RetentionPolicy: watchdogScanBudgetPerBatch must be an integer >= batchSize (${String(batchSize)}), got ${String(watchdogScanBudgetPerBatch)}`,
       );
     }
+    const agentActivityScanBudgetPerBatch =
+      input.agentActivityScanBudgetPerBatch ?? batchSize * DEFAULT_AGENT_ACTIVITY_SCAN_BUDGET_MULTIPLIER;
+    if (!Number.isInteger(agentActivityScanBudgetPerBatch) || agentActivityScanBudgetPerBatch < batchSize) {
+      throw new Error(
+        `RetentionPolicy: agentActivityScanBudgetPerBatch must be an integer >= batchSize (${String(batchSize)}), got ${String(agentActivityScanBudgetPerBatch)}`,
+      );
+    }
     const maxBatchesPerTable = input.maxBatchesPerTable ?? STORAGE_RETENTION_DEFAULTS.maxBatchesPerTable;
     if (!Number.isInteger(maxBatchesPerTable) || maxBatchesPerTable < 1) {
       throw new Error(`RetentionPolicy: maxBatchesPerTable must be an integer >= 1, got ${String(maxBatchesPerTable)}`);
@@ -282,6 +298,7 @@ export class RetentionPolicy {
       agentActivityKeepPerNode,
       batchSize,
       watchdogScanBudgetPerBatch,
+      agentActivityScanBudgetPerBatch,
       maxBatchesPerTable,
       eventsLaneEnabled: input.eventsLaneEnabled ?? false,
       watchdogQuietSkipLaneEnabled: input.watchdogQuietSkipLaneEnabled ?? false,
