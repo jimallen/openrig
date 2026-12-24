@@ -3,11 +3,11 @@ import { execFile } from "node:child_process";
 import { type Dirent, promises as fs } from "node:fs";
 import * as path from "node:path";
 import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type DependencyTreeCandidate, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree/worktree-removal.js";
-import { swiftPackageMirror } from "../domain/worktree/swift-package-checkout.js";
+import { isSwiftPackageMirror } from "../domain/worktree/swift-package-checkout.js";
 import type { TrackedDerivation } from "../domain/worktree/tracked-derivation.js";
 import { hostProcessCwds } from "./host-process-cwds.js";
 import { DerivationWork, type DerivationOptions } from "./node-derivation-work.js";
-import { copiedMirrors, pinnedCheckouts } from "./node-swift-package-checkouts.js";
+import { pinnedCheckouts } from "./node-swift-package-checkouts.js";
 import { derivedFromTracked } from "./node-tracked-derivation.js";
 import type { WorktreeProcess } from "../domain/worktree-sweep.js";
 
@@ -230,7 +230,7 @@ async function findNestedRepos(
     const rel = `${relDir}/${e.name}`;
     if (e.name === ".git") found.push(rel);
     else if (e.isDirectory()) {
-      if (swiftPackageMirror(rel) !== null) found.push(rel);
+      if (isSwiftPackageMirror(rel)) found.push(rel);
       const candidate = dependencyTreeCandidate(rel);
       if (
         candidate?.kind === "node_modules"
@@ -254,7 +254,7 @@ interface IgnoredScan {
   error: string | null;
 }
 
-async function scanIgnored(worktree: string, cap: number, derivation: DerivationOptions, swiftPackageCache: string | undefined): Promise<IgnoredScan> {
+async function scanIgnored(worktree: string, cap: number, derivation: DerivationOptions): Promise<IgnoredScan> {
   const out: IgnoredScan = { secrets: [], packageJsonDirs: [], pythonDependencyDirs: [], derived: [], nestedRepos: [], rebuildableRepos: [], error: null };
   const files = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree);
   if (files.code !== 0) return { ...out, error: files.stderr.trim() || `git ls-files exited ${String(files.code)}` };
@@ -293,10 +293,8 @@ async function scanIgnored(worktree: string, cap: number, derivation: Derivation
     // These first: the sources of a dependency vouch for its build products only once its folder is proved.
     const work = new DerivationWork(git, derivation);
     out.nestedRepos.sort();
-    const mirrors = await copiedMirrors(worktree, out.nestedRepos, work, swiftPackageCache);
-    out.rebuildableRepos.push(...mirrors);
-    const pinned = await pinnedCheckouts(worktree, out.nestedRepos, mirrors, work);
-    out.rebuildableRepos.push(...pinned.map(({ dir }) => dir + "/.git"));
+    const pinned = await pinnedCheckouts(worktree, out.nestedRepos, work);
+    out.rebuildableRepos = pinned.filter(({ rebuildable }) => rebuildable).map(({ dir }) => dir + "/.git");
     out.derived = await derivedFromTracked(worktree, undecided, work, pinned);
   } catch (err) {
     out.error = err instanceof Error ? err.message : String(err);
@@ -321,8 +319,6 @@ export interface WorktreeRemovalFactsOptions {
   walkEntryCap?: number;
   /** Limits for proving which secret-looking files hold only committed content; the defaults are DERIVATION_LIMITS. */
   derivation?: DerivationOptions;
-  /** SwiftPM's shared cache of repositories; the default is the user's own. */
-  swiftPackageCache?: string | undefined;
   activity?: (gitDir: string) => Promise<{ ms: number | null; error: string | null }>;
 }
 
@@ -365,7 +361,7 @@ export async function readTreeFacts(
     error: st.code !== 0 || st.stderr.trim() !== "" ? st.stderr.trim() || `git status exited ${String(st.code)}` : null,
   };
 
-  const scan = await scanIgnored(wt.path, opts.walkEntryCap ?? WALK_ENTRY_CAP, opts.derivation ?? {}, opts.swiftPackageCache);
+  const scan = await scanIgnored(wt.path, opts.walkEntryCap ?? WALK_ENTRY_CAP, opts.derivation ?? {});
   const ignored: PresentTreeFacts["ignored"] = {
     files: scan.secrets,
     packageJsonDirs: scan.packageJsonDirs,

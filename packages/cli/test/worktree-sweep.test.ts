@@ -366,9 +366,10 @@ describe("z3 worktree sweep: what it must never remove", () => {
     expect(fs.existsSync(path.join(stays, ".env.local"))).toBe(true);
   });
 
-  it("removes a merged worktree that holds a pinned Swift dependency, and keeps one where somebody worked in it (workspaces-z95ks)", async () => {
+  it("removes a merged worktree whose Swift dependency stores only the pinned revision, and keeps one that has SwiftPM's mirror (workspaces-z95ks)", async () => {
     const f = makeFixture();
     const revision = git(f.repo, "rev-parse", "HEAD");
+    git(f.repo, "-c", "core.hooksPath=/dev/null", "push", "origin", "HEAD:refs/heads/pinned");
     fs.writeFileSync(path.join(f.repo, "Package.resolved"), JSON.stringify({ pins: [{ identity: "origin", kind: "remoteSourceControl", location: "https://example.invalid/origin.git", state: { revision } }], version: 2 }));
     git(f.repo, "add", ".");
     git(f.repo, "-c", "core.hooksPath=/dev/null", "commit", "-m", "pin");
@@ -376,35 +377,19 @@ describe("z3 worktree sweep: what it must never remove", () => {
     const gone = f.addWorktree("unit-a");
     const stays = f.addWorktree("unit-b");
     exclude(f, ".build/");
-    // SwiftPM's layout: a shared cache in the user's home, a copy of it in the tree, and a checkout that borrows from the copy.
-    const home = path.join(f.root, "home");
-    const cached = path.join(home, process.platform === "darwin" ? "Library/Caches" : ".cache", "org.swift.swiftpm/repositories/origin-1a2b3c");
-    git(f.root, "-c", "core.hooksPath=/dev/null", "clone", "--mirror", f.origin, cached);
-    for (const p of [gone, stays]) {
-      const mirror = path.join(p, ".build", "repositories", "origin-1a2b3c");
-      fs.cpSync(cached, mirror, { recursive: true });
-      const dependency = path.join(p, ".build", "checkouts", "origin");
-      git(f.root, "-c", "core.hooksPath=/dev/null", "clone", "--shared", "--no-checkout", mirror, dependency);
-      git(dependency, "-c", "core.hooksPath=/dev/null", "checkout", "-f", revision);
-      fs.chmodSync(path.join(dependency, "README.md"), 0o444); // as SwiftPM leaves it
-    }
-    fs.writeFileSync(path.join(stays, ".build", "checkouts", "origin", "notes.txt"), "mine\n");
-    const saved = { HOME: process.env["HOME"], XDG_CACHE_HOME: process.env["XDG_CACHE_HOME"] };
-    process.env["HOME"] = home;
-    delete process.env["XDG_CACHE_HOME"];
-    let rep: RepoReport;
-    try {
-      rep = await sweep(f, { apply: true });
-    } finally {
-      for (const [key, value] of Object.entries(saved)) {
-        if (value === undefined) Reflect.deleteProperty(process.env, key);
-        else process.env[key] = value;
-      }
-    }
+    const dependency = path.join(gone, ".build", "checkouts", "origin");
+    git(f.root, "-c", "core.hooksPath=/dev/null", "clone", "--no-local", "--single-branch", "--no-tags", "--branch", "pinned", f.origin, dependency);
+    fs.chmodSync(path.join(dependency, "README.md"), 0o444); // as SwiftPM leaves it
+    const mirror = path.join(stays, ".build", "repositories", "origin-1a2b3c");
+    const borrowing = path.join(stays, ".build", "checkouts", "origin");
+    git(f.root, "-c", "core.hooksPath=/dev/null", "clone", "--mirror", f.origin, mirror);
+    git(f.root, "-c", "core.hooksPath=/dev/null", "clone", "--shared", "--no-checkout", mirror, borrowing);
+    git(borrowing, "-c", "core.hooksPath=/dev/null", "checkout", "-f", revision);
+    const rep = await sweep(f, { apply: true });
     expect(verdict(rep, gone).outcome).toBe("removed");
     expect(fs.existsSync(gone)).toBe(false);
-    expect(codes(verdict(rep, stays))).toEqual(["nested-repo-in-ignored-path"]);
-    expect(fs.existsSync(path.join(stays, ".build", "checkouts", "origin", "notes.txt"))).toBe(true);
+    expect(verdict(rep, stays).reasons).toEqual([{ code: "nested-repo-in-ignored-path", detail: ".build/checkouts/origin/.git, .build/repositories/origin-1a2b3c; its files are invisible to git here" }]);
+    expect(fs.existsSync(mirror)).toBe(true);
   });
 
   it("keeps a worktree with a commit that is not on the target ref", async () => {

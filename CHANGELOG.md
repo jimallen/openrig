@@ -10,12 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
-### Merged trees that built a Swift package can be removed (workspaces-z95ks)
+### Build products of Swift dependencies no longer count as secrets (workspaces-z95ks)
 
-- Symptom: `rig worktree gc` kept a merged tree for good once SwiftPM had built a package with dependencies in it. The clones in `.build/checkouts` and `.build/index-build/checkouts` counted as nested repositories, and build products such as `TokenConsumer.o` of swift-syntax or `CredentialSourcePolicy~partial.swiftmodule` counted as secrets.
-- Now such a clone does not keep the tree when it is at the revision its package's `Package.resolved` pins and holds nothing else, and the mirror in `.build/repositories` that it borrows from is copied in full in SwiftPM's shared cache. A mirror that is not, with or without a clone, keeps the tree; before, mirrors were not looked at. `rig worktree sweep` follows the same rule.
-- The build products of those dependencies' sources, and `~partial.swiftmodule` files of tracked sources, are recognised by name and by their bytes, as other build products already were.
-- Any other nested repository still keeps the tree: one that somebody changed, that holds a stash, a commit or tag made in it, or a secret-looking ignored file, that two entries of the pin file claim, that is at another revision, or that lies anywhere else. So does a real secret beside the build products.
+- Symptom: `rig worktree gc` kept a merged tree as `secret-looking-ignored-file` because of compiler output such as `TokenConsumer.o` of swift-syntax or `CredentialSourcePolicy~partial.swiftmodule`.
+- Now the build products of a dependency's sources, and `~partial.swiftmodule` files of tracked sources, are recognised by name and by their bytes, as other build products already were. The dependency's clone must be clean and at the one revision its package's `Package.resolved` pins. `rig worktree sweep` follows the same rule. A real secret beside them still keeps the tree.
+- A dependency's clone that stores its own objects, all of them reached by the pinned revision, no longer keeps the tree as a nested repository.
+- Still kept: every tree with a SwiftPM mirror in `.build/repositories`, or a clone that borrows its objects from one. SwiftPM always makes both, so a tree that built a package with dependencies is not freed yet. A mirror without a clone was not noticed before and now keeps the tree too.
 
 ### `rig usage edg` answers in time on a busy host (workspaces-3ap17)
 

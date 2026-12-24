@@ -19,13 +19,15 @@ export function buildsInto(checkout: SwiftPackageCheckout, file: string): boolea
   return file.startsWith(checkout.buildDir + "/");
 }
 
-/** A checkout proved to hold only the pinned revision. */
+/** A checkout whose files are proved to be those of the pinned revision. */
 export interface PinnedCheckout extends SwiftPackageCheckout {
   readonly revision: string;
+  /** Whether its repository is proved to hold nothing else either, so that removing it loses nothing. */
+  readonly rebuildable: boolean;
 }
 
 const REPO_ENTRY = "/.git";
-const MIRROR_DIR = /^(?:[^]+\/)?\.build\/(?:index-build\/)?repositories\/([^/]+)$/;
+const MIRROR_DIR = /^(?:[^]+\/)?\.build\/(?:index-build\/)?repositories\/[^/]+$/;
 const CHECKOUT_DIR = /^((?:([^]+)\/)?\.build)\/(?:index-build\/)?checkouts\/([^/]+)$/;
 
 /** The checkout a nested repository's .git entry belongs to, or null when it does not lie where SwiftPM keeps one. */
@@ -37,17 +39,12 @@ export function swiftPackageCheckout(repoEntry: string): SwiftPackageCheckout | 
   return { dir, dependency, buildDir, resolvedFile: packageDir === undefined ? "Package.resolved" : packageDir + "/Package.resolved" };
 }
 
-/** The name of the repository SwiftPM's checkouts of one dependency borrow their objects from, or null when the folder is not where SwiftPM keeps one. */
-export function swiftPackageMirror(dir: string): string | null {
-  return MIRROR_DIR.exec(dir)?.[1] ?? null;
-}
-
 /**
- * Whether removing a mirror loses nothing: SwiftPM made it as a copy of the same repository in the user's shared cache, outside the tree, so each of
- * its objects must be there. A commit somebody pushed into the mirror looks like any other in it; only its absence from the cache shows it.
+ * Whether a folder is one of SwiftPM's bare mirrors, which its checkouts borrow their objects from. A mirror always keeps the tree: a commit somebody
+ * pushed into it looks like any other there, and nothing on this machine proves that another copy will last (workspaces-8t5oa).
  */
-export function isCopiedInCache(mirrorObjects: readonly string[], cachedObjects: ReadonlySet<string>): boolean {
-  return mirrorObjects.every((object) => cachedObjects.has(object));
+export function isSwiftPackageMirror(dir: string): boolean {
+  return MIRROR_DIR.test(dir);
 }
 
 function field(value: unknown, name: string): unknown {
@@ -104,25 +101,25 @@ export function pinnedRevision(resolvedText: string, dependency: string): string
   return typeof revision === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision) ? revision : null;
 }
 
-/** What a checkout holds, as its own repository reports it. */
-export interface CheckoutContents {
+/** What a checkout's files are, as its own repository reports them. */
+export interface CheckoutFiles {
   readonly head: string;
   /** Whether its status lists any changed or untracked path. */
   readonly changed: boolean;
   readonly ignoredFiles: readonly string[];
   /** The tag of every index entry; any but "H" hides edits from the status. */
   readonly indexTags: readonly string[];
-  /**
-   * Whether the repository stores any object itself. SwiftPM's checkout borrows every object from the mirror beside it, so one of its own was
-   * made here: a commit, tag, stash or staged file, whichever ref still holds it, or none.
-   */
-  readonly ownObjects: boolean;
-  /** The object folders it borrows from. */
-  readonly borrowsFrom: readonly string[];
 }
 
-/** Whether a checkout holds the pinned revision and nothing a person could miss. Every folder it borrows from must be that of a mirror already proved copied. */
-export function holdsOnlyRevision(contents: CheckoutContents, revision: string, copiedObjectFolders: ReadonlySet<string>): boolean {
-  return contents.head === revision && !contents.changed && !contents.ownObjects && contents.borrowsFrom.every((folder) => copiedObjectFolders.has(folder))
-    && contents.indexTags.every((tag) => tag === "H") && !contents.ignoredFiles.some((file) => looksSecret(file));
+/** Whether a checkout's files are those of the pinned revision and nothing a person could miss. */
+export function holdsOnlyRevision(files: CheckoutFiles, revision: string): boolean {
+  return files.head === revision && !files.changed && files.indexTags.every((tag) => tag === "H") && !files.ignoredFiles.some((file) => looksSecret(file));
+}
+
+/**
+ * Whether a repository stores nothing but what a revision reaches, whichever ref, stash or reflog holds it, or none. The pin names that revision
+ * at the dependency's own address, so all of it can be fetched again; one object more may be work done here.
+ */
+export function storesOnly(objects: readonly string[], reachedByRevision: ReadonlySet<string>): boolean {
+  return objects.every((object) => reachedByRevision.has(object));
 }

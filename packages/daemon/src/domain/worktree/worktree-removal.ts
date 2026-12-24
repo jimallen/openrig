@@ -243,7 +243,7 @@ export interface PresentTreeFacts {
     /** Those of `files` proved to hold only tracked content (tracked-derivation.ts); one that could not be proved is left out. */
     derived?: readonly TrackedDerivation[];
     nestedRepos: readonly string[];
-    /** Those of nestedRepos proved to be a pinned dependency that the next build fetches again, or a mirror with a full copy outside the tree (swift-package-checkout.ts); one that could not be proved is left out. */
+    /** Those of nestedRepos proved to be a pinned dependency that the next build fetches again (swift-package-checkout.ts); one that could not be proved is left out. */
     rebuildableRepos?: readonly string[];
     error: string | null;
   };
