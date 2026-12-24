@@ -2,7 +2,7 @@
 // tracked file (or of an earlier version of it) under that file's own name, or a compiler's product of one. Bounded context: seat worktree placement, beside the removal rule that asks it.
 // A name alone never decides: a product must have the name of a compiled tracked source AND bytes of its type. Whatever fits neither
 // form is not derived, and the removal rule keeps the tree for it. The sources are the tree's own and, for a file in a Swift package's .build
-// folder, those of the package's pinned dependencies (swift-package-checkout.ts, workspaces-z95ks). PURE: an adapter reads the bytes.
+// folder, those its dependencies' checkouts have committed (swift-package-checkout.ts, workspaces-z95ks). PURE: an adapter reads the bytes.
 
 /** One ignored file and the tracked file it was derived from. */
 export interface TrackedDerivation {

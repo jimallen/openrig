@@ -12,10 +12,9 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ### Build products of Swift dependencies no longer count as secrets (workspaces-z95ks)
 
-- Symptom: `rig worktree gc` kept a merged tree as `secret-looking-ignored-file` because of compiler output such as `TokenConsumer.o` of swift-syntax or `CredentialSourcePolicy~partial.swiftmodule`.
-- Now the build products of a dependency's sources, and `~partial.swiftmodule` files of tracked sources, are recognised by name and by their bytes, as other build products already were. The dependency's clone must be clean and at the one revision its package's `Package.resolved` pins. `rig worktree sweep` follows the same rule. A real secret beside them still keeps the tree.
-- A dependency's clone that stores its own objects, all of them reached by the pinned revision, no longer keeps the tree as a nested repository.
-- Still kept: every tree with a SwiftPM mirror in `.build/repositories`, or a clone that borrows its objects from one. SwiftPM always makes both, so a tree that built a package with dependencies is not freed yet. A mirror without a clone was not noticed before and now keeps the tree too.
+- Symptom: `rig worktree gc` listed compiler output such as `TokenConsumer.o` of swift-syntax or `CredentialSourcePolicy~partial.swiftmodule` as `secret-looking-ignored-file`.
+- Now `~partial.swiftmodule` files of tracked sources, and the build products of a dependency whose clone is in `.build/checkouts`, are recognised by name and by their bytes, as other build products already were. `rig worktree sweep` follows the same rule. A real secret beside them is still listed and keeps the tree.
+- Not changed: SwiftPM's clone of a dependency keeps the tree as a nested repository, so a tree that built a package with dependencies is still not freed. Its bare mirror in `.build/repositories` was not noticed before and now keeps the tree too, also without a clone.
 
 ### `rig usage edg` answers in time on a busy host (workspaces-3ap17)
 

@@ -86,7 +86,7 @@ applies. The summary line counts removable worktrees and a best-effort size; the
 | `uncommitted-changes` | Tracked edits or untracked files exist. |
 | `secret-looking-ignored-file` | An ignored file looks like a secret (below). The file is named in the reason. |
 | `ignored-files-unreadable` | The ignored files could not be listed or walked (including a very large ignored tree). |
-| `nested-repo-in-ignored-path` | An ignored directory contains another git repository whose files git cannot see from here. A Swift dependency proved to hold only its pinned revision does not count; SwiftPM's own mirrors and the clones that borrow from them do (below). |
+| `nested-repo-in-ignored-path` | An ignored directory contains another git repository whose files git cannot see from here. SwiftPM's clones and bare mirrors of a package's dependencies count too (below). |
 | `hidden-index-flags` | A file is flagged `assume-unchanged` or `skip-worktree`, so edits to it are invisible to `git status` and to `git worktree remove`. |
 | `index-flags-unreadable` | `git ls-files -v` failed. |
 | `operation-in-progress` | A rebase, merge, cherry-pick, revert, bisect or sequencer operation is under way, or its marker could not be checked. |
@@ -123,8 +123,8 @@ Such a file does not keep the worktree when it is proved to hold only committed 
   `.m`, `.mm`, `.s`) with a product extension, and its bytes are of that type. The types are `.o` (ELF or Mach-O), `.d` (it lists the source as
   a prerequisite), `.dia`, `.swiftdeps`, `~partial.swiftmodule`, the Swift index files (`.swift-<hash>`, `.o-<hash>`), and `.swiftconstvalues` when it is the empty list.
 
-For a file in a Swift package's `.build` folder, the committed files of that package's dependencies count as tracked
-sources too when their clones are clean and at the pinned revision (next section), whether or not the clone itself keeps the worktree, so `TokenConsumer.o` from swift-syntax is recognised.
+For a file in a Swift package's `.build` folder, the files that the clones of that package's dependencies have committed count
+as tracked sources too (next section). The clone itself still keeps the worktree, so `TokenConsumer.o` from swift-syntax is recognised.
 
 The check of one worktree stops after 1000 such files, 256 MiB read or 20 seconds. The worktree is then kept as
 `ignored-files-unreadable`, with the limit it reached.
@@ -135,22 +135,10 @@ included), and any other name in the list above, such as `.env.local` or a key f
 ### Swift package dependencies
 
 SwiftPM keeps a clone of every dependency in `<package>/.build/checkouts/<name>` and `<package>/.build/index-build/checkouts/<name>`, and in the
-`repositories` folder beside each a bare mirror that the clone borrows its objects from (workspaces-z95ks).
-
-**A mirror always keeps the worktree, and so does a clone that borrows objects.** A commit pushed from a clone into the mirror looks like any
-other there, and nothing on the machine proves that another copy of it will last. SwiftPM 6.2 always makes both, so a worktree that has built a
-package with dependencies is kept. To free it, check that nobody worked in those folders and delete its `.build` folder by hand.
-
-A clone that stores its objects itself does not keep the worktree when all of this holds:
-
-- Exactly one entry of `<package>/Package.resolved` names the dependency, by address and by identity, and the clone's HEAD is the revision it pins.
-  Two entries for one name keep the worktree, even with the same revision.
-- Its status is clean, no index entry is flagged `assume-unchanged` or `skip-worktree`, and no ignored file in it looks like a secret.
-- Every object it stores is reached by the pinned revision. One more, such as a commit under a tag, in a stash or left only in the reflog, keeps it.
-
-Any other nested repository still keeps the worktree: one at another revision, one that somebody changed, one in any other folder, a submodule of a
-dependency, or one that cannot be read. This check and the one of secret-looking files share one limit per worktree (20 seconds, 256 MiB read); past
-it the worktree is kept as `ignored-files-unreadable`.
+`repositories` folder beside each a bare mirror that the clone borrows its objects from. **Each of them keeps the worktree**
+(`nested-repo-in-ignored-path`), whatever it holds and whatever `Package.resolved` pins: a commit made in one looks like any other there, and
+nothing on the machine proves that it exists elsewhere (workspaces-z95ks). So a worktree that has built a package with dependencies is kept. To
+free it, check that nobody worked in those folders and delete its `.build` folder by hand.
 
 ### In-use probe
 

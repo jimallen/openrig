@@ -11,7 +11,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readTreeFacts, type WorktreeRemovalFactsOptions } from "../src/adapters/node-worktree-removal-facts.js";
-import { DerivationWork } from "../src/adapters/node-derivation-work.js";
 import { derivedFromTracked } from "../src/adapters/node-tracked-derivation.js";
 import { removalKeepReasons } from "../src/domain/worktree/worktree-removal.js";
 
@@ -244,7 +243,7 @@ describe("workspaces-5k4o4 (review-364 F1): the proof has a budget, and a tree w
       calls.push(args[0] ?? "");
       return Promise.resolve({ code: 0, stdout: "", stderr: "" });
     };
-    await derivedFromTracked(tree, Array.from({ length: 5 }, (_value, i) => "local/credentials" + String(i) + ".txt"), new DerivationWork(run));
+    await derivedFromTracked(tree, Array.from({ length: 5 }, (_value, i) => "local/credentials" + String(i) + ".txt"), run);
     expect(calls).toEqual(["ls-tree", "log"]);
   });
 });
