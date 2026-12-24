@@ -34,6 +34,9 @@ const SYNTAX = "swift-syntax";
 const ADDRESS = "https://example.invalid/swiftlang/swift-syntax.git";
 const CHECKOUT = ".build/checkouts/" + SYNTAX;
 const INDEX_CHECKOUT = ".build/index-build/checkouts/" + SYNTAX;
+/** SwiftPM's folder name for one address: its last part and a hash. */
+const STORE = "swift-syntax-1a2b3c";
+const MIRROR = ".build/repositories/" + STORE;
 const PRODUCTS = ".build/out/Intermediates.noindex/swift-syntax.build/Debug/SwiftParser.build/Objects-normal/arm64";
 const PARTIALS = ".build/index-build/arm64-apple-macosx/debug/EZTrackCore.build";
 const MACHO = Buffer.from("cffaedfe0c00000100000000010000000400000000000000", "hex");
@@ -58,10 +61,13 @@ const resolved = (revision: string, location = ADDRESS): string =>
 const pins = (...entries: (readonly [string, string])[]): string =>
   JSON.stringify({ pins: entries.map(([location, revision]) => ({ identity: SYNTAX, kind: "remoteSourceControl", location, state: { revision } })), version: 3 });
 
-/** What SwiftPM leaves for one dependency: the shared mirror, and a detached checkout of it at a revision. */
+/** SwiftPM's shared cache of the user, outside every tree. */
+const cache = (): string => path.join(root, "cache/repositories");
+/** What SwiftPM leaves for one dependency: a copy of the cached mirror, and a detached checkout of that copy at a revision. */
 function checkOut(at = CHECKOUT, revision = pinned): string {
-  const mirror = path.join(tree, ".build/repositories/swift-syntax-1a2b3c");
-  if (!fs.existsSync(mirror)) clone(path.join(root, "upstream"), mirror, "--mirror");
+  const mirror = path.join(tree, MIRROR);
+  if (!fs.existsSync(path.join(cache(), STORE))) clone(path.join(root, "upstream"), path.join(cache(), STORE), "--mirror");
+  if (!fs.existsSync(mirror)) fs.cpSync(path.join(cache(), STORE), mirror, { recursive: true });
   const dir = path.join(tree, at);
   clone(mirror, dir, "--shared", "--no-checkout");
   switchTo(dir, "-f", revision);
@@ -110,11 +116,11 @@ function commitTree(): void {
 async function reasons(opts: WorktreeRemovalFactsOptions = {}): Promise<readonly { code: string; detail: string }[]> {
   const facts = await readTreeFacts(
     { path: tree, head: sha, branch: "refs/heads/unit", bare: false, locked: null, prunable: null },
-    fs.realpathSync(tree), [], fs.realpathSync(path.join(root, "repo")), { result: { cwds: [], unreadable: 0 }, error: null }, opts, sha,
+    fs.realpathSync(tree), [], fs.realpathSync(path.join(root, "repo")), { result: { cwds: [], unreadable: 0 }, error: null }, { swiftPackageCache: cache(), ...opts }, sha,
   );
   return removalKeepReasons(facts, { mergeTarget: "master", olderThanMs: 0, nowMs: 1_900_000_000_000 });
 }
-const nested = (...repos: string[]): { code: string; detail: string } => ({ code: "nested-repo-in-ignored-path", detail: repos.map((repo) => repo + "/.git").join(", ") + "; its files are invisible to git here" });
+const nested = (...repos: string[]): { code: string; detail: string } => ({ code: "nested-repo-in-ignored-path", detail: repos.map((repo) => (repo.includes("/repositories/") ? repo : repo + "/.git")).join(", ") + "; its files are invisible to git here" });
 const secret = (...files: string[]): { code: string; detail: string } => ({ code: "secret-looking-ignored-file", detail: files.join(", ") });
 
 describe("workspaces-z95ks: a dependency checkout at its pinned revision does not hold the tree", () => {
@@ -157,7 +163,8 @@ describe("workspaces-z95ks: a dependency checkout at its pinned revision does no
     run(upstream, "tag", "-a", "603.0.0", "-m", "release");
     put(tree, "Package.resolved", resolved(run(upstream, "rev-parse", "HEAD")));
     commitTree();
-    run(path.join(tree, ".build/repositories/swift-syntax-1a2b3c"), "remote", "update", "-p");
+    run(path.join(cache(), STORE), "remote", "update", "-p");
+    run(path.join(tree, MIRROR), "remote", "update", "-p");
     run(dir, "remote", "update", "-p");
     switchTo(dir, "-f", run(upstream, "rev-parse", "HEAD"));
     expect(await reasons()).toEqual([]);
@@ -186,7 +193,6 @@ describe("workspaces-z95ks: every other nested repository still holds the tree",
     ["only the reflog holds a commit made in it", (dir) => { commit(dir, "--allow-empty", "-m", "mine"); switchTo(dir, "-f", pinned); }],
     ["only a ref of another kind holds a commit made in it", (dir) => { commit(dir, "--allow-empty", "-m", "mine"); run(dir, "update-ref", "refs/keep/mine", "HEAD"); switchTo(dir, "-f", pinned); run(dir, "reflog", "expire", "--expire=now", "--all"); }],
     ["a commit made in it is packed", (dir) => { commit(dir, "--allow-empty", "-m", "mine"); run(dir, "tag", "local-work"); switchTo(dir, "-f", pinned); run(dir, "gc", "-q"); }],
-    ["a tagged commit made in it was pushed to the mirror beside it", (dir) => { commit(dir, "--allow-empty", "-m", "mine"); run(dir, "tag", "local-work"); run(dir, "push", "-q", "origin", "local-work"); switchTo(dir, "-f", pinned); }],
     ["work is stashed in it", (dir) => { put(dir, "README.md", "mine\n"); run(dir, "stash", "-q"); }],
     ["its index cannot be read", (dir) => { fs.writeFileSync(path.join(dir, ".git/index"), "broken\n"); }],
     ["its .git is a file that points elsewhere", (dir) => { fs.renameSync(path.join(dir, ".git"), path.join(root, "moved")); fs.writeFileSync(path.join(dir, ".git"), "gitdir: " + path.join(root, "moved") + "\n"); }],
@@ -273,17 +279,17 @@ describe("workspaces-z95ks: every other nested repository still holds the tree",
     expect(await reasons()).toEqual([nested(INDEX_CHECKOUT)]);
   });
 
-  it("a CLI call that hangs is ended at the deadline, and the tree is kept with the reason", async () => {
+  it.each([["mirrors", "--batch-all-objects", [CHECKOUT, MIRROR]], ["checkouts", "--work-tree=", [CHECKOUT]]] as const)("a CLI call of the proof of %s that hangs is ended at the deadline, and the tree is kept with the reason", async (what, argument, held) => {
     checkOut();
     const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const bin = path.join(root, "bin");
     fs.mkdirSync(bin);
-    fs.writeFileSync(path.join(bin, "git"), "#!/bin/sh\ncase \"$*\" in *--git-dir=*) exec sleep 20;; esac\nexec " + real + " \"$@\"\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "git"), "#!/bin/sh\ncase \"$*\" in *" + argument + "*) exec sleep 20;; esac\nexec " + real + " \"$@\"\n", { mode: 0o755 });
     const saved = process.env["PATH"];
     process.env["PATH"] = bin + path.delimiter + (saved ?? "");
     const started = Date.now();
     try {
-      expect(await reasons({ derivation: { ms: 500 } })).toEqual([{ code: "ignored-files-unreadable", detail: "dependency checkouts not checked: over 500 ms" }, nested(CHECKOUT)]);
+      expect(await reasons({ derivation: { ms: 500 } })).toEqual([{ code: "ignored-files-unreadable", detail: "dependency " + what + " not checked: over 500 ms" }, nested(...held)]);
     } finally {
       process.env["PATH"] = saved;
     }
@@ -369,5 +375,90 @@ describe("workspaces-z95ks (review-367 F3): the proofs of one tree share one bud
     expect(await reasons({ derivation: { ms: all, clock } })).toEqual([]);
     reads = 0;
     expect(await reasons({ derivation: { ms: all - 1_000, clock } })).toEqual(stopped("over " + String(all - 1_000) + " ms"));
+  });
+});
+
+describe("workspaces-z95ks (review-367b F2): a mirror in the tree holds it unless the shared cache has all of it", () => {
+  /** Make a commit in the checkout, push it to the mirror, and prune every trace of it from the checkout. */
+  function pushAndPrune(): string {
+    const dir = checkOut();
+    const mine = commit(dir, "--allow-empty", "-m", "mine");
+    run(dir, "push", "-q", "origin", mine + ":refs/tags/local-work");
+    switchTo(dir, "-f", pinned);
+    run(dir, "reflog", "expire", "--expire=now", "--all");
+    run(dir, "gc", "-q", "--prune=now");
+    expect(run(dir, "count-objects", "-v")).toMatch(/^count: 0\n[^]*^in-pack: 0$/m);
+    return mine;
+  }
+
+  it("the review's case: the mirror alone holds a commit made in the checkout", async () => {
+    const mine = pushAndPrune();
+    expect(run(path.join(tree, MIRROR), "rev-parse", "local-work")).toBe(mine);
+    expect(await reasons()).toEqual([nested(CHECKOUT, MIRROR)]);
+  });
+
+  it("the mirror alone holds it, and no ref there names it any more", async () => {
+    pushAndPrune();
+    run(path.join(tree, MIRROR), "tag", "-d", "local-work");
+    expect(await reasons()).toEqual([nested(CHECKOUT, MIRROR)]);
+  });
+
+  it("the same commit in the cache as well holds nothing", async () => {
+    pushAndPrune();
+    run(path.join(tree, MIRROR), "push", "-q", path.join(cache(), STORE), "local-work");
+    expect(await reasons()).toEqual([]);
+  });
+
+  it("a mirror whose checkout is gone is judged too", async () => {
+    pushAndPrune();
+    fs.renameSync(path.join(tree, CHECKOUT), path.join(root, "checkout"));
+    expect(await reasons()).toEqual([nested(MIRROR)]);
+  });
+
+  it("a mirror of the index build is judged too", async () => {
+    pushAndPrune();
+    const moved = ".build/index-build/repositories/" + STORE;
+    fs.mkdirSync(path.join(tree, ".build/index-build/repositories"), { recursive: true });
+    fs.renameSync(path.join(tree, MIRROR), path.join(tree, moved));
+    fs.renameSync(path.join(tree, CHECKOUT), path.join(root, "checkout"));
+    expect(await reasons()).toEqual([nested(moved)]);
+  });
+
+  it.each<[string, () => void]>([
+    ["there is no cache", () => { fs.renameSync(cache(), path.join(root, "gone")); }],
+    ["the cache has the dependency under another name", () => { fs.renameSync(path.join(cache(), STORE), path.join(cache(), "swift-syntax-ffffff")); }],
+    ["the cache lacks what the mirror fetched later", () => { commit(path.join(root, "upstream"), "--allow-empty", "-m", "four"); run(path.join(tree, MIRROR), "remote", "update", "-p"); }],
+    ["the cache cannot be read as a repository", () => { fs.writeFileSync(path.join(cache(), STORE, "HEAD"), "broken\n"); }],
+    ["the mirror cannot be read as a repository", () => { fs.writeFileSync(path.join(tree, MIRROR, "HEAD"), "broken\n"); }],
+    ["the cache borrows its objects from the mirror", () => {
+      const objects = path.join(cache(), STORE, "objects");
+      fs.renameSync(objects, path.join(root, "objects"));
+      put(objects, "info/alternates", path.join(tree, MIRROR, "objects") + "\n");
+    }],
+    ["the cache is a link into the tree", () => {
+      fs.renameSync(cache(), path.join(tree, ".build/cache"));
+      fs.symlinkSync(path.join(tree, ".build/cache"), cache());
+    }],
+  ])("a clean mirror and checkout are kept when %s", async (_why, change) => {
+    checkOut();
+    change();
+    expect(await reasons()).toEqual([nested(CHECKOUT, MIRROR)]);
+  });
+
+  it("a checkout that borrows from another store in the tree is kept", async () => {
+    const dir = checkOut();
+    fs.cpSync(path.join(tree, MIRROR), path.join(tree, ".build/other/store"), { recursive: true });
+    put(dir, ".git/objects/info/alternates", path.join(tree, ".build/other/store/objects") + "\n");
+    expect(await reasons()).toEqual([nested(CHECKOUT)]);
+  });
+
+  it("object stores named in the caller's environment prove nothing", async () => {
+    pushAndPrune();
+    process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = path.join(tree, MIRROR, "objects");
+    try {
+      expect(await reasons()).toEqual([nested(CHECKOUT, MIRROR)]);
+    } finally {
+      delete process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"];
+    }
   });
 });

@@ -25,6 +25,7 @@ export interface PinnedCheckout extends SwiftPackageCheckout {
 }
 
 const REPO_ENTRY = "/.git";
+const MIRROR_DIR = /^(?:[^]+\/)?\.build\/(?:index-build\/)?repositories\/([^/]+)$/;
 const CHECKOUT_DIR = /^((?:([^]+)\/)?\.build)\/(?:index-build\/)?checkouts\/([^/]+)$/;
 
 /** The checkout a nested repository's .git entry belongs to, or null when it does not lie where SwiftPM keeps one. */
@@ -34,6 +35,19 @@ export function swiftPackageCheckout(repoEntry: string): SwiftPackageCheckout | 
   const [, buildDir, packageDir, dependency] = CHECKOUT_DIR.exec(dir) ?? [];
   if (buildDir === undefined || dependency === undefined) return null;
   return { dir, dependency, buildDir, resolvedFile: packageDir === undefined ? "Package.resolved" : packageDir + "/Package.resolved" };
+}
+
+/** The name of the repository SwiftPM's checkouts of one dependency borrow their objects from, or null when the folder is not where SwiftPM keeps one. */
+export function swiftPackageMirror(dir: string): string | null {
+  return MIRROR_DIR.exec(dir)?.[1] ?? null;
+}
+
+/**
+ * Whether removing a mirror loses nothing: SwiftPM made it as a copy of the same repository in the user's shared cache, outside the tree, so each of
+ * its objects must be there. A commit somebody pushed into the mirror looks like any other in it; only its absence from the cache shows it.
+ */
+export function isCopiedInCache(mirrorObjects: readonly string[], cachedObjects: ReadonlySet<string>): boolean {
+  return mirrorObjects.every((object) => cachedObjects.has(object));
 }
 
 function field(value: unknown, name: string): unknown {
@@ -103,10 +117,12 @@ export interface CheckoutContents {
    * made here: a commit, tag, stash or staged file, whichever ref still holds it, or none.
    */
   readonly ownObjects: boolean;
+  /** The object folders it borrows from. */
+  readonly borrowsFrom: readonly string[];
 }
 
-/** Whether a checkout holds the pinned revision and nothing a person could miss. */
-export function holdsOnlyRevision(contents: CheckoutContents, revision: string): boolean {
-  return contents.head === revision && !contents.changed && !contents.ownObjects
+/** Whether a checkout holds the pinned revision and nothing a person could miss. Every folder it borrows from must be that of a mirror already proved copied. */
+export function holdsOnlyRevision(contents: CheckoutContents, revision: string, copiedObjectFolders: ReadonlySet<string>): boolean {
+  return contents.head === revision && !contents.changed && !contents.ownObjects && contents.borrowsFrom.every((folder) => copiedObjectFolders.has(folder))
     && contents.indexTags.every((tag) => tag === "H") && !contents.ignoredFiles.some((file) => looksSecret(file));
 }

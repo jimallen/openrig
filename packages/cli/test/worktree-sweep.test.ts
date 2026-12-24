@@ -376,14 +376,31 @@ describe("z3 worktree sweep: what it must never remove", () => {
     const gone = f.addWorktree("unit-a");
     const stays = f.addWorktree("unit-b");
     exclude(f, ".build/");
+    // SwiftPM's layout: a shared cache in the user's home, a copy of it in the tree, and a checkout that borrows from the copy.
+    const home = path.join(f.root, "home");
+    const cached = path.join(home, process.platform === "darwin" ? "Library/Caches" : ".cache", "org.swift.swiftpm/repositories/origin-1a2b3c");
+    git(f.root, "-c", "core.hooksPath=/dev/null", "clone", "--mirror", f.origin, cached);
     for (const p of [gone, stays]) {
+      const mirror = path.join(p, ".build", "repositories", "origin-1a2b3c");
+      fs.cpSync(cached, mirror, { recursive: true });
       const dependency = path.join(p, ".build", "checkouts", "origin");
-      git(f.root, "-c", "core.hooksPath=/dev/null", "clone", "--shared", "--no-checkout", f.origin, dependency);
+      git(f.root, "-c", "core.hooksPath=/dev/null", "clone", "--shared", "--no-checkout", mirror, dependency);
       git(dependency, "-c", "core.hooksPath=/dev/null", "checkout", "-f", revision);
       fs.chmodSync(path.join(dependency, "README.md"), 0o444); // as SwiftPM leaves it
     }
     fs.writeFileSync(path.join(stays, ".build", "checkouts", "origin", "notes.txt"), "mine\n");
-    const rep = await sweep(f, { apply: true });
+    const saved = { HOME: process.env["HOME"], XDG_CACHE_HOME: process.env["XDG_CACHE_HOME"] };
+    process.env["HOME"] = home;
+    delete process.env["XDG_CACHE_HOME"];
+    let rep: RepoReport;
+    try {
+      rep = await sweep(f, { apply: true });
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) Reflect.deleteProperty(process.env, key);
+        else process.env[key] = value;
+      }
+    }
     expect(verdict(rep, gone).outcome).toBe("removed");
     expect(fs.existsSync(gone)).toBe(false);
     expect(codes(verdict(rep, stays))).toEqual(["nested-repo-in-ignored-path"]);

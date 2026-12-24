@@ -86,7 +86,7 @@ applies. The summary line counts removable worktrees and a best-effort size; the
 | `uncommitted-changes` | Tracked edits or untracked files exist. |
 | `secret-looking-ignored-file` | An ignored file looks like a secret (below). The file is named in the reason. |
 | `ignored-files-unreadable` | The ignored files could not be listed or walked (including a very large ignored tree). |
-| `nested-repo-in-ignored-path` | An ignored directory contains another git repository whose files git cannot see from here. A pinned Swift dependency does not count (below). |
+| `nested-repo-in-ignored-path` | An ignored directory contains another git repository whose files git cannot see from here. A pinned Swift dependency does not count, nor does a fully cached mirror of one (below). |
 | `hidden-index-flags` | A file is flagged `assume-unchanged` or `skip-worktree`, so edits to it are invisible to `git status` and to `git worktree remove`. |
 | `index-flags-unreadable` | `git ls-files -v` failed. |
 | `operation-in-progress` | A rebase, merge, cherry-pick, revert, bisect or sequencer operation is under way, or its marker could not be checked. |
@@ -134,17 +134,26 @@ included), and any other name in the list above, such as `.env.local` or a key f
 
 ### Swift package dependencies
 
-SwiftPM keeps a clone of every dependency in `<package>/.build/checkouts/<name>` and `<package>/.build/index-build/checkouts/<name>`. Such a clone
-does not keep the worktree when it is proved to hold only what the next build fetches again (workspaces-z95ks):
+SwiftPM keeps a clone of every dependency in `<package>/.build/checkouts/<name>` and `<package>/.build/index-build/checkouts/<name>`, and in the
+`repositories` folder beside each a bare mirror that the clone borrows its objects from. Neither keeps the worktree when it is proved that
+removing it loses nothing (workspaces-z95ks).
+
+The mirror must be fully copied outside the worktree: SwiftPM makes it as a copy of the repository of the same name in the user's shared cache
+(`~/Library/Caches/org.swift.swiftpm/repositories` on macOS; `org.swift.swiftpm/repositories` under `$XDG_CACHE_HOME` or `~/.cache` elsewhere), so
+every object in it must be in that cache too. With no cache, another cache folder, or a cache that is behind the mirror, the worktree is kept: to
+free it, delete its `.build` folder by hand.
+
+The clone must hold only what its package pins:
 
 - Exactly one entry of `<package>/Package.resolved` names the dependency, by address and by identity, and the clone's HEAD is the revision it pins.
   Two entries for one name keep the worktree, even with the same revision.
 - Its status is clean, no index entry is flagged `assume-unchanged` or `skip-worktree`, and no ignored file in it looks like a secret.
 - It stores no Git object of its own. SwiftPM's clone borrows every object from the mirror beside it, so an own object is work done in the clone: a
-  commit on a branch, under a tag, in a stash, or left only in the reflog. A clone made without that sharing is kept too.
+  commit on a branch, under a tag, in a stash, or left only in the reflog. A clone made without that sharing is kept too, and so is
+  one that borrows from anything but a mirror proved above.
 
 Any other nested repository still keeps the worktree: one at another revision, one that somebody changed, one in any other folder, a submodule of a
-dependency, or one that cannot be read. This check and the one of secret-looking files share one limit per worktree (20 seconds, 256 MiB read); past it
+dependency, or one that cannot be read. These checks and the one of secret-looking files share one limit per worktree (20 seconds, 256 MiB read); past it
 the worktree is kept as `ignored-files-unreadable`.
 
 ### In-use probe
