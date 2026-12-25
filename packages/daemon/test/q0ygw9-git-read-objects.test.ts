@@ -1,9 +1,9 @@
 // workspaces-q0ygw.9a: the object store, refs and revisions against real git as the oracle, over loose objects, packs with OFS and
 // REF deltas, and sha256 repositories.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { GitReadError, ObjectId } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import { defaultAbbrevLength } from "../src/domain/code-mode-exec/git-read/history.js";
 import { RefStore } from "../src/domain/code-mode-exec/git-read/refs.js";
@@ -116,6 +116,82 @@ function packIdx(repo: FixtureRepo): string[] {
   const dir = path.join(repo.gitDir, "objects", "pack");
   return readdirSync(dir).filter((name) => name.endsWith(".idx")).map((name) => path.join(dir, name));
 }
+
+describe("workspaces-hswxw: git repacks the repository while a reader is open", () => {
+  /** A reader that has already listed the packs (none), then git moves every object into one new pack and deletes the loose files. */
+  function readerOpenAcrossRepack(repo: FixtureRepo, listed: string[] = []): Repository {
+    const reader = Repository.open(dirRepositoryFiles(repo.gitDir, listed), testBudget(), nodeZlibInflater);
+    expect(reader.objects.packedObjectCount()).toBe(0);
+    repo.git(["repack", "-q", "-a", "-d"]); // objects only, as auto maintenance does; the refs stay loose files
+    expect(repo.git(["count-objects", "-v"])).toMatch(/^count: 0$/m);
+    return reader;
+  }
+  const idOf = (repo: FixtureRepo, rev: string): ObjectId => {
+    const id = ObjectId.parse(repo.git(["rev-parse", rev]).trim(), "sha1");
+    if (!id) throw new Error(`git printed a malformed id for ${rev}`);
+    return id;
+  };
+  let repo: FixtureRepo;
+  beforeEach(() => {
+    repo = makeFixtureRepo();
+    buildHistory(repo);
+  });
+  afterEach(() => { repo.cleanup(); });
+
+  it("reads an object that moved from a loose file into a new pack", () => {
+    const blob = idOf(repo, "HEAD:big.txt");
+    expect(readerOpenAcrossRepack(repo).objects.read(blob).body.equals(repo.gitBytes(["cat-file", "blob", blob.hex]))).toBe(true);
+  });
+
+  it("tells the type of an object that moved, so a branch still names a commit", () => {
+    const side = idOf(repo, "side");
+    expect(resolveRev(readerOpenAcrossRepack(repo), "side").hex).toBe(side.hex);
+  });
+
+  it("knows that an object that moved exists", () => {
+    const tip = idOf(repo, "HEAD");
+    expect(readerOpenAcrossRepack(repo).objects.has(tip)).toBe(true);
+  });
+
+  it("resolves a short id of an object that moved", () => {
+    const tip = idOf(repo, "HEAD");
+    expect(resolveRev(readerOpenAcrossRepack(repo), tip.hex.slice(0, 12)).hex).toBe(tip.hex);
+  });
+
+  it("still reports an object that exists nowhere as missing, and reads each pack index once however many times it looks", () => {
+    const reads: string[] = [];
+    const reader = readerOpenAcrossRepack(repo, reads);
+    const absent = ObjectId.parse("0123456789".repeat(4), "sha1");
+    if (!absent) throw new Error("the absent id is malformed");
+    for (let i = 0; i < 3; i++) {
+      expect(reader.objects.typeOf(absent)).toBeNull();
+      expect(reader.objects.has(absent)).toBe(false);
+      expect(() => reader.objects.read(absent)).toThrow(/is not in the repository/);
+    }
+    expect(reads.filter((rel) => rel.endsWith(".idx"))).toHaveLength(1);
+  });
+});
+
+describe("workspaces-hswxw: the fixture's loose objects stay loose", () => {
+  it("git starts no maintenance after a commit, even with enough objects for it to repack", () => {
+    const repo = makeFixtureRepo();
+    try {
+      repo.git(["config", "maintenance.autoDetach", "false"]); // were maintenance to run, it would be over when commit returns
+      // git samples objects/17 to estimate the loose count; git 2.55.0 repacks when two objects are in it (measured 2026-12-25)
+      let sampled = 0;
+      for (let i = 0; sampled < 3; i++) {
+        const text = `sampled ${String(i)}\n`;
+        if (!createHash("sha1").update(`blob ${String(text.length)}\0${text}`).digest("hex").startsWith("17")) continue;
+        repo.write(`sampled${String(sampled++)}.txt`, text);
+      }
+      repo.commit("three objects in objects/17", 1_700_000_000);
+      expect(repo.git(["count-objects", "-v"])).toMatch(/^packs: 0$/m);
+      expect(readdirSync(path.join(repo.gitDir, "objects", "17")), "control: the objects git samples are there").toHaveLength(3);
+    } finally {
+      repo.cleanup();
+    }
+  });
+});
 
 describe("q0ygw.9a revisions the reader refuses", () => {
   let repo: FixtureRepo;

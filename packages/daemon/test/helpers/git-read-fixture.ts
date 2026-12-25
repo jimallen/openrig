@@ -44,6 +44,8 @@ export function makeFixtureRepo(options: { readonly format?: "sha1" | "sha256"; 
   git(["init", "-q", `--object-format=${options.format ?? "sha1"}`, "-b", options.branch ?? "main"]);
   git(["config", "user.name", "Fixture Author"]);
   git(["config", "user.email", "author@example.test"]);
+  // git commands start maintenance in the background, which may repack while a test reads: a test packs only when it says so
+  git(["config", "maintenance.auto", "false"]);
   return {
     root,
     gitDir: path.join(root, ".git"),

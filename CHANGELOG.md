@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The confined git reader finds an object that git repacks while it reads (workspaces-hswxw)
+
+- Symptom: a git read could fail with "object ... is not in the repository" or "names no commit or tag" for an object that git itself resolves.
+- Cause: git starts maintenance in the background after a commit or a merge. It may move loose objects into a new pack, and the reader listed the packs only once in a call.
+- Fix: when an object is not found, the reader lists the packs again before it reports the object as missing.
+
 ### `daemon.record_blocks` no longer goes silent and can no longer end the daemon (workspaces-snpsk)
 
 - Symptom: with the setting on, the recording could stop after a few lines without a word, and about an hour and a half later the daemon aborted with `JavaScript heap out of memory`.

@@ -30,13 +30,26 @@ const LOOSE_HEADER_WINDOWS = [32, 128, 512] as const;
 const PACK_ENTRY_HEADER_BYTES = 16 + 32;
 const PACK_DIR = "objects/pack";
 
+interface PackedAt {
+  readonly pack: LoadedPack;
+  readonly offset: number;
+}
+
+function findIn(packs: readonly LoadedPack[], id: ObjectId): PackedAt | null {
+  for (const pack of packs) {
+    const offset = pack.index.find(id);
+    if (offset !== null) return { pack, offset };
+  }
+  return null;
+}
+
 export class ObjectStore {
   private readonly files: RepositoryFiles;
   readonly format: ObjectFormat;
   private readonly budget: GitReadBudget;
   private readonly inflater: ZlibInflater;
   private bytesRead = 0;
-  private packs: LoadedPack[] | null = null;
+  private packs: readonly LoadedPack[] | null = null;
   private readonly cache: Map<string, GitObject> = new Map();
   private readonly checkedPacks: Set<string> = new Set();
 
@@ -60,8 +73,13 @@ export class ObjectStore {
     return `objects/${id.hex.slice(0, 2)}/${id.hex.slice(2)}`;
   }
 
-  private loadPacks(): LoadedPack[] {
-    if (this.packs) return this.packs;
+  private loadPacks(): readonly LoadedPack[] {
+    return this.packs ?? this.listPacks();
+  }
+
+  /** List the pack directory now. An index already read is kept: a pack is named by its contents, so it never changes. */
+  private listPacks(): readonly LoadedPack[] {
+    const known = new Map((this.packs ?? []).map((pack) => [pack.name, pack]));
     const names = this.files.listGitDir(PACK_DIR, MAX_PACKS * 4) ?? [];
     const packs: LoadedPack[] = [];
     for (const file of [...names].sort()) {
@@ -70,6 +88,11 @@ export class ObjectStore {
       const name = match[1];
       const size = this.files.gitFileSize(`${PACK_DIR}/${name}.pack`);
       if (size === null) continue; // an index without its pack is ignored, as git does
+      const read = known.get(name);
+      if (read) {
+        packs.push(read);
+        continue;
+      }
       const idxBytes = this.files.readGitFile(`${PACK_DIR}/${name}.idx`, this.budget.maxBytesRead);
       if (!idxBytes) continue;
       this.charge(idxBytes.length);
@@ -80,6 +103,15 @@ export class ObjectStore {
     return packs;
   }
 
+  /**
+   * The pack that holds an object, or null. git may repack while a read runs (its commands start maintenance in the background):
+   * the object is then in a pack written after the packs were listed, and its loose file is gone. So a miss lists the packs again
+   * before it counts as absent, as git does (workspaces-hswxw).
+   */
+  private findPacked(id: ObjectId): PackedAt | null {
+    return findIn(this.loadPacks(), id) ?? findIn(this.listPacks(), id);
+  }
+
   /** Every pack's object count: git's "approximate object count", which sets the default abbreviation length. */
   packedObjectCount(): number {
     return this.loadPacks().reduce((sum, pack) => sum + pack.index.count, 0);
@@ -88,7 +120,7 @@ export class ObjectStore {
   has(id: ObjectId): boolean {
     if (this.cache.has(id.hex)) return true;
     if (this.files.gitFileSize(this.loosePath(id)) !== null) return true;
-    return this.loadPacks().some((pack) => pack.index.find(id) !== null);
+    return this.findPacked(id) !== null;
   }
 
   read(id: ObjectId): GitObject {
@@ -119,11 +151,8 @@ export class ObjectStore {
       }
       return this.readAt(id, depth).type;
     }
-    for (const pack of this.loadPacks()) {
-      const offset = pack.index.find(id);
-      if (offset !== null) return this.packedTypeAt(pack, offset, depth);
-    }
-    return null;
+    const packed = this.findPacked(id);
+    return packed ? this.packedTypeAt(packed.pack, packed.offset, depth) : null;
   }
 
   private packedTypeAt(pack: LoadedPack, offset: number, depth: number): GitObjectType {
@@ -150,13 +179,8 @@ export class ObjectStore {
       this.charge(loose.length);
       object = parseLooseObject(this.inflater, loose, { maxObjectBytes: this.budget.maxObjectBytes });
     } else {
-      for (const pack of this.loadPacks()) {
-        const offset = pack.index.find(id);
-        if (offset !== null) {
-          object = this.readPacked(pack, offset, depth);
-          break;
-        }
-      }
+      const packed = this.findPacked(id);
+      if (packed) object = this.readPacked(packed.pack, packed.offset, depth);
     }
     if (!object) throw new GitReadError("git_object_missing", `object ${id.hex} is not in the repository`);
     this.cache.set(id.hex, object);
@@ -196,6 +220,13 @@ export class ObjectStore {
     return { type: base.type, body: applyDelta(base.body, data, this.budget.maxObjectBytes) };
   }
 
+  private addPackedWithPrefix(found: Map<string, ObjectId>, packs: readonly LoadedPack[], prefix: string, limit: number): void {
+    for (const pack of packs) {
+      for (const id of pack.index.idsWithPrefix(prefix, this.format, limit)) found.set(id.hex, id);
+      if (found.size >= limit) return;
+    }
+  }
+
   /** Every object whose name starts with `prefix` (4+ lowercase hex), at most `limit` of them, loose and packed. */
   idsWithPrefix(prefix: string, limit: number): ObjectId[] {
     const found: Map<string, ObjectId> = new Map();
@@ -206,10 +237,8 @@ export class ObjectStore {
         if (id?.hex.startsWith(prefix)) found.set(id.hex, id);
       }
     }
-    for (const pack of this.loadPacks()) {
-      for (const id of pack.index.idsWithPrefix(prefix, this.format, limit)) found.set(id.hex, id);
-      if (found.size >= limit) break;
-    }
+    this.addPackedWithPrefix(found, this.loadPacks(), prefix, limit);
+    if (found.size === 0) this.addPackedWithPrefix(found, this.listPacks(), prefix, limit); // as in findPacked
     return [...found.values()].slice(0, limit);
   }
 }
