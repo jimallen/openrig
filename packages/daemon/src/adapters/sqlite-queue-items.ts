@@ -73,6 +73,17 @@ export function isSqliteQitemPrimaryKeyConflict(err: unknown): boolean {
 
 /** Connections known to carry a link table (migration 150's or 159's). Only a positive answer is kept: the tables are never
  *  dropped, and a database built from a partial migration list is asked again rather than pinned to the fallback. */
+interface SweepFindingRow { readonly qitem_id: string; readonly state: string; readonly ts_updated: string; readonly ts_created: string }
+/** Whether the sweep takes finding a before finding b: open first, then newest updated, then newest created (a time that cannot be read counts
+ *  as the newest), then the last id. The order of migration 159's key. */
+function preferredSweepFinding(a: SweepFindingRow, b: SweepFindingRow): boolean {
+  const closed = (row: SweepFindingRow): number => (row.state === "pending" || row.state === "in-progress" || row.state === "blocked" ? 0 : 1);
+  const at = (time: string): number => storedInstantMs(time) ?? Number.POSITIVE_INFINITY;
+  if (closed(a) !== closed(b)) return closed(a) < closed(b);
+  if (at(a.ts_updated) !== at(b.ts_updated)) return at(a.ts_updated) > at(b.ts_updated);
+  if (at(a.ts_created) !== at(b.ts_created)) return at(a.ts_created) > at(b.ts_created);
+  return a.qitem_id > b.qitem_id;
+}
 type LinkTable = "queue_recovery_links" | "queue_sweep_finding_links";
 const connectionsWithLinks: Record<LinkTable, WeakSet<Database.Database>> = { queue_recovery_links: new WeakSet(), queue_sweep_finding_links: new WeakSet() };
 function hasLinks(db: Database.Database, table: LinkTable): boolean {
@@ -1059,18 +1070,28 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   sweepFindingByDedupTag(dedupTag: string): SweepFinding | null {
-    // Migration 159's link table holds the rows whose decoded tags contain the tag, so this is a key search. A row whose tags are not
-    // valid JSON has no link: it is read through migration 150's index of those rows only. A database without the table (one built from
-    // a partial migration list) keeps the older read, which repeats migration 099's predicate so that its index stays eligible.
-    const holders = hasLinks(this.db, "queue_sweep_finding_links")
-      ? `qitem_id IN (SELECT holder_qitem_id FROM queue_sweep_finding_links WHERE tag = @tag
-              UNION ALL SELECT qitem_id FROM queue_items WHERE NOT json_valid(tags) AND instr(tags, '"' || @tag || '"') > 0)`
-      : `(tags LIKE '%"stuck-sweep:%') AND instr(tags, '"' || @tag || '"') > 0`;
-    const row = this.db.prepare(`SELECT qitem_id, state, ts_updated FROM queue_items WHERE ${holders}
+    const chosen = hasLinks(this.db, "queue_sweep_finding_links") ? this.linkedSweepFinding(dedupTag) : this.unlinkedSweepFinding(dedupTag);
+    return chosen ? { qitemId: mintQitemId(chosen.qitem_id), state: chosen.state, updatedAt: storedTimeOf(chosen.ts_updated) } : null;
+  }
+
+  /** Migration 159's link table is keyed by tag and then by preference, so the first link of the tag is the finding: one row is read, however
+   *  many hold the tag. A row whose tags are not valid JSON has no link: those rows alone are tried one by one, through migration 150's index. */
+  private linkedSweepFinding(dedupTag: string): SweepFindingRow | undefined {
+    const linked = this.db.prepare(`SELECT q.qitem_id, q.state, q.ts_updated, q.ts_created FROM queue_sweep_finding_links l CROSS JOIN queue_items q ON q.qitem_id = l.holder_qitem_id
+            WHERE l.tag = ? ORDER BY l.closed, l.updated DESC, l.created DESC, l.holder_qitem_id DESC LIMIT 1`).get(dedupTag) as SweepFindingRow | undefined;
+    const damaged = this.db.prepare(`SELECT qitem_id, state, ts_updated, ts_created FROM queue_items
+            WHERE NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0`).all(dedupTag) as SweepFindingRow[];
+    return damaged.reduce((best, row) => (best === undefined || preferredSweepFinding(row, best) ? row : best), linked);
+  }
+
+  /** A database without the link table (one built from a partial migration list): the older read, with migration 099's predicate repeated
+   *  exactly so that its index stays eligible. */
+  private unlinkedSweepFinding(dedupTag: string): SweepFindingRow | undefined {
+    return this.db.prepare(`SELECT qitem_id, state, ts_updated, ts_created FROM queue_items
+            WHERE (tags LIKE '%"stuck-sweep:%') AND instr(tags, '"' || ? || '"') > 0
             ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END,
                      stored_instant_ms(ts_updated) DESC NULLS FIRST, stored_instant_ms(ts_created) DESC NULLS FIRST, qitem_id DESC
-            LIMIT 1`).get({ tag: dedupTag }) as { qitem_id: string; state: string; ts_updated: string } | undefined;
-    return row ? { qitemId: mintQitemId(row.qitem_id), state: row.state, updatedAt: storedTimeOf(row.ts_updated) } : null;
+            LIMIT 1`).get(dedupTag) as SweepFindingRow | undefined;
   }
 
   /** One page of a sweep scan over rows by state: up to limit rows of one state in store order, each saying whether it meets the condition. */

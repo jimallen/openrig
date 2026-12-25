@@ -74,7 +74,7 @@ describe("recovery and dedup lookups search by tag", () => {
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; } });
     vi.restoreAllMocks();
     expect(seen.length).toBeGreaterThan(0);
-    expect(plan(must(seen[0]), { tag: "stuck-sweep:unclaimed-obligation:stuck" })).toContain("SEARCH queue_sweep_finding_links USING PRIMARY KEY (tag=?)");
+    expect(plan(must(seen[0]), "stuck-sweep:unclaimed-obligation:stuck")).toContain("SEARCH l USING PRIMARY KEY (tag=?)");
   });
 
   it("finds a recovery tag the wake ladder appends to an existing row", () => {
