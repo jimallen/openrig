@@ -1,6 +1,7 @@
 import { planRetentionCutoffs, type RetentionPolicy } from "./retention-policy.js";
 import type {
   RetentionDryRunReport,
+  RetentionPruneBatchResult,
   RetentionScanCursor,
   StorageRetentionPort,
   StorageRetentionSweepSummary,
@@ -8,6 +9,32 @@ import type {
 
 function yieldToLoop(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
+}
+
+/**
+ * Prune one lane batch by batch until it is done, or until its deletions fill maxBatchesPerTable; the daemon gets its turn after each batch.
+ * The cursor keeps an aged row that is kept from being looked at again in this sweep (workspaces-8uxot). Only deletions count toward the limit, a full
+ * batch of them as one. Were looking counted, enough kept rows would use up every sweep, and what lies behind them would never go (review-371 F1). The
+ * lane ends without that: the cursor only moves forward, and no row becomes old while the plan stands.
+ */
+async function pruneByCursor(
+  policy: RetentionPolicy,
+  prune: (cursor: RetentionScanCursor | undefined) => RetentionPruneBatchResult,
+): Promise<{ readonly deleted: number; readonly batches: number }> {
+  let cursor: RetentionScanCursor | undefined;
+  let deleted = 0;
+  let counted = 0;
+  while (Math.ceil(counted / policy.batchSize) < policy.maxBatchesPerTable) {
+    const batch = prune(cursor);
+    if (batch.deletedRows === 0 && batch.nextCursor === undefined) break;
+    deleted += batch.deletedRows;
+    // Without a cursor there is no telling a batch that stopped early from a full one.
+    counted += batch.nextCursor === undefined ? policy.batchSize : batch.deletedRows;
+    await yieldToLoop();
+    if (batch.nextCursor === null || (batch.nextCursor !== undefined && batch.nextCursor === cursor)) break;  // done, or a port that does not move on
+    cursor = batch.nextCursor;
+  }
+  return { deleted, batches: Math.ceil(counted / policy.batchSize) };
 }
 
 /**
@@ -108,32 +135,16 @@ export class RetentionSweepService {
       }
     }
 
-    for (let i = 0; i < maxBatches; i++) {
-      const batch = this.port.pruneUsageSamplesBatch(plan);
-      if (batch.deletedRows === 0) break;
-      summary.usageSamplesDeleted += batch.deletedRows;
-      summary.usageSamplesBatches += 1;
-      await yieldToLoop();
-    }
+    // The newest sample of every seat ever seen is kept, so a batch may find only samples it keeps, with more behind them (workspaces-bh7w0).
+    const usage = await pruneByCursor(policy, (cursor) => this.port.pruneUsageSamplesBatch(plan, cursor));
+    summary.usageSamplesDeleted = usage.deleted;
+    summary.usageSamplesBatches = usage.batches;
 
     // Physical table budget: events shares maxBatches across agent.activity + other ephemeral lanes (workspaces-e3hh).
     if (policy.eventsLaneEnabled) {
-      // The cursor keeps an aged event that is kept from being looked at again in this sweep (workspaces-8uxot). Only deletions count toward the limit,
-      // a full batch of them as one. Were looking counted, enough kept events would use up every sweep, and what lies behind them would never go
-      // (review-371 F1). The lane ends without that: the cursor only moves forward, and no event becomes old while the plan stands.
-      let activityCursor: RetentionScanCursor | undefined;
-      let counted = 0;
-      while (Math.ceil(counted / policy.batchSize) < maxBatches) {
-        const batch = this.port.pruneAgentActivityEventsBatch(plan, activityCursor);
-        if (batch.deletedRows === 0 && batch.nextCursor === undefined) break;
-        summary.eventsAgentActivityDeleted += batch.deletedRows;
-        // Without a cursor there is no telling a batch that stopped early from a full one.
-        counted += batch.nextCursor === undefined ? policy.batchSize : batch.deletedRows;
-        await yieldToLoop();
-        if (batch.nextCursor === null || (batch.nextCursor !== undefined && batch.nextCursor === activityCursor)) break;  // done, or a port that does not move on
-        activityCursor = batch.nextCursor;
-      }
-      summary.eventsAgentActivityBatches = Math.ceil(counted / policy.batchSize);
+      const activity = await pruneByCursor(policy, (cursor) => this.port.pruneAgentActivityEventsBatch(plan, cursor));
+      summary.eventsAgentActivityDeleted = activity.deleted;
+      summary.eventsAgentActivityBatches = activity.batches;
 
       let eventsTableBatches = summary.eventsAgentActivityBatches;
       for (; eventsTableBatches < maxBatches; eventsTableBatches++) {

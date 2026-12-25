@@ -602,6 +602,10 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
         RetentionPolicy.create({ watchdogKeepPerJob: 0, batchSize: 1, watchdogScanBudgetPerBatch: 1, watchdogQuietSkipLaneEnabled: true }),
         NOW,
       );
+      const planSmallUsageBatch = planRetentionCutoffs(
+        RetentionPolicy.create({ usageKeepLatestPerLane: true, batchSize: 1, usageSamplesScanBudgetPerBatch: 1 }),
+        NOW,
+      );
       adapter.countPrunable(planKeepLatest);
       adapter.countPrunable(planNoKeepLatest);
       const q1 = adapter.pruneWatchdogQuietSkipsBatch(planSmallBatch);
@@ -612,6 +616,9 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       adapter.pruneWatchdogHistoryBatch(planKeepLatest);
       const keepLatestUsage = adapter.pruneUsageSamplesBatch(planKeepLatest);
       expect(keepLatestUsage.deletedRows).toBeGreaterThan(0);
+      const u1 = adapter.pruneUsageSamplesBatch(planSmallUsageBatch);
+      expect(u1.nextCursor).toEqual(expect.any(String));  // so that the statements that go on from a cursor are captured too
+      if (u1.nextCursor) adapter.pruneUsageSamplesBatch(planSmallUsageBatch, u1.nextCursor);
       const noKeepLatestUsage = adapter.pruneUsageSamplesBatch(planNoKeepLatest);
       expect(noKeepLatestUsage.deletedRows).toBeGreaterThan(0);
       adapter.pruneAgentActivityEventsBatch(planKeepLatest);

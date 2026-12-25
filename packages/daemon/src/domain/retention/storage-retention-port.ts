@@ -99,7 +99,7 @@ export interface StorageRetentionPort {
   archiveTerminalTransitionsBatch(plan: RetentionCutoffPlan): RetentionArchiveBatchResult;
   pruneWatchdogHistoryBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult;
   pruneWatchdogQuietSkipsBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult;
-  pruneUsageSamplesBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult;
+  pruneUsageSamplesBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult;
   pruneAgentActivityEventsBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult;
   pruneOtherEphemeralEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult;
 }

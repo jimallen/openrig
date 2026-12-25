@@ -311,6 +311,32 @@ interface UsageSeriesRow {
   readonly source: string | null;
 }
 
+interface AgedUsageRow extends UsageSeriesRow {
+  readonly lane: string;
+  readonly captured_at: string;
+}
+interface UsageSampleCursor {
+  readonly usageLane: string;
+  readonly at: string;
+  readonly id: number;
+}
+
+function encodeUsageSampleCursor(pos: UsageSampleCursor): RetentionScanCursor {
+  return JSON.stringify({ lane: "usage_samples", usageLane: pos.usageLane, at: pos.at, id: pos.id });
+}
+
+function decodeUsageSampleCursor(cursor: RetentionScanCursor): UsageSampleCursor {
+  const parsed: unknown = JSON.parse(cursor);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("sqlite-storage-retention: malformed usage sample cursor");
+  }
+  const rec = parsed as Record<string, unknown>;
+  if (rec["lane"] !== "usage_samples" || typeof rec["usageLane"] !== "string" || typeof rec["at"] !== "string" || typeof rec["id"] !== "number" || !Number.isSafeInteger(rec["id"])) {
+    throw new Error("sqlite-storage-retention: malformed usage sample cursor");
+  }
+  return { usageLane: rec["usageLane"], at: rec["at"], id: rec["id"] };
+}
+
 interface AgedActivityRow {
   readonly seq: number;
   readonly node_id: string | null;
@@ -431,18 +457,18 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     return row ? row.seq : null;
   }
 
-  /** Distinct lanes in usage_samples via loose index scan on idx_usage_samples_lane_captured_at (no TEMP B-TREE). */
-  private distinctUsageLanes(): string[] {
+  /** Distinct lanes in usage_samples, from the given one on, via loose index scan on idx_usage_samples_lane_captured_at (no TEMP B-TREE). */
+  private distinctUsageLanes(from = ""): string[] {
     const rows = this.db
       .prepare(
         `WITH RECURSIVE lanes(l) AS (
-           SELECT MIN(lane) FROM usage_samples
+           SELECT MIN(lane) FROM usage_samples WHERE lane >= ?
            UNION ALL
            SELECT (SELECT MIN(lane) FROM usage_samples WHERE lane > l) FROM lanes WHERE l IS NOT NULL
          )
          SELECT l FROM lanes WHERE l IS NOT NULL`,
       )
-      .all() as { l: string }[];
+      .all(from) as { l: string }[];
     return rows.map((r) => r.l);
   }
 
@@ -968,56 +994,71 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     return { deletedRows: runTx(ids), scannedRows, keptUnreadableRows, nextCursor };
   }
 
-  pruneUsageSamplesBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
+  pruneUsageSamplesBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult {
     if (!this.hasTable("usage_samples")) return { deletedRows: 0 };
     return this.db.transaction(() => {
       assertSafeUsageSampleIds(this.db);
-      return this.pruneSafeUsageSamplesBatch(plan);
+      return this.pruneSafeUsageSamplesBatch(plan, cursor);
     })();
   }
 
-  private pruneSafeUsageSamplesBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
+  private pruneSafeUsageSamplesBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult {
     const bound = capturedAtBound(plan.usageSamplesCutoffIso);
+    if (plan.policy.usageKeepLatestPerLane) return this.pruneUsageSamplesExceptNewest(plan, bound, cursor);
     let remaining = plan.policy.batchSize;
     let deletedRows = 0;
-
-    if (!plan.policy.usageKeepLatestPerLane) {
-      const delStmt = this.db.prepare(
-        `DELETE FROM usage_samples
-          WHERE id IN (
-            SELECT id FROM usage_samples WHERE lane = ? AND captured_at < ? LIMIT ?
-          )`,
-      );
-      for (const lane of this.distinctUsageLanes()) {
-        if (remaining <= 0) break;
-        const changes = delStmt.run(lane, bound, remaining).changes;
-        deletedRows += changes;
-        remaining -= changes;
-      }
-      return { deletedRows };
-    }
-
-    const selectStmt = this.db.prepare<[string, string], UsageSeriesRow>(
-      "SELECT id, seat_session, window, source FROM usage_samples WHERE lane = ? AND captured_at < ?",
+    const delStmt = this.db.prepare(
+      "DELETE FROM usage_samples WHERE id IN (SELECT id FROM usage_samples WHERE lane = ? AND captured_at < ? LIMIT ?)",
     );
-    const isNewest = this.newestUsageSample();
-    const toDelete: number[] = [];
     for (const lane of this.distinctUsageLanes()) {
-      if (toDelete.length >= remaining) break;
-      for (const row of selectStmt.iterate(lane, bound)) {
-        if (isNewest(lane, row)) continue;
-        toDelete.push(row.id);
-        if (toDelete.length >= remaining) break;
-      }
+      if (remaining <= 0) break;
+      const changes = delStmt.run(lane, bound, remaining).changes;
+      deletedRows += changes;
+      remaining -= changes;
     }
-    if (toDelete.length === 0) return { deletedRows: 0 };
-    const delById = this.db.prepare("DELETE FROM usage_samples WHERE id = ?");
-    const runTx = this.db.transaction((ids: readonly number[]): number => {
-      let n = 0;
-      for (const id of ids) n += delById.run(id).changes;
-      return n;
-    });
-    return { deletedRows: runTx(toDelete) };
+    return { deletedRows };
+  }
+
+  /** Looks at a bounded number of aged samples, kept ones included: every seat ever seen leaves one that is kept, so a batch bounded by its deletions
+   *  alone read all of those at once (workspaces-bh7w0, review 377 F1). The cursor passes over them for the rest of the sweep. */
+  private pruneUsageSamplesExceptNewest(plan: RetentionCutoffPlan, bound: string, cursor?: RetentionScanCursor): RetentionPruneBatchResult {
+    const { batchSize, usageSamplesScanBudgetPerBatch } = plan.policy;
+    const isNewest = this.newestUsageSample();
+    const prunable: number[] = [];
+    let scannedRows = 0;
+    let last: UsageSampleCursor | null = null;
+    let exhausted = true;
+    for (const row of this.agedUsageRows(bound, cursor)) {
+      if (prunable.length >= batchSize || scannedRows >= usageSamplesScanBudgetPerBatch) {
+        exhausted = false;
+        break;
+      }
+      scannedRows += 1;
+      last = { usageLane: row.lane, at: row.captured_at, id: row.id };
+      if (!isNewest(row.lane, row)) prunable.push(row.id);
+    }
+    const delStmt = this.db.prepare("DELETE FROM usage_samples WHERE id = ?");
+    let deletedRows = 0;
+    for (const id of prunable) deletedRows += delStmt.run(id).changes;
+    return { deletedRows, scannedRows, nextCursor: exhausted || last === null ? null : encodeUsageSampleCursor(last) };
+  }
+
+  /** Aged samples after the cursor, in (lane, captured_at, id) order: the order of idx_usage_samples_lane_captured_at, so nothing is sorted. */
+  private *agedUsageRows(bound: string, cursor?: RetentionScanCursor): Generator<AgedUsageRow, void, undefined> {
+    const select = "SELECT id, lane, seat_session, window, source, captured_at FROM usage_samples WHERE lane = ?";
+    const after = cursor === undefined ? null : decodeUsageSampleCursor(cursor);
+    if (after !== null) {
+      yield* this.db.prepare<[string, string, number, string], AgedUsageRow>(
+        select + " AND captured_at = ? AND id > ? AND captured_at < ? ORDER BY id",
+      ).iterate(after.usageLane, after.at, after.id, bound);
+      yield* this.db.prepare<[string, string, string], AgedUsageRow>(
+        select + " AND captured_at > ? AND captured_at < ? ORDER BY captured_at, id",
+      ).iterate(after.usageLane, after.at, bound);
+    }
+    const ofLane = this.db.prepare<[string, string], AgedUsageRow>(select + " AND captured_at < ? ORDER BY captured_at, id");
+    for (const lane of this.distinctUsageLanes(after?.usageLane)) {
+      if (lane !== after?.usageLane) yield* ofLane.iterate(lane, bound);
+    }
   }
 
   pruneAgentActivityEventsBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult {

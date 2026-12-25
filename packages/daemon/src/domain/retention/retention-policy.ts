@@ -54,6 +54,10 @@ export const DEFAULT_WATCHDOG_SCAN_BUDGET_MULTIPLIER = 4;
  *  looking at events that are kept does not count toward maxBatchesPerTable (workspaces-8uxot). */
 export const DEFAULT_AGENT_ACTIVITY_SCAN_BUDGET_MULTIPLIER = 20;
 
+/** Default multiplier deriving usageSamplesScanBudgetPerBatch from batchSize. Like the one above, it bounds how long one batch holds the daemon, not how
+ *  far a sweep gets (workspaces-bh7w0). */
+export const DEFAULT_USAGE_SAMPLES_SCAN_BUDGET_MULTIPLIER = 4;
+
 /** The storage retention defaults, each value exactly as written below. */
 export interface StorageRetentionDefaults {
   readonly transitionsRetentionDays: 30;
@@ -124,6 +128,9 @@ export interface RetentionPolicyInput {
   /** Maximum aged agent.activity events examined per pruning batch, kept ones included
    *  (defaults to batchSize * DEFAULT_AGENT_ACTIVITY_SCAN_BUDGET_MULTIPLIER; workspaces-8uxot). */
   agentActivityScanBudgetPerBatch?: number;
+  /** Maximum aged usage_samples examined per pruning batch while the newest of each series is kept, kept ones included
+   *  (defaults to batchSize * DEFAULT_USAGE_SAMPLES_SCAN_BUDGET_MULTIPLIER; workspaces-bh7w0). */
+  usageSamplesScanBudgetPerBatch?: number;
   maxBatchesPerTable?: number;
   /** Phase 1 default: false — scheduler does NOT prune events until Phase 2 go. */
   eventsLaneEnabled?: boolean;
@@ -149,6 +156,7 @@ export class RetentionPolicy {
   readonly batchSize: number;
   readonly watchdogScanBudgetPerBatch: number;
   readonly agentActivityScanBudgetPerBatch: number;
+  readonly usageSamplesScanBudgetPerBatch: number;
   readonly maxBatchesPerTable: number;
   readonly eventsLaneEnabled: boolean;
   readonly watchdogQuietSkipLaneEnabled: boolean;
@@ -170,6 +178,7 @@ export class RetentionPolicy {
     batchSize: number;
     watchdogScanBudgetPerBatch: number;
     agentActivityScanBudgetPerBatch: number;
+    usageSamplesScanBudgetPerBatch: number;
     maxBatchesPerTable: number;
     eventsLaneEnabled: boolean;
     watchdogQuietSkipLaneEnabled: boolean;
@@ -190,6 +199,7 @@ export class RetentionPolicy {
     this.batchSize = fields.batchSize;
     this.watchdogScanBudgetPerBatch = fields.watchdogScanBudgetPerBatch;
     this.agentActivityScanBudgetPerBatch = fields.agentActivityScanBudgetPerBatch;
+    this.usageSamplesScanBudgetPerBatch = fields.usageSamplesScanBudgetPerBatch;
     this.maxBatchesPerTable = fields.maxBatchesPerTable;
     this.eventsLaneEnabled = fields.eventsLaneEnabled;
     this.watchdogQuietSkipLaneEnabled = fields.watchdogQuietSkipLaneEnabled;
@@ -262,6 +272,13 @@ export class RetentionPolicy {
         `RetentionPolicy: agentActivityScanBudgetPerBatch must be an integer >= batchSize (${String(batchSize)}), got ${String(agentActivityScanBudgetPerBatch)}`,
       );
     }
+    const usageSamplesScanBudgetPerBatch =
+      input.usageSamplesScanBudgetPerBatch ?? batchSize * DEFAULT_USAGE_SAMPLES_SCAN_BUDGET_MULTIPLIER;
+    if (!Number.isInteger(usageSamplesScanBudgetPerBatch) || usageSamplesScanBudgetPerBatch < batchSize) {
+      throw new Error(
+        "RetentionPolicy: usageSamplesScanBudgetPerBatch must be an integer >= batchSize (" + String(batchSize) + "), got " + String(usageSamplesScanBudgetPerBatch),
+      );
+    }
     const maxBatchesPerTable = input.maxBatchesPerTable ?? STORAGE_RETENTION_DEFAULTS.maxBatchesPerTable;
     if (!Number.isInteger(maxBatchesPerTable) || maxBatchesPerTable < 1) {
       throw new Error(`RetentionPolicy: maxBatchesPerTable must be an integer >= 1, got ${String(maxBatchesPerTable)}`);
@@ -299,6 +316,7 @@ export class RetentionPolicy {
       batchSize,
       watchdogScanBudgetPerBatch,
       agentActivityScanBudgetPerBatch,
+      usageSamplesScanBudgetPerBatch,
       maxBatchesPerTable,
       eventsLaneEnabled: input.eventsLaneEnabled ?? false,
       watchdogQuietSkipLaneEnabled: input.watchdogQuietSkipLaneEnabled ?? false,
