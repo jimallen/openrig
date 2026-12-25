@@ -22,13 +22,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Cause: a look at the blocked thread could wait for ever for an answer that Node never sends. The debugger then stayed on, and the recording thread kept one entry for each database query until its memory ran out. Node ends the whole process when that happens in one large step.
 - Now each look waits until the thread has gone on before it asks for the next one, only scripts that have a file are remembered, and a look that has not ended 5 seconds after the daemon moves again stops the recording with one line in `daemon.log` (`look-failed`). The daemon goes on.
 
-### Start-up sweeps no longer keep the daemon from answering (workspaces-bh7w0)
+### Start-up sweeps give the daemon its turn while they run (workspaces-bh7w0)
 
 - Symptom: with a long history, the daemon could stop answering `healthz` and `rig send` for seconds at a time, most of all in the first minutes after a start.
 - The clean-up of old usage samples read the whole table before each batch of 500: more than 5 s for each batch at a million samples. It now looks only at the samples it is about to delete.
 - The provider usage windows read half of the same table on every look. They now read a few index entries for each seat.
 - The stuck sweep and the context monitor give the daemon its turn after each queue item and each seat. The stuck sweep files a finding only when the item has not changed since it read it, and it never runs twice at once.
-- Not changed: which samples are kept, and what the stuck sweep reports.
+- Not changed: which samples are kept, and what the stuck sweep reports. On a busy machine the daemon can still stall for other reasons: this removes the work found so far, not every stall.
 
 ### `rig worktree gc` and `sweep --apply` keep a worktree that a hidden process may stand in (workspaces-hsx5w)
 

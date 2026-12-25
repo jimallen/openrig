@@ -41,6 +41,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { must } from "./helpers/must.js";
 
 const sweepMod = () => import("../src/domain/queue/queue-stuck-sweep.js");
@@ -126,6 +127,16 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       }
       return rows;
     }
+    /** A parked row whose wait timer gave its notice long ago, with no answer since. */
+    function parkOnOldNotice(qitemId: string): void {
+      const job = new WatchdogJobsRepository(db, systemClock).register({
+        policy: "periodic-reminder", targetSession: "worker@r", registeredBySession: "ops@r", intervalSeconds: 600,
+        specYaml: JSON.stringify({ context: { queue_wait: { notice: { at: new Date(Date.now() - 24 * 60 * 60_000).toISOString(), deliveryStatus: "failed" } } } }),
+      });
+      db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = ?").run(qitemId);
+      db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(new Date(Date.now() - 48 * 60 * 60_000).toISOString(), qitemId);
+      db.prepare("INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref) SELECT MAX(transition_id), qitem_id, 'armed', 'watchdog', ? FROM queue_transitions WHERE qitem_id = ? GROUP BY qitem_id").run(job.jobId, qitemId);
+    }
     /** Runs one pass and says how many rows it read between two turns of the loop, at most. */
     async function readsBetweenYields(): Promise<{ most: number; total: number; yields: number }> {
       const reads = vi.spyOn(repo, "getById");
@@ -142,11 +153,12 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     }
 
     // The loops each kind of row goes through: its own, the claimed one for a claimed row, and for a row with a finding the filing and the closing one.
-    it.each([["claimed", 1], ["unclaimed", 1], ["overdue", 4], ["closed elsewhere", 3], ["failed wake", 3]] as const)("reads %s rows a few at a time, whatever their number", async (kind, loops) => {
+    it.each([["claimed", 1], ["unclaimed", 1], ["overdue", 4], ["closed elsewhere", 3], ["failed wake", 3], ["waiting", 3]] as const)("reads %s rows a few at a time, whatever their number", async (kind, loops) => {
       if (kind === "closed elsewhere") await closedElsewhere(30);
       else for (let i = 0; i < 30; i++) {
         const row = await mkRow();
-        if (kind === "failed wake") failNudge(row.qitemId);
+        if (kind === "waiting") parkOnOldNotice(row.qitemId);
+        else if (kind === "failed wake") failNudge(row.qitemId);
         else if (kind !== "unclaimed") repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
         if (kind === "overdue") makeOverdue(row.qitemId);
       }
