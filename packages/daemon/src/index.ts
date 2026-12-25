@@ -59,6 +59,7 @@ import { nodeInstancePrivacy } from "./adapters/instance-privacy-fs.js";
 import { configuredPathConflict, dbOutsideHome, securePrivateDb, securePrivateRoot } from "./domain/instance-privacy.js";
 import { claimDaemonDatabase, sweepOwnershipLocksCooperatively } from "./daemon-database-claim.js";
 import { instantOf } from "./domain/time-values.js";
+import { nodeLoopYield } from "./adapters/node-loop-yield.js";
 import { nodeRequestListener } from "./adapters/node-request-arrival.js";
 import {
   ensureOpenRigInstance,
@@ -199,12 +200,16 @@ export function startStuckSweepScheduler(deps: {
   if (!queueRepo) return null;
   const status = createStuckSweepStatus(systemClock);
   deps.stuckSweepStatus = status; // healthz reads this snapshot
+  let running = false;
   const runOnce = (): void => {
+    // A pass gives the loop its turn between rows, so the next tick can come while it still runs: two passes would file one finding twice.
+    if (running) return;
+    running = true;
     // runStuckSweep never throws (failure is recorded loudly on the status surface);
     // the catch is the never-crash-the-daemon belt for the promise chain itself.
-    void runStuckSweep({ clock: systemClock, queueRepo, status, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => getDefaultOpenRigPath("hosts.yaml"), settings: openSettingsStore() }).catch((err: unknown) => {
+    void runStuckSweep({ clock: systemClock, loopYield: nodeLoopYield, queueRepo, status, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => getDefaultOpenRigPath("hosts.yaml"), settings: openSettingsStore() }).catch((err: unknown) => {
       console.error(`[stuck-sweep] scheduler error: ${err instanceof Error ? err.message : String(err)}`);
-    });
+    }).finally(() => { running = false; });
   };
   runOnce(); // boot sweep (fire-and-forget)
   return setInterval(runOnce, resolveStuckSweepIntervalSeconds(openSettingsStore()) * 1000);

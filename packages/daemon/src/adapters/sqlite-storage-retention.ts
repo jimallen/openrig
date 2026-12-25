@@ -304,6 +304,13 @@ function decodeQuietSkipCursor(cursor: RetentionScanCursor): QuietSkipWatchdogCu
   return { at: decodeScanAt(rec["at"]), rid: rec["rid"] };
 }
 
+interface UsageSeriesRow {
+  readonly id: number;
+  readonly seat_session: string;
+  readonly window: string | null;
+  readonly source: string | null;
+}
+
 interface AgedActivityRow {
   readonly seq: number;
   readonly node_id: string | null;
@@ -440,70 +447,31 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
   }
 
   /**
-   * Protected newest row IDs per lane (workspaces-vxhz N2):
-   *  - lane='context': MAX(id) per seat_session via idx_usage_samples_context_latest;
-   *  - lane='provider_window': MAX(id) per (seat_session, window, source) via idx_usage_samples_window_latest.
+   * Whether a sample is the newest of its series, which keep-latest protects (workspaces-vxhz N2):
+   *  - lane='context': one series per seat_session, via idx_usage_samples_context_latest;
+   *  - lane='provider_window': one per (seat_session, window, source), via idx_usage_samples_window_latest; a sample without a window is in none.
+   * Asked of the aged samples only, once for each series: listing the newest of every series read both lanes whole, for each batch (workspaces-bh7w0).
    */
-  private usageKeptLatestIds(lane: string): Set<number> {
-    const kept: Set<number> = new Set();
-    if (lane === "context") {
-      const rows = this.db
-        .prepare(
-          `WITH RECURSIVE seats(s) AS (
-             SELECT MIN(seat_session) FROM usage_samples WHERE lane = 'context'
-             UNION ALL
-             SELECT (SELECT MIN(seat_session) FROM usage_samples WHERE lane = 'context' AND seat_session > s)
-               FROM seats WHERE s IS NOT NULL
-           )
-           SELECT (SELECT MAX(id) FROM usage_samples WHERE lane = 'context' AND seat_session = seats.s) AS id
-             FROM seats WHERE s IS NOT NULL`,
-        )
-        .all() as { id: number | null }[];
-      for (const r of rows) if (r.id !== null) kept.add(r.id);
-      return kept;
-    }
-    if (lane === "provider_window") {
-      const seats = this.db
-        .prepare(
-          `WITH RECURSIVE seats(s) AS (
-             SELECT MIN(seat_session) FROM usage_samples WHERE lane = 'provider_window'
-             UNION ALL
-             SELECT (SELECT MIN(seat_session) FROM usage_samples WHERE lane = 'provider_window' AND seat_session > s)
-               FROM seats WHERE s IS NOT NULL
-           )
-           SELECT s FROM seats WHERE s IS NOT NULL`,
-        )
-        .all() as { s: string }[];
-      const windowsStmt = this.db.prepare(
-        `WITH RECURSIVE wins(w) AS (
-           SELECT MIN(window) FROM usage_samples WHERE lane = 'provider_window' AND seat_session = ? AND window IS NOT NULL
-           UNION ALL
-           SELECT (SELECT MIN(window) FROM usage_samples WHERE lane = 'provider_window' AND seat_session = ? AND window > w)
-             FROM wins WHERE w IS NOT NULL
-         )
-         SELECT w FROM wins WHERE w IS NOT NULL`,
-      );
-      const rowsDescStmt = this.db.prepare(
-        `SELECT id, source FROM usage_samples
-          WHERE lane = 'provider_window' AND seat_session = ? AND window = ?
-          ORDER BY id DESC`,
-      );
-      for (const { s } of seats) {
-        const windows = windowsStmt.all(s, s) as { w: string }[];
-        for (const { w } of windows) {
-          const seenSources: Set<string> = new Set();
-          for (const row of rowsDescStmt.iterate(s, w) as Iterable<{ id: number; source: string | null }>) {
-            const srcKey = row.source ?? "\u0000null";
-            if (!seenSources.has(srcKey)) {
-              seenSources.add(srcKey);
-              kept.add(row.id);
-            }
-          }
-        }
-      }
-      return kept;
-    }
-    return kept;
+  private newestUsageSample(): (lane: string, row: UsageSeriesRow) => boolean {
+    const ofSeat = this.db.prepare<[string], number>(
+      "SELECT id FROM usage_samples WHERE lane = 'context' AND seat_session = ? ORDER BY id DESC LIMIT 1",
+    ).pluck();
+    const ofWindow = this.db.prepare<[string, string, string | null], number>(
+      `SELECT id FROM usage_samples
+        WHERE lane = 'provider_window' AND seat_session = ? AND window = ? AND source IS ?
+        ORDER BY id DESC LIMIT 1`,
+    ).pluck();
+    const newest: Map<string, number | undefined> = new Map();
+    const newestOf = (series: readonly (string | null)[], read: () => number | undefined): number | undefined => {
+      const key = JSON.stringify(series);
+      if (!newest.has(key)) newest.set(key, read());
+      return newest.get(key);
+    };
+    return (lane, { id, seat_session: seat, window, source }) => {
+      if (lane === "context") return newestOf([lane, seat], () => ofSeat.get(seat)) === id;
+      if (lane !== "provider_window" || window === null) return false;
+      return newestOf([lane, seat, window, source], () => ofWindow.get(seat, window, source)) === id;
+    };
   }
 
   countPrunable(plan: RetentionCutoffPlan): StoragePrunableCounts {
@@ -686,13 +654,13 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
       return { total, prunable, firstId, lastId, firstSeen, lastSeen };
     }
 
-    const rowStmt = this.db.prepare(
-      "SELECT id, captured_at FROM usage_samples WHERE lane = ? AND captured_at < ?",
+    const rowStmt = this.db.prepare<[string, string], UsageSeriesRow & { readonly captured_at: string }>(
+      "SELECT id, seat_session, window, source, captured_at FROM usage_samples WHERE lane = ? AND captured_at < ?",
     );
+    const isNewest = this.newestUsageSample();
     for (const lane of this.distinctUsageLanes()) {
-      const kept = this.usageKeptLatestIds(lane);
-      for (const row of rowStmt.iterate(lane, bound) as Iterable<{ id: number; captured_at: string }>) {
-        if (kept.has(row.id)) continue;
+      for (const row of rowStmt.iterate(lane, bound)) {
+        if (isNewest(lane, row)) continue;
         prunable += 1;
         firstId = minNum(firstId, row.id);
         lastId = maxNum(lastId, row.id);
@@ -1029,13 +997,15 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
       return { deletedRows };
     }
 
-    const selectStmt = this.db.prepare("SELECT id FROM usage_samples WHERE lane = ? AND captured_at < ?");
+    const selectStmt = this.db.prepare<[string, string], UsageSeriesRow>(
+      "SELECT id, seat_session, window, source FROM usage_samples WHERE lane = ? AND captured_at < ?",
+    );
+    const isNewest = this.newestUsageSample();
     const toDelete: number[] = [];
     for (const lane of this.distinctUsageLanes()) {
       if (toDelete.length >= remaining) break;
-      const kept = this.usageKeptLatestIds(lane);
-      for (const row of selectStmt.iterate(lane, bound) as Iterable<{ id: number }>) {
-        if (kept.has(row.id)) continue;
+      for (const row of selectStmt.iterate(lane, bound)) {
+        if (isNewest(lane, row)) continue;
         toDelete.push(row.id);
         if (toDelete.length >= remaining) break;
       }

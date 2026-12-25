@@ -196,15 +196,16 @@ export class SqliteUsageSamples implements UsageSamples {
     }));
   }
 
-  /** This runs on every read-model call while the switch is on, so it never walks the series: it steps from one seat to the next on 094's
-   *  partial index (seat_session, window, id), then takes each window's latest id with one index seek (about 0.1 ms with 200k samples
-   *  across 20 seats, where a per-row MAX subquery took about 150 ms). */
+  /** This runs on every read-model call while the switch is on, so it never walks the series: it steps from one seat to the next on 062's
+   *  index (seat_session, lane, captured_at), then takes each window's latest id with one seek on 094's (seat_session, window, id): about 0.1 ms
+   *  with 200k samples across 20 seats, where a per-row MAX subquery took about 150 ms. The step names no lane: with one, the planner takes
+   *  114's (lane, captured_at) and reads the whole lane for each seat (workspaces-bh7w0). */
   latestWindowSamples(): ClaudeWindowSample[] {
     const rows = this.db.prepare(
       `WITH RECURSIVE seats(s) AS (
-         SELECT MIN(seat_session) FROM usage_samples WHERE lane = 'provider_window'
+         SELECT MIN(seat_session) FROM usage_samples
          UNION ALL
-         SELECT (SELECT MIN(seat_session) FROM usage_samples WHERE lane = 'provider_window' AND seat_session > s)
+         SELECT (SELECT MIN(seat_session) FROM usage_samples WHERE seat_session > s)
          FROM seats WHERE s IS NOT NULL
        ),
        latest(id) AS (

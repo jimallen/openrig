@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 // workspaces-ldf4.3: end-to-end S4 split-brain regression + planned-handover positive control +
@@ -279,7 +280,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     sentWakes.length = 0;
     const sweep = await runStuckSweep({
       queueRepo,
-      credentialFiles: NO_CREDENTIAL_FILES,
+      loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       hostRegistryPath: () => "/nonexistent/hosts.yaml",
       clock: queueClock(new Date(Date.now() + 2 * 60 * 60_000)),
       unclaimedAgeMinutes: 5,
@@ -515,7 +516,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     sentWakes.length = 0;
     const sweep = await runStuckSweep({
       queueRepo,
-      credentialFiles: NO_CREDENTIAL_FILES,
+      loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       hostRegistryPath: () => "/nonexistent/hosts.yaml",
       clock: queueClock(new Date(Date.now() + 2 * 60 * 60_000)),
       unclaimedAgeMinutes: 5,
@@ -544,7 +545,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     // Second consecutive tick: idempotent — refreshes the same human@kernel finding, never duplicates it
     const sweep2 = await runStuckSweep({
       queueRepo,
-      credentialFiles: NO_CREDENTIAL_FILES,
+      loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       hostRegistryPath: () => "/nonexistent/hosts.yaml",
       clock: queueClock(new Date(Date.now() + 2 * 60 * 60_000 + 10 * 60_000)),
       unclaimedAgeMinutes: 5,

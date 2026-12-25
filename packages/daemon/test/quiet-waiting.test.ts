@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { clockFrom } from "./helpers/clock-from.js";
@@ -72,7 +73,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     queue.update({ qitemId: waiter.qitemId, actorSession: "owner@rig", state: "blocked", blockedOn: blocker.qitemId, wakeAfterSeconds: 300, wakeMaxSeconds: 2400, wakeMessage: waiter.body });
     return { blocker: blocker.qitemId, waiter: waiter.qitemId, job: must(queue.getParkWakeStatus(waiter.qitemId)).ref };
   }
-  const sweep = () => runStuckSweep({ settings: openSettingsStore(), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: queue, clock: queueClock(new Date()), unclaimedAgeMinutes: 60, resolveOrchestrator: () => "orch@rig", isRegisteredHost: () => false });
+  const sweep = () => runStuckSweep({ settings: openSettingsStore(), hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: queue, clock: queueClock(new Date()), unclaimedAgeMinutes: 60, resolveOrchestrator: () => "orch@rig", isRegisteredHost: () => false });
 
   it("keeps working-owner waits quiet, wakes once for change, and repairs a missed event on the next tick", async () => {
     const { blocker, waiter, job } = await waiting();

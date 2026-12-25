@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
@@ -48,7 +49,7 @@ describe("recorded legacy cross-host custody", () => {
       await next();
     });
     app.route("/api/queue", queueRoutes());
-    const sweep = () => runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, resolveOrchestrator: () => null,
+    const sweep = () => runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, resolveOrchestrator: () => null,
       isRegisteredHost: () => true, unclaimedAgeMinutes: 60, log: () => { return; } });
     return { repo, app, sweep };
   }

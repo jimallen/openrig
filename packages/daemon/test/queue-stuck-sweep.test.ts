@@ -1,5 +1,7 @@
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { startStuckSweepScheduler } from "../src/index.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { readFileSync } from "node:fs";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
@@ -90,7 +92,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   async function runSweep(overrides: Record<string, unknown> = {}) {
     const mod = await sweepMod();
     const status = mod.createStuckSweepStatus(queueClock(() => new Date()));
-    const result = await mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    const result = await mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: repo,
       status,
       resolveOrchestrator: () => null,
@@ -113,6 +115,84 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
         (i.tags ?? []).some((t) => t.endsWith(`:${qitemId}`)),
     );
   }
+
+  describe("the daemon answers while a pass runs (workspaces-bh7w0)", () => {
+    async function closedElsewhere(count: number): Promise<QueueItem[]> {
+      const rows: QueueItem[] = [];
+      for (let i = 0; i < count; i++) {
+        const row = await mkRow();
+        db.prepare("UPDATE queue_items SET state = 'handed-off', handed_off_to = 'next@r', closure_reason = 'handed_off_to', closure_target = 'missing-seat@r' WHERE qitem_id = ?").run(row.qitemId);
+        rows.push(row);
+      }
+      return rows;
+    }
+    /** Runs one pass and says how many rows it read between two turns of the loop, at most. */
+    async function readsBetweenYields(): Promise<{ most: number; total: number }> {
+      const reads = vi.spyOn(repo, "getById");
+      let since = 0;
+      let most = 0;
+      const count = (): void => { most = Math.max(most, reads.mock.calls.length - since); since = reads.mock.calls.length; };
+      try {
+        const { result } = await runSweep({ loopYield: { yieldToLoop: () => { count(); return Promise.resolve(); } }, custodyWindowHours: 24 });
+        expect(result.outcome).not.toBe("failed");
+        count();
+        return { most, total: reads.mock.calls.length };
+      } finally { reads.mockRestore(); }
+    }
+
+    it.each(["claimed", "unclaimed", "overdue", "closed elsewhere"])("reads %s rows a few at a time, whatever their number", async (kind) => {
+      if (kind === "closed elsewhere") await closedElsewhere(30);
+      else for (let i = 0; i < 30; i++) {
+        const row = await mkRow();
+        if (kind !== "unclaimed") repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+        if (kind === "overdue") makeOverdue(row.qitemId);
+      }
+      const { most, total } = await readsBetweenYields();
+      expect(total).toBeGreaterThanOrEqual(30);
+      // One row costs a handful of reads (itself, and what creating a finding on it reads), never one for each other row.
+      expect(most).toBeLessThan(15);
+    });
+
+    it.each([
+      ["closed", (id: string) => { db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(id); }],
+      ["claimed", (id: string) => { db.prepare("UPDATE queue_items SET state = 'in-progress', claimed_at = ? WHERE qitem_id = ?").run(new Date().toISOString(), id); }],
+      ["given to another seat", (id: string) => { db.prepare("UPDATE queue_items SET destination_session = 'other@r' WHERE qitem_id = ?").run(id); }],
+      ["removed", (id: string) => { db.prepare("DELETE FROM queue_transitions WHERE qitem_id = ?").run(id); db.prepare("DELETE FROM queue_items WHERE qitem_id = ?").run(id); }],
+    ])("creates no finding on a row that was %s after the pass read it, and still creates its neighbour's", async (_change, change) => {
+      const [moved, neighbour] = [await mkRow("moved@r"), await mkRow("neighbour@r")];
+      for (const row of [moved, neighbour]) ageCreated(row.qitemId, 120);
+      const reads = vi.spyOn(repo, "getById");
+      let done = false;
+      const loopYield = { yieldToLoop: () => {
+        // Both rows are read: what follows is the creation of the findings.
+        if (!done && [moved, neighbour].every((row) => reads.mock.calls.some(([id]) => id === row.qitemId))) { done = true; change(moved.qitemId); }
+        return Promise.resolve();
+      } };
+      const { result } = await runSweep({ loopYield });
+      expect(done).toBe(true);
+      expect(result.findings.map(({ qitemId, action }) => [qitemId, action])).toEqual([[neighbour.qitemId, "created"]]);
+      expect(await findingsFor(moved.qitemId)).toHaveLength(0);
+    });
+
+    it("the scheduler starts no second pass while one still runs, and starts the next one after it", async () => {
+      await closedElsewhere(5);
+      const passes = vi.spyOn(repo, "findOverdue");
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      const timer = startStuckSweepScheduler({ queueRepo: repo });
+      try {
+        vi.advanceTimersByTime(3 * 300_000);
+        expect(passes).toHaveBeenCalledTimes(1);
+        for (let turn = 0; turn < 300; turn++) await new Promise((resolve) => { setImmediate(resolve); });
+        vi.advanceTimersByTime(300_000);
+        expect(passes).toHaveBeenCalledTimes(2);
+        for (let turn = 0; turn < 300; turn++) await new Promise((resolve) => { setImmediate(resolve); });
+      } finally {
+        if (timer) clearInterval(timer);
+        vi.useRealTimers();
+        passes.mockRestore();
+      }
+    });
+  });
 
   it("OVERDUE HALF: a claimed-never-closed row past closure_required_at yields exactly one finding row to the claimant, evidence inline", async () => {
     const row = await mkRow();
@@ -790,7 +870,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const mod = await sweepMod();
     const status = mod.createStuckSweepStatus(queueClock(() => new Date()));
     const loud: string[] = [];
-    const result = await mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    const result = await mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: repo,
       status,
       resolveOrchestrator: () => null,
@@ -1176,7 +1256,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
   async function runSweep(overrides: Record<string, unknown> = {}) {
     const mod = await sweepMod();
     const status = mod.createStuckSweepStatus(queueClock(() => new Date()));
-    const result = await mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    const result = await mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: repo,
       status,
       resolveOrchestrator: () => null,
@@ -1693,7 +1773,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   }
   async function sweep() {
     const mod = await sweepMod();
-    return mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: mod.createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
+    return mod.runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: mod.createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
       unclaimedAgeMinutes: 60, log: () => { return; }, isRegisteredHost: () => false });
   }
   async function findingsFor(qitemId: string): Promise<QueueItem[]> {

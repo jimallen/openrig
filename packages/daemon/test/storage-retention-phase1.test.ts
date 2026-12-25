@@ -453,6 +453,40 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
     }
   });
 
+  it("usage_samples keep-latest removes, over many mixed groups and batches, exactly the aged rows that have a newer one in their group, and the dry run counts the same", async () => {
+    const db = migratedDb();
+    try {
+      interface Sample { readonly id: number; readonly lane: string; readonly seat: string; readonly window: string | null; readonly source: string | null; readonly at: string }
+      const ins = db.prepare("INSERT INTO usage_samples (lane, seat_session, window, source, captured_at, used_percentage) VALUES (?, ?, ?, ?, ?, 10)");
+      const samples: Sample[] = [];
+      // A fixed sequence: the groups and ages differ in length, so they meet in every mix.
+      for (let i = 0; i < 1_200; i++) {
+        const lane = i % 2 === 0 ? "context" : "provider_window";
+        const seat = `s${String((i * 7) % 11)}@r`;
+        const window = lane === "context" || i % 13 === 0 ? null : (i % 3 === 0 ? "weekly" : "five_hour");
+        const source = [null, "claude", "codex"][(i * 5 + Math.floor(i / 7)) % 3] ?? null;
+        // Some seats have been silent past the window; the others also have aged rows with newer ones after.
+        const at = (i * 7) % 11 < 5 || i < 700 ? "2031-01-01T00:00:00.000Z" : "2031-03-04T00:00:00.000Z";
+        samples.push({ id: Number(ins.run(lane, seat, window, source, at).lastInsertRowid), lane, seat, window, source, at });
+      }
+      const groupOf = (row: Sample): string => JSON.stringify(row.lane === "context" ? [row.lane, row.seat] : [row.lane, row.seat, row.window, row.source]);
+      const newest = new Map(samples.map((row) => [groupOf(row), row.id]));
+      const aged = (row: Sample): boolean => row.at.startsWith("2031-01");
+      // A provider sample without a window belongs to no series: it is not kept.
+      const kept = samples.filter((row) => !aged(row) || (newest.get(groupOf(row)) === row.id && (row.lane === "context" || row.window !== null)));
+      expect(kept.filter(aged).length).toBeGreaterThan(10);
+
+      const service = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
+      const policy = RetentionPolicy.create({ usageKeepLatestPerLane: true, batchSize: 7 });
+      expect(service.dryRun(policy, NOW).counts.usageSamples.prunable).toBe(samples.length - kept.length);
+      const summary = await service.runSweep(policy, NOW);
+      expect(summary.usageSamplesDeleted).toBe(samples.length - kept.length);
+      expect(db.prepare<[], number>("SELECT id FROM usage_samples ORDER BY id").pluck().all()).toEqual(kept.map(({ id }) => id));
+    } finally {
+      db.close();
+    }
+  });
+
   it("W1 skip-reason invariant: AUDITED_WATCHDOG_SKIP_REASONS is non-empty and disjoint from QUIET_SKIP_REASONS", () => {
     expect(AUDITED_WATCHDOG_SKIP_REASONS.length).toBeGreaterThanOrEqual(3);
     const overlap = AUDITED_WATCHDOG_SKIP_REASONS.filter((r) => QUIET_SKIP_REASONS.has(r));
@@ -585,7 +619,10 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       adapter.archiveTerminalTransitionsBatch(planKeepLatest);
 
       // Positive controls: captured real adapter statements including the watchdog kth lookup and keep-latest usage_samples DELETE.
-      expect(captured.size).toBeGreaterThanOrEqual(37);
+      expect(captured.size).toBeGreaterThanOrEqual(36);
+      for (const lane of ["context", "provider_window"]) {
+        expect([...captured.keys()].some((sql) => sql.startsWith("SELECT id FROM usage_samples") && sql.includes("lane = '" + lane + "'") && sql.includes("ORDER BY id DESC LIMIT 1"))).toBe(true);
+      }
       expect([...captured.keys()].some((sql) => /FROM watchdog_history WHERE job_id = \? ORDER BY/i.test(sql))).toBe(true);
       expect([...captured.keys()].filter((sql) => /^DELETE FROM usage_samples\b/i.test(sql)).length).toBeGreaterThanOrEqual(2);
 
@@ -594,6 +631,8 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
           .map((r) => r.detail)
           .join(" | ");
         expect(plan, `TEMP B-TREE in real adapter SQL:\n${sql}\nplan: ${plan}`).not.toMatch(/TEMP B-TREE/i);
+        // The lane alone is half of the table: a search by nothing else reads all of it (6.8 s at a million rows, for every batch; workspaces-bh7w0).
+        expect(plan, `a whole lane read by real adapter SQL:\n${sql}\nplan: ${plan}`).not.toMatch(/idx_usage_samples_lane_captured_at \(lane=\?\)/);
       }
     } finally {
       db.close();

@@ -28,6 +28,7 @@ import type { QueueTransitions } from "../queue-transition-log.js";
 import type { QueueItems } from "../queue-items.js";
 import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, type QueueItem, type QueueRepository } from "../queue-repository.js";
 import { stalledPickupFinding } from "./queue-pickup.js";
+import { requireLoopYield, type LoopYield } from "../loop-yield.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
 import { loadHostRegistry } from "../hosts/ports.js";
 import type { CredentialFileReader } from "../credential-file.js";
@@ -155,6 +156,9 @@ export interface StuckSweepDeps {
   isRegisteredHost?: (hostId: string) => boolean;
   /** workspaces-o9o.151: reads hosts.yaml under the credential rule (bearer files too, before workspaces-06u5) (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
+  /** The daemon's turn between two rows: a pass reads every claimed, unclaimed and recently closed row, and nothing else runs until it
+   *  yields (workspaces-bh7w0: 7.6 s on one host). */
+  loopYield: LoopYield;
   /** Optional SeatDirectory override for classifying prior-node rows (defaults to queueRepo.classifyDestinationTarget). */
   seatDirectory?: SeatDirectory;
   /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
@@ -304,6 +308,12 @@ function evidenceIsNewer(evidenceMs: number | null, closedAt: string): boolean {
   return evidenceMs !== null && closed !== null && evidenceMs > closed;
 }
 
+/** Whether a row read again still carries the obligation it was found stuck with: the same state, holder, claim, closure and wake. */
+function holdsSameObligation(found: QueueItem, current: QueueItem): boolean {
+  return found.state === current.state && found.destinationSession === current.destinationSession && found.claimedAt === current.claimedAt
+    && found.closureTarget === current.closureTarget && found.lastNudgeWireResult === current.lastNudgeWireResult;
+}
+
 export function verificationCommand(target: string): string {
   if (target.startsWith("qitem-")) {
     const successorId = target.split("@", 1)[0] ?? target;
@@ -355,6 +365,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
   const status = deps.status;
   const settings = deps.settings ?? DEFAULT_SETTINGS;
   try {
+    const loopYield = requireLoopYield(deps.loopYield, "runStuckSweep");
     const watchdogJobs = deps.queueRepo.requireWatchdogJobs();
     const now = new Date(deps.clock.now());
     const ageMinutes = deps.unclaimedAgeMinutes ?? resolveStuckSweepUnclaimedAgeMinutes(settings);
@@ -401,6 +412,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       }
     };
     for (const row of deps.queueRepo.findOverdue({ now: now.toISOString(), damage: "mark" })) {
+      await loopYield.yieldToLoop();
       if (skipUnreadable(row)) continue;
       if (isFindingRow(row)) continue;
       candidates.push({
@@ -422,6 +434,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // pickup module remains the ONE derivation rule; this loop only enumerates and routes.
     const claimedRows = deps.queueRepo.itemReads.claimedSweepCandidates();
     for (const qitem_id of claimedRows) {
+      await loopYield.yieldToLoop();
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
       const stalled = stalledPickupFinding(row);
@@ -443,6 +456,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // packet or a parked-owner replay. A real owner response ends the occurrence.
     const waitJobs = watchdogJobs.activePeriodicReminders();
     for (const job of waitJobs) {
+      await loopYield.yieldToLoop();
       const notice = queueWaitNotice(job.specYaml);
       if (!notice || now.getTime() - Date.parse(notice.at) <= resolvePickupThresholdMinutes(settings) * 60_000) continue;
       const binding = deps.queueRepo.wakeReads.newestArmedQitemForRef(job.jobId);
@@ -465,6 +479,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // live S01 ladder are S01's territory; an exhausted ladder is the handback and lands
     // here exactly once (the dedup tag keeps it to one finding).
     for (const row of deps.queueRepo.findUndelivered({ damage: "mark" })) {
+      await loopYield.yieldToLoop();
       if (skipUnreadable(row)) continue;
       if (isFindingRow(row)) continue;
       if (hasLiveLadder(deps.queueRepo.transitionLog, row.qitemId)) continue;
@@ -490,6 +505,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // null could be dropped before the null branch surfaces it (workspaces-j4r2: DDD Q001, then verify-qa F001).
     const unclaimedRows = deps.queueRepo.itemReads.unclaimedSweepCandidates();
     for (const qitem_id of unclaimedRows) {
+      await loopYield.yieldToLoop();
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
       // A creation inside its grace is never a finding, whatever its grace start says (the clock may have moved back between creation
@@ -582,6 +598,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       if (c.dangling || (updated !== null && updated >= custodyCutoffMs)) custodyIds.add(c.qitemId);
     }
     for (const qitem_id of custodyIds) {
+      await loopYield.yieldToLoop();
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
       // Local recorded targets were filtered in SQL; remote keys use the same
@@ -661,6 +678,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     const findings: StuckSweepFindingAction[] = [];
     const liveDedupTags: Set<string> = new Set();
     for (const rawCandidate of [...new Map(candidates.map(c => [c.row.qitemId, c])).values()]) {
+      await loopYield.yieldToLoop();
       const c = applyPriorSeatRouting(rawCandidate);
       const dedupTag = findingDedupTag(c.kind, c.row.qitemId);
       const shared = findQueueRecovery(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, c.row.qitemId);
@@ -679,6 +697,9 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         // Age is derived at read time; an unchanged scan is not a transition.
         findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: existing.qitemId, action: "refreshed" });
       } else if (!existing || evidenceIsNewer(c.evidenceMs, existing.updatedAt.text)) {
+        // Other work ran since the pass read this row: a row that moved is the next pass's to judge.
+        const current = readRow(c.row.qitemId);
+        if (current === null || !holdsSameObligation(c.row, current)) continue;
         const created = await deps.queueRepo.create({
           qitemId: recoveryId(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, c.row.qitemId),
           // The detector is machinery, not a seat: the obligation's own creator is the
@@ -707,6 +728,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     const openFindings = deps.queueRepo.itemReads.openSweepFindings(STUCK_SWEEP_FINDING_TAG);
     const resolutionErrors: string[] = [];
     for (const f of openFindings) {
+      await loopYield.yieldToLoop();
       let tags: string[] = [];
       try {
         tags = JSON.parse(f.tags) as string[];

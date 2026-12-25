@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { instantOf as c1InstantOf } from "../src/domain/time-values.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
@@ -38,7 +39,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
     runStuckSweep({
       settings: openSettingsStore(),
       hostRegistryPath: testHostRegistryPath,
-      credentialFiles: NO_CREDENTIAL_FILES,
+      loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: repo,
       clock: queueClock(new Date()),
       unclaimedAgeMinutes: 60,

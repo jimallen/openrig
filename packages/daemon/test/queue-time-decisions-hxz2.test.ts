@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
@@ -94,7 +95,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(responseAt, waiter.qitemId);
       return waiter.qitemId;
     }
-    const sweep = () => runStuckSweep({ settings: openSettingsStore(), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    const sweep = () => runStuckSweep({ settings: openSettingsStore(), hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: queue, clock: queueClock(new Date(NOW)), unclaimedAgeMinutes: 60, resolveOrchestrator: () => "orch@rig", isRegisteredHost: () => false });
     const findings = (waiter: QitemId): number => queue.list({ tag: recoveryTag(waiter), limit: 100 }).length;
 

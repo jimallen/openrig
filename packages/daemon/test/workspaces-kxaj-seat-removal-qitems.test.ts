@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
@@ -257,7 +258,7 @@ describe("workspaces-kxaj — seat removal active-qitem check (Gap A) and fallba
       // Stuck sweep does NOT blame the fallback seat with overdue-claim or stalled-after-claim.
       const sweep = await runStuckSweep({
         queueRepo,
-        credentialFiles: NO_CREDENTIAL_FILES,
+        loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
         hostRegistryPath: () => "/nonexistent/hosts.yaml",
         clock: queueClock(new Date(Date.now() + 20 * 60_000)),
       });

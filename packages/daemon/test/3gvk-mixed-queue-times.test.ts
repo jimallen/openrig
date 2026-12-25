@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { clockReading } from "./helpers/clock-reading.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
@@ -62,7 +63,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     const tags = JSON.stringify(["stuck-sweep:unclaimed-obligation:qitem-stuck"]);
     row("qitem-old", older, tags); row("qitem-new", newer, tags);
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id IN ('qitem-old', 'qitem-new')").run();
-    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
+    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; }, clock: queueClock(new Date("2026-01-01T13:00:00.000Z")) });
     expect(result.outcome).not.toBe("failed");
     expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);
@@ -74,7 +75,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     const tags = JSON.stringify(["stuck-sweep:unclaimed-obligation:qitem-stuck"]);
     row("qitem-old", older, tags); row("qitem-damaged", "not a time", tags);
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id IN ('qitem-old', 'qitem-damaged')").run();
-    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
+    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; }, clock: queueClock(new Date("2026-01-01T13:00:00.000Z")) });
     expect(result.outcome).not.toBe("failed");
     expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);

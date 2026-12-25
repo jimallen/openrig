@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
@@ -801,7 +802,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 10);
     await tick(); // one attempt marker → live ladder
-    await runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+    await runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: repo,
       status: createStuckSweepStatus(queueClock(() => new Date())),
       resolveOrchestrator: () => null,
@@ -829,7 +830,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     ageMarkers(baton.qitemId, 30);
     await tick(); // operator rung + exhausted
     const sweep = () =>
-      runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+      runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
         queueRepo: repo,
         status: createStuckSweepStatus(queueClock(() => new Date())),
         resolveOrchestrator: () => null,

@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
@@ -59,7 +60,7 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
   }
 
   async function unclaimedFindings(qitemId: string): Promise<QueueItem[]> {
-    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo,
+    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo,
       status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null, unclaimedAgeMinutes: GRACE_MINUTES, clock: queueClock(NOW), log: () => { return; },
       isRegisteredHost: () => false });
     return repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG)

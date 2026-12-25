@@ -105,6 +105,36 @@ describe("usage-sample latest-row indexes", () => {
     for (const plan of latestReadPlans(db)) expect(plan).not.toContain("TEMP B-TREE");
   });
 
+  it("reads each seat's latest provider windows by seeks, never a whole lane, with every index installed (workspaces-bh7w0)", () => {
+    const db = createDb();
+    databases.push(db);
+    migrate(db, ALL_MIGRATIONS);
+    const store = new SqliteUsageSamples(db);
+    store.appendContextSample({ ...context(1), seatSession: "context-only@test" }, at(1));
+    for (const seatSession of ["a@test", "b@test"]) {
+      for (const value of [1, 2]) store.appendProviderWindowSample({ ...windowSample(value), seatSession, resetsAt: timeTextOf(at(50)) }, at(value));
+    }
+    const spy = vi.spyOn(db, "prepare");
+    let reads: string[];
+    try {
+      expect(store.latestWindowSamples().map(({ seatSession, usedPercent }) => [seatSession, usedPercent])).toEqual([["a@test", 2], ["b@test", 2]]);
+      reads = spy.mock.calls.map(([sql]) => sql);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(reads).toHaveLength(1);
+    const plan = db.prepare<[], { detail: string }>(`EXPLAIN QUERY PLAN ${must(reads[0])}`).all().map(({ detail }) => detail);
+    // Each step seeks one seat, one window or one id: a search by the lane alone reads half of the table.
+    expect(plan.filter((step) => step.includes("usage_samples"))).toEqual([
+      expect.stringContaining("INTEGER PRIMARY KEY (rowid=?)"),
+      expect.stringMatching(/USING COVERING INDEX idx_usage_samples_seat_time$/),
+      expect.stringMatching(/USING COVERING INDEX idx_usage_samples_seat_time \(seat_session>\?\)$/),
+      // Once for each of the two windows.
+      expect.stringMatching(/USING COVERING INDEX idx_usage_samples_window_latest \(seat_session=\? AND window=\?\)$/),
+      expect.stringMatching(/USING COVERING INDEX idx_usage_samples_window_latest \(seat_session=\? AND window=\?\)$/),
+    ]);
+  });
+
   for (const lane of ["context", "provider_window"] as const) {
     it.each([
       { name: "increasing", captures: [10, 20, 30], values: [1, 2, 2], expected: [true, true, false] },

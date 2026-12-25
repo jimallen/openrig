@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
@@ -463,7 +464,7 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
     const status = createStuckSweepStatus(queueClock(() => new Date()));
     const result = await runStuckSweep({ clock: queueClock(() => new Date()),
       hostRegistryPath: testHostRegistryPath,
-      credentialFiles: NO_CREDENTIAL_FILES,
+      loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: queue,
       status,
       log: () => undefined,
@@ -599,7 +600,7 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
     const status = createStuckSweepStatus(queueClock(() => new Date()));
     const result = await runStuckSweep({ clock: queueClock(() => new Date()),
       hostRegistryPath: testHostRegistryPath,
-      credentialFiles: NO_CREDENTIAL_FILES,
+      loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: queue,
       status,
       log: () => undefined,
