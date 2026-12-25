@@ -77,8 +77,8 @@ A block of 3 s or more is always looked at; of shorter ones, one a minute; never
 block. Beginning them lengthened a block by 60 to 90 ms on Linux with Node 24.
 The line holds no arguments, no values, and no names or paths outside the code of the daemon. If a block cannot be
 recorded, the daemon log says so once, with one of these reasons and never the text of an error: `worker-not-started`,
-`worker-error`, `worker-ended`, `message-unreadable`, `look-failed` (the second thread has stopped; blocks are not
-recorded until the daemon restarts), `record-refused` or `record-failed` (this record was lost; the next ones are
+`worker-error`, `worker-ended`, `message-unreadable`, `look-failed` (the second thread has stopped, for example because a look had not ended 5 s after the main thread moved
+again; blocks are not recorded until the daemon restarts), `record-refused` or `record-failed` (this record was lost; the next ones are
 still tried).
 
 Diagnostic limits: 128 admitted requests per monotonic minute, 128 active traces,

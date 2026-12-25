@@ -48,6 +48,7 @@ const said = (reason: string): string => `[event-loop-block] what blocks the dae
 
 interface Watched { readonly records: Record<string, unknown>[]; readonly lines: string[]; readonly recorder: EventLoopBlockRecorder; readonly free: () => Promise<void> }
 const open: Watched[] = [];
+const quickOnes: NodeLoopBlockWitness[] = [];
 const beats: NodeJS.Timeout[] = [];
 
 /** The recorder over the real witness, beating as the monitor tick does. */
@@ -69,6 +70,7 @@ async function watched(options: ConstructorParameters<typeof NodeLoopBlockWitnes
 afterEach(async () => {
   for (const beat of beats.splice(0)) clearInterval(beat);
   for (const { recorder } of open.splice(0)) await recorder.stop();
+  for (const witness of quickOnes.splice(0)) await witness.stop();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
@@ -257,6 +259,7 @@ async function quick(rule: Partial<typeof BLOCK_RULE>, options: ConstructorParam
   const caught: CaughtBlock[] = [];
   const failed: string[] = [];
   const witness = new NodeLoopBlockWitness(options);
+  quickOnes.push(witness);
   witness.watch({ ...BLOCK_RULE, noticeMs: 300, alwaysMs: 300, ...rule }, { caught: (one) => { caught.push(one); }, failed: (reason) => { failed.push(reason); } });
   const beat = setInterval(() => { witness.beat(); }, 20);
   beats.push(beat);
@@ -359,22 +362,23 @@ describe("a look always ends", () => {
     expect(must(caught.at(-1)).waitedMs).toBeGreaterThan(1_000);
   }, 15_000);
 
-  // The SQLite driver compiles one script without a file for each statement that reads rows.
-  it("and keeps nothing of a script that has no file", async () => {
-    const { sent, witness } = await quick({}, { codeRoot: HERE, workerSource: program.replace("parentPort.postMessage({ moved,", "parentPort.postMessage({ kept: urls.size, moved,") });
-    const kept = (): number => (sent().at(-1) as { kept: number }).kept;
+  // The SQLite driver compiles a script without a file for a statement that reads rows. Each differs here: V8 has one script for equal ones while the debugger is off.
+  it("and keeps nothing of a script that has no file, nor a timer of a look before", async () => {
+    const { sent, witness } = await quick({}, { codeRoot: HERE, workerSource: program.replace("parentPort.postMessage({ moved,", "parentPort.postMessage({ kept: urls.size, timers: process.getActiveResourcesInfo().filter((kind) => kind === \"Timeout\").length, moved,") });
+    const last = (): { kept: number; timers: number } => sent().at(-1) as { kept: number; timers: number };
     readsEveryQueueRow(1_000, SECRET);
     await delay(300);
-    const before = kept();
+    const before = last();
     const db = new Database(":memory:");
-    const statements = Array.from({ length: 3_000 }, () => { const statement = db.prepare("SELECT 1 AS a, 2 AS b"); statement.all(); return statement; });
+    const statements = Array.from({ length: 3_000 }, (_, i) => { const statement = db.prepare("SELECT 1 AS a" + String(i)); statement.all(); return statement; });
     readsEveryQueueRow(1_000, SECRET);
     await delay(300);
     await witness.stop();
     db.close();
     expect(statements).toHaveLength(3_000);
-    expect(before).toBeGreaterThan(0);
-    expect(kept() - before).toBeLessThan(300);
+    expect(before.kept).toBeGreaterThan(0);
+    expect(last().kept - before.kept).toBeLessThan(300);
+    expect(last().timers).toBe(before.timers);
   }, 20_000);
 });
 
