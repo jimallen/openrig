@@ -13,6 +13,7 @@ import { piLedgerChargeOf, piLedgerFactOf, validPiProviderCharge, validPiUsageFa
 import { QUESTION_KEY_PATTERN, QUESTION_WAIT_MAX_BODY_BYTES, SeatQuestionRefusal } from "../domain/seat-question-policy.js";
 import { ACTIVITY_HOOK_MAX_BODY_BYTES, USAGE_MAX_BODY_BYTES, USAGE_MAX_FACTS } from "../domain/usage-post-limits.js";
 import type { QitemId } from "../domain/qitem-id.js";
+import type { QueueRepository } from "../domain/queue-repository.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import "./seat-structural-activity-context.js";
@@ -462,17 +463,7 @@ activityRoutes.post("/hooks", async (c) => {
 // writes and the oracle keeps its non-inference contract.
 activityRoutes.get("/parked", (c) => {
   const oracle = c.get("seatActivityService");
-  const queueRepo = c.get("queueRepo") as
-    | {
-        list: (opts: { destinationSession?: string; state?: string[]; limit?: number }) => {
-          qitemId: QitemId;
-          state: string;
-          summary?: string | null;
-        }[];
-        destinationTargetsByIds?: (ids: readonly QitemId[]) => ReadonlyMap<QitemId, import("../domain/seat-messaging/target-node.js").TargetNode>;
-        getParkWakeStatus: (qitemId: QitemId) => import("../domain/queue/queue-wake-repository.js").ParkWakeStatus | null;
-      }
-    | undefined;
+  const queueRepo = c.get("queueRepo") as Pick<QueueRepository, "openObligations" | "getParkWakeStatus"> | undefined;
   const seatLookup = maybeDep(c.get("seatLookup"));
   if (!oracle || !queueRepo || !seatLookup) {
     return c.json({
@@ -487,19 +478,7 @@ activityRoutes.get("/parked", (c) => {
   const deps = {
     getSeatState: (id: NodeId) => oracle.getSeatState(id),
     getStructuralActivity: (session: SessionName) => structural?.getStructuralActivity(session) ?? null,
-    listOpenObligations: (destination: string, limit: number) => {
-      const listed = queueRepo.list({ destinationSession: destination, state: ["pending", "in-progress", "blocked"], limit });
-      const destTargets = queueRepo.destinationTargetsByIds?.(listed.map((r) => r.qitemId));
-      return {
-        rows: listed.map((r) => ({
-          qitemId: r.qitemId,
-          state: r.state as "pending" | "in-progress" | "blocked",
-          summary: r.summary ?? null,
-          destinationTarget: destTargets?.get(r.qitemId),
-        })),
-        limit,
-      };
-    },
+    listOpenObligations: (destination: string, limit: number) => ({ rows: queueRepo.openObligations(destination, limit), limit }),
     getParkWake: (qitemId: QitemId) => queueRepo.getParkWakeStatus(qitemId),
   };
 

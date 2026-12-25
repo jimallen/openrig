@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The parked-owner watchdog no longer reads the whole history of a seat's queue (workspaces-ay9ya)
+
+- Symptom: a seat with a long queue history could keep the daemon from answering for hundreds of milliseconds at each look of the parked-owner watchdog, and on each `GET /api/activity/parked`. Both used the full queue listing, which works out the waiting state of every row from its history.
+- Now both read only the open items of the seat: id, state, summary and target. A full queue listing reads the recent wake attempts of a seat once for all its rows, and only those inside the retry window.
+- Not changed: what the watchdog, the route and the queue listings show, and when a wake is tried again.
+
 ### A running Codex no longer makes the worktree sweep report an unreadable process table (workspaces-31yzx)
 
 - Symptom: on Linux, while a Codex seat ran, each worktree sweep notice said `the process table could not be read` with EACCES and the pid, every idle tree was `UNREADABLE`, and each new Codex process could send another notice.

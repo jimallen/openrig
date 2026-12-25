@@ -35,7 +35,7 @@ function makeApp(opts: { withDeps: boolean; rows?: { qitemId: string; state: str
   app.use("*", async (c, next) => {
     if (opts.withDeps) {
       setContextValue(c, "seatActivityService", svc);
-      setContextValue(c, "queueRepo", { list: () => opts.rows ?? [] });
+      setContextValue(c, "queueRepo", { openObligations: () => opts.rows ?? [] });
       setContextValue(c, "seatLookup", {
         latestSessionOfSeat: () => undefined,
         rigRefs: {

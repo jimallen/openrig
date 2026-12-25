@@ -434,6 +434,7 @@ function makeInMemoryQueueRig() {
     openDependentsOf: () => [],
     waitingItemOf: () => null,
     nodeHandoverAt: () => null,
+    openObligationsOf: () => [],
     destinationTargetsByIds: () => new Map(),
   };
 

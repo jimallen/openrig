@@ -639,6 +639,21 @@ describe("tb12y — startup carries a nudge failure's typed evidence to the stor
     must(parked).rows.recordNudgeResult(item.qitemId, "failed: parked-owner wake delivery — refused", { transportReason: "wait_for_idle_timeout" });
     expect(storedClass(item.qitemId)).toBe("transient");
   });
+
+  // workspaces-ay9ya: the watchdog blocked the daemon because both of its obligation reads were the full queue listing.
+  it("the parked-owner consumer reads a seat's obligations narrowly, never through the full queue listing", async () => {
+    const queueRepo = must(daemon.deps.queueRepo);
+    const item = await queueRepo.create({ nudge: false, sourceSession: "queue@system", destinationSession: "dev-impl@tb12y", body: "wake", summary: "owed work" });
+    const fullListing = vi.spyOn(queueRepo, "list");
+    try {
+      const seat = must(must(parked).diagnoseRig("tb12y")).seats.find((s) => s.sessionName === "dev-impl@tb12y");
+      expect(must(seat).obligations.items).toContainEqual({ qitemId: item.qitemId, state: "pending", summary: "owed work" });
+      expect(must(parked).rows.listOpenIds("dev-impl@tb12y")).toContain(item.qitemId);
+      expect(fullListing).not.toHaveBeenCalled();
+    } finally {
+      fullListing.mockRestore();
+    }
+  });
 });
 
 describe("chat port startup composition", () => {

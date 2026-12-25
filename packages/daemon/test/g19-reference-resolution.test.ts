@@ -425,7 +425,7 @@ describe("workspaces-1kzs3 F511: GET /api/activity/parked uses canonical rig & s
     const app = new Hono();
     app.use("*", async (c, next) => {
       setContextValue(c, "seatActivityService", oracle);
-      setContextValue(c, "queueRepo", { list: () => [], getParkWakeStatus: () => null });
+      setContextValue(c, "queueRepo", { openObligations: () => [], getParkWakeStatus: () => null });
       setContextValue(c, "seatLookup", new SqliteSeatLookup(db));
       await next();
     });

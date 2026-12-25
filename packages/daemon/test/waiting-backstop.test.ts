@@ -13,7 +13,7 @@ import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository 
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeRunWakeLadderTick as runWakeLadderTick, composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import type { WakeBackstopItem } from "../src/domain/queue-items.js";
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { parseInstant, storedTimeOf } from "../src/domain/time-values.js";
 import { recoveryTag } from "../src/domain/queue/queue-recovery.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -119,7 +119,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
       pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item),
       ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
-      transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), hasParkedOwnerWakeFailure };
+      transitionTimesForDestination: (destination: string, prefix: string, sinceMs: number) => queue.transitionLog.transitionTimesForDestination(destination, prefix, sinceMs), hasParkedOwnerWakeFailure };
     expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(true);
     expect(readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
     expect(hasParkedOwnerWakeFailure).toHaveBeenCalledWith(id);
@@ -139,7 +139,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
       ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
       hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item),
-      transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), pickupNotesOf };
+      transitionTimesForDestination: (destination: string, prefix: string, sinceMs: number) => queue.transitionLog.transitionTimesForDestination(destination, prefix, sinceMs), pickupNotesOf };
     expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(true);
     expect(readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore())).not.toBeNull();
     expect(pickupNotesOf).toHaveBeenCalledWith(id);
@@ -160,7 +160,7 @@ describe("waiting face names the next action the existing ladder can actually ta
       lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
       ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
       hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item),
-      transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix),
+      transitionTimesForDestination: (destination: string, prefix: string, sinceMs: number) => queue.transitionLog.transitionTimesForDestination(destination, prefix, sinceMs),
       pickupNotesOf,
     };
     expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(false);
@@ -173,7 +173,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   it("uses injected ladder history and propagates a failed read", async () => {
     const id = await handoff();
     const ladderHistoryAfter = vi.fn((item: ReturnType<typeof mintQitemId>, after: number) => item === id && after >= 0 ? [{ ts: { at: null, text: "bad" }, note: "ladder-exhausted: test" }] : []);
-    const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item), pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item), hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item), transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), ladderHistoryAfter };
+    const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item), pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item), hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item), transitionTimesForDestination: (destination: string, prefix: string, sinceMs: number) => queue.transitionLog.transitionTimesForDestination(destination, prefix, sinceMs), ladderHistoryAfter };
     const recoveryOwner = sqliteQueuePorts(db).recoveryOwner;
     const resolveOwner = vi.spyOn(recoveryOwner, "resolve").mockReturnValue("injected-lead@rig");
     const backstop = readWakeLadderBackstop(db, new Date(), history, sqliteQueuePorts(db).items, recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId(id), openSettingsStore());
@@ -191,7 +191,7 @@ describe("waiting face names the next action the existing ladder can actually ta
       lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
       pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item),
       hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item),
-      transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix),
+      transitionTimesForDestination: (destination: string, prefix: string, sinceMs: number) => queue.transitionLog.transitionTimesForDestination(destination, prefix, sinceMs),
       ladderHistoryAfter: () => Array.from({ length: 3 }, () => ({ ts: storedTimeOf("2026-09-08T00:00:00Z"), note: "wake-attempt: 1/3 outcome=failed" })),
     };
     const recoveryOwner = sqliteQueuePorts(db).recoveryOwner;
@@ -297,11 +297,11 @@ describe("waiting face names the next action the existing ladder can actually ta
     vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_INTERVAL_SECONDS", "40");
     vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_CAP", "1");
     const id = await handoff(); advance(41);
-    const attempts = vi.fn((destination: string, prefix: string) => destination === "worker@rig" && prefix === "wake-attempt:" ? [{ at: null, text: "2026-09-08T00:00:01.000Z" }] : []);
+    const attempts = vi.fn((destination: string, prefix: string) => destination === "worker@rig" && prefix === "wake-attempt:" ? [parseInstant("2026-09-08T00:00:01.000Z")] : []);
     Reflect.set(queue.transitionLog, "transitionTimesForDestination", attempts);
     expect(view(id).nextBackstop.dueAt).toBe("2026-09-08T00:00:41.001Z");
     const count = sends.length; await tick(); expect(sends).toHaveLength(count);
-    expect(attempts).toHaveBeenCalledWith("worker@rig", "wake-attempt:");
+    expect(attempts).toHaveBeenCalledWith("worker@rig", "wake-attempt:", expect.any(Number));
     attempts.mockImplementation(() => { throw new Error("attempt history failed"); });
     expect((await tick()).outcome).toBe("failed");
     attempts.mockReturnValue([]);

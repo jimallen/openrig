@@ -293,9 +293,19 @@ export class QueueItemDuplicateIdError extends Error {
   }
 }
 
+/** An open obligation of a seat as the parked reads need it: no body, no waiting view, no history. */
+export interface OpenObligation {
+  qitemId: QitemId;
+  state: "pending" | "in-progress" | "blocked";
+  summary: string | null;
+  destinationTarget: TargetNode;
+}
+
 export interface QueueItems {
   /** Select creation-ordered stored facts in the requested projection. */
   createdItems(query: QueueListQuery, projection: "full" | "compact"): QueueListRecord[];
+  /** The open items of a seat, in the order of `createdItems`, at most `limit`. */
+  openObligationsOf(destinationSession: string, limit: number): OpenObligation[];
   /** Read one complete item by identity. */
   itemById(id: QitemId): FullQueueListRecord | undefined;
   /** Select delivered human-update receipts in display order. */

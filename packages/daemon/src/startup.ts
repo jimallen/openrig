@@ -3645,19 +3645,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             const parkedDeps = {
               getSeatState: (seatNodeId: NodeId) => seatActivityService.getSeatState(seatNodeId),
               getStructuralActivity: (session: SessionName) => seatStructuralActivityService.getStructuralActivity(session),
-              listOpenObligations: (destinationSession: string, limit: number) => {
-                const listed = queueRepoInstance.list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit });
-                const destTargets = queueRepoInstance.destinationTargetsByIds(listed.map((r) => r.qitemId));
-                return {
-                  rows: listed.map((r) => ({
-                    qitemId: r.qitemId,
-                    state: r.state as "pending" | "in-progress" | "blocked",
-                    summary: r.summary ?? null,
-                    destinationTarget: destTargets.get(r.qitemId),
-                  })),
-                  limit,
-                };
-              },
+              listOpenObligations: (destinationSession: string, limit: number) => ({ rows: queueRepoInstance.openObligations(destinationSession, limit), limit }),
               getParkWake: (qitemId: QitemId) => queueRepoInstance.getParkWakeStatus(qitemId),
             };
             const diagnosis = diagnoseRigParked(

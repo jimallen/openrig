@@ -39,14 +39,11 @@ export function appendParkedOwnerNote(rows: Pick<QueueRepository, "getById" | "u
   return { ok: true };
 }
 
-/** Recheck current-node open obligations at the send boundary, using the bounded queue listing. */
-export function openParkedOwnerIds(rows: Pick<QueueRepository, "list" | "destinationTargetsByIds" | "destinationTargetOf" | "classifyDestinationTarget">, destinationSession: string): QitemId[] {
-  const listed = rows.list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit: 500 });
-  const targets = rows.destinationTargetsByIds(listed.map((row) => row.qitemId));
-  return listed.filter((row) => {
-    const target = targets.get(row.qitemId) ?? rows.destinationTargetOf(row.qitemId);
-    return !isPriorNodeDestination(rows.classifyDestinationTarget(row.destinationSession, target));
-  }).map((row) => row.qitemId);
+/** Recheck current-node open obligations at the send boundary, using the bounded narrow read. */
+export function openParkedOwnerIds(rows: Pick<QueueRepository, "openObligations" | "classifyDestinationTarget">, destinationSession: string): QitemId[] {
+  return rows.openObligations(destinationSession, 500)
+    .filter((row) => !isPriorNodeDestination(rows.classifyDestinationTarget(destinationSession, row.destinationTarget)))
+    .map((row) => row.qitemId);
 }
 
 /** Structural view of the shipped SeatParkedDiagnosis (parked-query.ts). */

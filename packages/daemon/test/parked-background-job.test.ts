@@ -97,7 +97,7 @@ describe("workspaces-cit5: the parked diagnosis reads the same activity the inve
     app.use("*", async (c, next) => {
       setContextValue(c, "seatActivityService", w.seatActivity);
       setContextValue(c, "seatStructuralActivityService", w.structural);
-      setContextValue(c, "queueRepo", { list: () => [{ qitemId: "qitem-cit5", state: "in-progress", summary: "owed" }], getParkWakeStatus: () => null });
+      setContextValue(c, "queueRepo", { openObligations: () => [{ qitemId: "qitem-cit5", state: "in-progress", summary: "owed" }], getParkWakeStatus: () => null });
       setContextValue(c, "seatLookup", {
         latestSessionOfSeat: () => undefined,
         rigRefs: {

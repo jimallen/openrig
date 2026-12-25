@@ -490,7 +490,7 @@ function suspensionReason(handoverAt: (nodeId: NodeId) => string | null, session
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(now: Date, handoverAt: (nodeId: NodeId) => string | null, transitions: LadderHistory, items: WakeLadderBackstopItems, recoveryOwner: WaitingRecoveryOwner, sessionNames: SessionNameLookup, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string, isPriorNode?: (qitemId: QitemId, destinationSession: string) => boolean): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(now: Date, handoverAt: (nodeId: NodeId) => string | null, transitions: LadderHistory, items: WakeLadderBackstopItems, recoveryOwner: WaitingRecoveryOwner, sessionNames: SessionNameLookup, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string, isPriorNode?: (qitemId: QitemId, destinationSession: string) => boolean, attemptsSince: WakeAttemptReader = wakeAttemptReader(transitions)): WaitingView["nextBackstop"] | null {
   const facts = items.wakeBackstopItemOf(qitemId);
   if (!facts || !["pending", "in-progress"].includes(facts.state)) return null;
   const row = { ...facts, claimedAt: facts.claimedAt?.text ?? null, lastHeartbeat: facts.lastHeartbeat?.text ?? null,
@@ -537,7 +537,7 @@ export function readWakeLadderBackstop(now: Date, handoverAt: (nodeId: NodeId) =
   if (retry) {
     // Same per-destination attempt budget as the executing ladder. An attempt
     // exactly on the lower bound still counts, hence the one millisecond edge.
-    const attempts = destinationAttemptsSince(transitions, row.destinationSession, now.getTime() - interval * 1000).sort((a, b) => b - a);
+    const attempts = [...attemptsSince(row.destinationSession, now.getTime() - interval * 1000)].sort((a, b) => b - a);
     const capBoundary = attempts[cap - 1];
     if (attempts.length >= cap && capBoundary !== undefined) due = Math.max(due, capBoundary + interval * 1000 + 1);
   }
@@ -565,11 +565,28 @@ function minutesSince(ts: number | string | null | undefined, now: Date): number
   return Math.max(0, Math.round((now.getTime() - t) / 60_000));
 }
 
-/** The moments (ms) of every ladder attempt at `destination` at or after `sinceMs`, read through the mint; an attempt it cannot read
- *  is not counted (workspaces-8vpk S10, S12: the budget compares Instants, never SQL text). */
-function destinationAttemptsSince(transitions: LadderHistory, destination: string, sinceMs: number): number[] {
-  const rows = transitions.transitionTimesForDestination(destination, LADDER_ATTEMPT_PREFIX);
-  return rows.map((r) => storedInstantMs(r.text)).filter((t): t is number => t !== null && t >= sinceMs);
+/** The moments (ms) of every ladder attempt at `destination` at or after `sinceMs`; an attempt whose stored time cannot be read is
+ *  not counted (workspaces-8vpk S10, S12: the budget compares Instants, never SQL text). */
+export type WakeAttemptReader = (destination: string, sinceMs: number) => readonly number[];
+
+export function wakeAttemptReader(transitions: Pick<QueueTransitions, "transitionTimesForDestination">): WakeAttemptReader {
+  return (destination, sinceMs) => transitions.transitionTimesForDestination(destination, LADDER_ATTEMPT_PREFIX, sinceMs).map((at) => Date.parse(at));
+}
+
+/**
+ * The attempt reader of one listing (workspaces-ay9ya): the rows of one seat share one read. Each row asks from its own `now`, so a later
+ * moment is answered from what was read, and an earlier one is read again. Attempts can be added after the listing: build one per
+ * synchronous listing and never keep it.
+ */
+export function listingWakeAttempts(read: WakeAttemptReader): WakeAttemptReader {
+  const known: Map<string, { sinceMs: number; attempts: readonly number[] }> = new Map();
+  return (destination, sinceMs) => {
+    const held = known.get(destination);
+    if (held && sinceMs >= held.sinceMs) return held.attempts.filter((at) => at >= sinceMs);
+    const attempts = read(destination, sinceMs);
+    known.set(destination, { sinceMs, attempts });
+    return attempts;
+  };
 }
 
 /** A claim after the aggregate's creation, comparing Instants (workspaces-8vpk S11); unreadable either side is no evidence. */
@@ -771,10 +788,11 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
     const windowBudget: Map<string, number> = new Map();
     let activeLadders = 0;
 
+    const attemptsSince = wakeAttemptReader(deps.queueRepo.transitionLog);
     const budgetFor = (dest: string): number => {
       const existing = windowBudget.get(dest);
       if (existing !== undefined) return existing;
-      const computed = destinationAttemptsSince(deps.queueRepo.transitionLog, dest, now.getTime() - intervalS * 1000).length;
+      const computed = attemptsSince(dest, now.getTime() - intervalS * 1000).length;
       windowBudget.set(dest, computed);
       return computed;
     };

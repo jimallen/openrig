@@ -4,7 +4,7 @@ import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import { BOOKKEEPING_ACTORS, isClaimNote, isClaimStep } from "../domain/queue/queue-waiting.js";
-import { instantOf, storedTimeOf, type Instant, type StoredTime, type TimeText } from "../domain/time-values.js";
+import { instantOf, storedInstantOf, storedTimeOf, type Instant, type StoredTime, type TimeText } from "../domain/time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../domain/sqlite-time.js";
 import { isLiveWorkflowInstanceStatus } from "../domain/workflow/ports.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
@@ -286,10 +286,18 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return found ? { note: found.transition_note, at: storedTimeOf(found.ts) } : null;
   }
 
-  transitionTimesForDestination(destination: string, notePrefix: string): StoredTime[] {
-    const rows = this.db.prepare(`SELECT t.ts FROM queue_transitions t JOIN queue_items q ON q.qitem_id = t.qitem_id
-      WHERE q.destination_session = ? AND t.transition_note LIKE ?`).all(destination, `${notePrefix}%`) as { ts: string }[];
-    return rows.map(r => storedTimeOf(r.ts));
+  transitionTimesForDestination(destination: string, notePrefix: string, sinceMs: number): Instant[] {
+    // Every readable stored time is UTC text that starts with its day, so the day of `sinceMs` bounds the seek in (qitem_id, ts) and
+    // the Instant decides at the boundary. A year of more than four digits is written with a sign, which sorts before the digits, so the
+    // second seek takes all of those; when the day itself has a sign, the two seeks together take every row.
+    const since = new Date(sinceMs);
+    const day = Number.isNaN(since.getTime()) ? "" : since.toISOString().slice(0, 10);
+    const attempts = (window: string): string => `SELECT t.ts FROM queue_items q JOIN queue_transitions t ON t.qitem_id = q.qitem_id AND ${window}
+      WHERE q.destination_session = ? AND t.transition_note LIKE ?`;
+    const note = `${notePrefix}%`;
+    const rows = this.db.prepare(`${attempts("t.ts >= ?")} UNION ALL ${attempts("t.ts < min(?, '0')")}`)
+      .all(day, destination, note, day, destination, note) as { ts: string }[];
+    return rows.map((row) => storedInstantOf(row.ts)).filter((at): at is Instant => at !== null && Date.parse(at) >= sinceMs);
   }
 
   hasParkedOwnerWakeFailure(qitemId: QitemId): boolean {

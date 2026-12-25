@@ -293,8 +293,9 @@ export interface QueueTransitions {
   sweepLadderNotesOf(qitemId: QitemId): (string | null)[];
   /** The latest non-bookkeeping transition, or the latest transition if all are bookkeeping. */
   sweepLastTransitionOf(qitemId: QitemId, bookkeepingActors: readonly string[]): { note: string | null; at: StoredTime } | null;
-  /** Live transition times for a destination and note prefix, preserving stored text; storage errors propagate. */
-  transitionTimesForDestination(destination: string, notePrefix: string): StoredTime[];
+  /** The moments, at or after `sinceMs`, of the live transitions with this note prefix on any item of a destination. A stored time that
+   *  cannot be read is left out; storage errors propagate. */
+  transitionTimesForDestination(destination: string, notePrefix: string, sinceMs: number): Instant[];
   /** Whether the live log records a parked-owner wake delivery failure; an unreadable or absent table throws. */
   hasParkedOwnerWakeFailure(qitemId: QitemId): boolean;
   /** All live transition notes of an item for pickup classification; absent table is empty. */

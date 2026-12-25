@@ -1,7 +1,7 @@
 import { setOff } from "./active-occupant.js";
 import { storedClassForNudgeResult, wakeEndedEvidenceOf, type NudgeFailureEvidence } from "./nudge-failure-class.js";
 import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, type TargetNode, settleRetiredTarget, type MessageHandOff, markableIdPart, type MessageObligations, type SeatDirectory, isNonSeatSender, replacementReturnFields, admitSteeredWake } from "./seat-messaging/ports.js";
-import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
+import { listingWakeAttempts, readWakeLadderBackstop, wakeAttemptReader, type WakeAttemptReader } from "./queue-wake-ladder.js";
 import { createHash } from "node:crypto";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult, resolveExternal, classifyDestination, terminalTransportFor, type DestinationClass } from "./gateway/ports.js";
 import type { PersistedEvent } from "./rig-event-types.js";
@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js"
 import type { NodeId } from "./node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 export { deriveCrossHostSuccessorId };
-import { QueueItemDuplicateIdError, type QueueItems, type QueueListRecord } from "./queue-items.js";
+import { QueueItemDuplicateIdError, type OpenObligation, type QueueItems, type QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { inertStartupText } from "./packet-text.js";
 import { getSelfHostId } from "./hosts/ports.js";
@@ -519,6 +519,9 @@ export type CompactQueueItem = Omit<QueueItem, (typeof COMPACT_ELIDED_FIELDS)[nu
   fieldsElided: (typeof COMPACT_ELIDED_FIELDS)[number][];
 };
 
+/** What the rows of one synchronous listing read once between them, never per row. */
+interface ListingReads { readonly classify: DestinationClassifier; readonly attemptsSince: WakeAttemptReader }
+
 /** OF-117: `damage` "mark" serves a row whose saved JSON column is damaged flagged `unreadable` (the listing routes and the stuck
  *  sweep, which names the row and moves on); the default "refuse" throws UnreadableRowError for the first damaged row. */
 interface FindOverdueOptions { now?: string; rig?: string | undefined; limit?: number | undefined; compact?: boolean; damage?: "refuse" | "mark" }
@@ -930,6 +933,12 @@ export class QueueRepository {
     return this.items.destinationTargetsByIds(ids);
   }
 
+  /** The open obligations of a seat in listing order, without the waiting view and pickup receipt that a full listing derives from the
+   *  history of each row: the parked reads ask on every pass (workspaces-ay9ya). */
+  openObligations(destinationSession: string, limit: number): OpenObligation[] {
+    return this.items.openObligationsOf(destinationSession, limit);
+  }
+
   /** Read recorded destination `TargetNode` provenance for a single qitem ID. */
   destinationTargetOf(qitemId: QitemId): TargetNode {
     return this.items.destinationTargetsByIds([qitemId]).get(qitemId) ?? targetNode.unrecorded("missing row");
@@ -964,6 +973,12 @@ export class QueueRepository {
     if (typeof targetRepo !== "string" || targetRepo === inherited) return;
     const refusal = this.targetRepoRefusal(sourceSession, targetRepo);
     if (refusal) throw refusal;
+  }
+
+  /** The reads that the rows of one listing share: the seat directory once per distinct (seat, target), and the wake attempts of a
+   *  seat once (workspaces-ay9ya). */
+  private listingReads(): ListingReads {
+    return { classify: this.listingDestinationClassifier(), attemptsSince: listingWakeAttempts(wakeAttemptReader(this.transitionLog)) };
   }
 
   /** A classifier for one listing: one seat-directory read per distinct (seat, target), not per row (workspaces-gw1w). */
@@ -3756,9 +3771,9 @@ export class QueueRepository {
       involving: opts?.asSession, rig: opts?.rig, tag: opts?.tag, targetRepo: opts?.targetRepo,
       attention: false, limit, activeFirst: Boolean(opts?.rig) || Boolean(opts?.asSession) || Boolean(opts?.activeOnly),
     }, opts?.compact ? "compact" : "full");
-    const classify = this.listingDestinationClassifier();
+    const reads = this.listingReads();
     const items = rows.map((r) => {
-      const item = this.rowToItem(r, !opts?.compact, "mark", classify);
+      const item = this.rowToItem(r, !opts?.compact, "mark", reads);
       const ledger = this.deliveryOutcomeFor(item.qitemId);
       return {
         ...item,
@@ -3797,11 +3812,11 @@ export class QueueRepository {
     if (!this.items.offers("notification")) return [];
     const limit = typeof opts.limit === "number" && Number.isFinite(opts.limit) ? Math.max(1, Math.min(101, Math.floor(opts.limit))) : 20;
     const includeArchive = this.transitionLog.archivePresent();
-    const classify = this.listingDestinationClassifier();
+    const reads = this.listingReads();
     return this.items.withReadSnapshot(() => this.items.deliveredHumanUpdateReceipts(limit, includeArchive).flatMap((receipt) => {
       const row = this.items.itemById(receipt.qitemId);
       return row === undefined ? [] : [{
-        ...this.rowToItem(row, true, "mark", classify), deliveredAt: receipt.deliveredAt, deliveryReceipt: receipt.receipt,
+        ...this.rowToItem(row, true, "mark", reads), deliveredAt: receipt.deliveredAt, deliveryReceipt: receipt.receipt,
       }];
     }));
   }
@@ -3926,9 +3941,9 @@ export class QueueRepository {
     const rows = this.items.undeliveredCandidates(opts?.rig, opts?.compact ? "compact" : "full");
     const out: QueueItem[] = [];
     const inboxByDestination: Map<string, boolean> = new Map();
-    const classify = this.listingDestinationClassifier();
+    const reads = this.listingReads();
     for (const r of rows) {
-      const item = this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse", classify);
+      const item = this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse", reads);
       const ledger = this.deliveryOutcomeFor(item.qitemId);
       if (ledger?.outcome === "posted") continue; // the receipt wins, always
       if (ledger?.outcome === "transport-failed") {
@@ -4273,7 +4288,7 @@ export class QueueRepository {
     try { return this.activityReader?.(session) ?? null; } catch { return null; }
   }
 
-  waitingView(qitemId: QitemId, classify: DestinationClassifier = (destination, target) => this.classifyDestinationTarget(destination, target)): WaitingView | null {
+  waitingView(qitemId: QitemId, reads: ListingReads = this.listingReads()): WaitingView | null {
     const view = readWaitingView({
       items: this.items,
       transitions: this.transitionLog,
@@ -4299,7 +4314,8 @@ export class QueueRepository {
         qitemId,
         this.settings,
         this.wakeSuspendOverride,
-        (id, dest) => isPriorNodeDestination(classify(dest, this.destinationTargetOf(id))),
+        (id, dest) => isPriorNodeDestination(reads.classify(dest, this.destinationTargetOf(id))),
+        reads.attemptsSince,
       );
       if (recovery) {
         if (!awaitingHuman) view.laterBackstop = { ...view.nextBackstop, note: "Conditional safety net; current delivery/recovery ownership is evaluated first." };
@@ -4344,11 +4360,11 @@ export class QueueRepository {
    */
   /** Rows of one listing, classified through one listing classifier (workspaces-gw1w). */
   private rowsToItems(rows: readonly QueueListRecord[], includeWaiting = true, damage: "refuse" | "mark" = "refuse"): QueueItem[] {
-    const classify = this.listingDestinationClassifier();
-    return rows.map((row) => this.rowToItem(row, includeWaiting, damage, classify));
+    const reads = this.listingReads();
+    return rows.map((row) => this.rowToItem(row, includeWaiting, damage, reads));
   }
 
-  private rowToItem(row: QueueListRecord, includeWaiting = true, damage: "refuse" | "mark" = "refuse", classify?: DestinationClassifier, now?: Date): QueueItem {
+  private rowToItem(row: QueueListRecord, includeWaiting = true, damage: "refuse" | "mark" = "refuse", reads?: ListingReads, now?: Date): QueueItem {
     const columns = new RowColumnReader("queue_items", row.qitemId);
     const tags = columns.strings("tags", row.tags);
     const chainOfRecord = columns.strings("chain_of_record", (row.projection === "full" ? row.chainOfRecord : null));
@@ -4359,7 +4375,7 @@ export class QueueRepository {
     // all flow through here), so the park-vs-strand question is answered by the row face.
     const meaningful = this.transitionLog.lastMeaningfulOf(row.qitemId);
     const meaningfulIsClaim = meaningful !== null && this.transitionLog.isClaimTransition(row.qitemId, meaningful.id);
-    const waiting = includeWaiting ? this.waitingView(row.qitemId, classify) : null;
+    const waiting = includeWaiting ? this.waitingView(row.qitemId, reads) : null;
     const activity = this.ownerActivity(row.destinationSession);
     const pickup = derivePickup({
       state: row.state,

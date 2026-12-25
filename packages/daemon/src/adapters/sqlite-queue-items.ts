@@ -7,7 +7,7 @@ import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import { classifyDestinationNode, isPriorNodeDestination } from "../domain/queue/queue-destination-node.js";
 import type { SeatDirectory } from "../domain/seat-messaging/pump-ports.js";
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
-import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenObligation, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, timeTextOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { createSqlitePriorNodeFilter, decodeQueueDestinationTarget } from "./sqlite-queue-destination-node.js";
@@ -161,6 +161,17 @@ export class SqliteQueueItems implements QueueItems {
     const columns = this.projectionColumns(projection);
     return this.createdRows(conditions, params, columns, query.limit, query.activeFirst, this.hasCreatedIndex)
       .map(row => queueListRecord(row, projection));
+  }
+
+  openObligationsOf(destinationSession: string, limit: number): OpenObligation[] {
+    const summary = this.columns.has("summary") ? "summary" : "NULL AS summary";
+    const target = this.hasDestinationNodeColumns ? "destination_node_id, destination_node_recorded" : "NULL AS destination_node_id, 0 AS destination_node_recorded";
+    // The open rows of one seat are few: its destination and state index finds them, so the read never walks the creation index.
+    const rows = this.db.prepare(`SELECT qitem_id, state, ${summary}, ${target} FROM queue_items
+      WHERE destination_session = ? AND state IN ('pending', 'in-progress', 'blocked')
+      ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC LIMIT ?`)
+      .all(destinationSession, limit) as { qitem_id: string; state: OpenObligation["state"]; summary: string | null; destination_node_id: string | null; destination_node_recorded: number }[];
+    return rows.map((row) => ({ qitemId: mintQitemId(row.qitem_id), state: row.state, summary: row.summary, destinationTarget: decodeDestinationTarget(row) }));
   }
 
   private createdRows(conditions: string[], params: unknown[], columns: string, limit: number, activeFirst: boolean, boundedCreatedWindow: boolean): QueueItemRow[] {
