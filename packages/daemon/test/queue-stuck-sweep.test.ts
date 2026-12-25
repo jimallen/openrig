@@ -153,7 +153,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     }
 
     // The loops each kind of row goes through: its own, the claimed one for a claimed row, and for a row with a finding the filing and the closing one.
-    it.each([["claimed", 1], ["unclaimed", 1], ["overdue", 4], ["closed elsewhere", 3], ["failed wake", 3], ["waiting", 3]] as const)("reads %s rows a few at a time, whatever their number", async (kind, loops) => {
+    it.each([["claimed", 1, 0], ["unclaimed", 1, 0], ["overdue", 4, 1], ["closed elsewhere", 3, 0], ["failed wake", 3, 1], ["waiting", 3, 0]] as const)("reads %s rows a few at a time, whatever their number", async (kind, loops, sorts) => {
       if (kind === "closed elsewhere") await closedElsewhere(30);
       else for (let i = 0; i < 30; i++) {
         const row = await mkRow();
@@ -164,7 +164,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       }
       const { most, total, yields } = await readsBetweenYields();
       // And a turn before each page of a scan: 14 in a pass, one for each state each scan looks through.
-      expect(yields).toBe(loops * 30 + 14);
+      // And one before the rows of a kind that has an order are sorted.
+      expect(yields).toBe(loops * 30 + 14 + sorts);
       expect(total).toBeGreaterThanOrEqual(30);
       // One row costs a handful of reads (itself, and what creating a finding on it reads), never one for each other row.
       expect(most).toBeLessThan(15);

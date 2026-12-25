@@ -71,13 +71,14 @@ export function isSqliteQitemPrimaryKeyConflict(err: unknown): boolean {
   return code === "" || code === "SQLITE_CONSTRAINT_PRIMARYKEY" || code === "SQLITE_CONSTRAINT_UNIQUE";
 }
 
-/** Connections known to carry migration 150's queue_recovery_links. Only a positive answer is kept: the table is never
+/** Connections known to carry a link table (migration 150's or 159's). Only a positive answer is kept: the tables are never
  *  dropped, and a database built from a partial migration list is asked again rather than pinned to the fallback. */
-const connectionsWithRecoveryLinks: WeakSet<Database.Database> = new WeakSet();
-function hasRecoveryLinks(db: Database.Database): boolean {
-  if (connectionsWithRecoveryLinks.has(db)) return true;
-  const found = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_recovery_links'").get() !== undefined;
-  if (found) connectionsWithRecoveryLinks.add(db);
+type LinkTable = "queue_recovery_links" | "queue_sweep_finding_links";
+const connectionsWithLinks: Record<LinkTable, WeakSet<Database.Database>> = { queue_recovery_links: new WeakSet(), queue_sweep_finding_links: new WeakSet() };
+function hasLinks(db: Database.Database, table: LinkTable): boolean {
+  if (connectionsWithLinks[table].has(db)) return true;
+  const found = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) !== undefined;
+  if (found) connectionsWithLinks[table].add(db);
   return found;
 }
 
@@ -1058,12 +1059,17 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   sweepFindingByDedupTag(dedupTag: string): SweepFinding | null {
-    // Repeat migration 099's predicate exactly to keep the partial index eligible.
-    const row = this.db.prepare(`SELECT qitem_id, source_session, state, ts_updated FROM queue_items
-            WHERE (tags LIKE '%"stuck-sweep:%') AND tags LIKE ?
+    // Migration 159's link table holds the rows whose decoded tags contain the tag, so this is a key search. A row whose tags are not
+    // valid JSON has no link: it is read through migration 150's index of those rows only. A database without the table (one built from
+    // a partial migration list) keeps the older read, which repeats migration 099's predicate so that its index stays eligible.
+    const holders = hasLinks(this.db, "queue_sweep_finding_links")
+      ? `qitem_id IN (SELECT holder_qitem_id FROM queue_sweep_finding_links WHERE tag = @tag
+              UNION ALL SELECT qitem_id FROM queue_items WHERE NOT json_valid(tags) AND instr(tags, '"' || @tag || '"') > 0)`
+      : `(tags LIKE '%"stuck-sweep:%') AND instr(tags, '"' || @tag || '"') > 0`;
+    const row = this.db.prepare(`SELECT qitem_id, state, ts_updated FROM queue_items WHERE ${holders}
             ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END,
                      stored_instant_ms(ts_updated) DESC NULLS FIRST, stored_instant_ms(ts_created) DESC NULLS FIRST, qitem_id DESC
-            LIMIT 1`).get(`%"${dedupTag}"%`) as { qitem_id: string; state: string; ts_updated: string } | undefined;
+            LIMIT 1`).get({ tag: dedupTag }) as { qitem_id: string; state: string; ts_updated: string } | undefined;
     return row ? { qitemId: mintQitemId(row.qitem_id), state: row.state, updatedAt: storedTimeOf(row.ts_updated) } : null;
   }
 
@@ -1137,7 +1143,7 @@ export class SqliteQueueItems implements QueueItems {
     // Damaged tags: `NOT json_valid(tags)` is migration 150's partial index predicate, so only those rows are read.
     const sql = !readable
       ? `SELECT qitem_id, state, ts_updated FROM queue_items WHERE NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0`
-      : tag.startsWith("recovery-for:") && hasRecoveryLinks(this.db)
+      : tag.startsWith("recovery-for:") && hasLinks(this.db, "queue_recovery_links")
         ? "SELECT q.qitem_id, q.state, q.ts_updated FROM queue_recovery_links l JOIN queue_items q ON q.qitem_id = l.holder_qitem_id WHERE l.tag = ?"
         : "SELECT qitem_id, state, ts_updated FROM queue_items WHERE json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)";
     const rows = this.db.prepare(sql).all(tag) as { qitem_id: string; state: string; ts_updated: string }[];

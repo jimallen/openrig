@@ -198,6 +198,21 @@ describe("a change that lands while the stuck sweep runs (workspaces-bh7w0)", ()
     expect(must(findingsOn(row.qitemId)[0]).summary).toMatch(kind === "stalled-after-claim" ? /\((89|90) min\)/ : /\((149|150) min\)/);
   });
 
+  it("counts the findings made and the ones that still stand, and not the ones it closes", async () => {
+    const status = createStuckSweepStatus(queueClock(() => new Date()));
+    const pass = async (): Promise<number> => {
+      await runStuckSweep({ queueRepo: repo, clock: queueClock(() => new Date()), hostRegistryPath: testHostRegistryPath, loopYield: { yieldToLoop: () => Promise.resolve() }, credentialFiles: NO_CREDENTIAL_FILES,
+        status, resolveOrchestrator: () => null, unclaimedAgeMinutes: 60, log: () => undefined, isRegisteredHost: () => false });
+      return status.snapshot().findingsRouted;
+    };
+    const rows = [await mkRow("a@r"), await mkRow("b@r"), await mkRow("c@r")];
+    for (const row of rows) set(row.qitemId, "ts_created", ago(120));
+    expect(await pass()).toBe(3);
+    finish(must(rows[0]).qitemId);
+    // The status keeps a running total: three made, then two that still stand.
+    expect(await pass()).toBe(3 + 2);
+  });
+
   it("keeps one finding on a row that is stuck in two ways, and closes the other", async () => {
     const row = await mkRow("moved@r");
     claim(row.qitemId);
@@ -275,6 +290,17 @@ describe("what the stuck sweep reads in one turn of the daemon (workspaces-bh7w0
     // A page, and the few rows of history one row's own reading lists.
     expect(most).toBeLessThanOrEqual(STUCK_SWEEP_PAGE_ROWS + 20);
     expect(rows.filter((row) => filedOn(row.qitemId) !== 1)).toEqual([]);
+  });
+  it.each([["overdue-claim", (id: QitemId) => { claim(id); set(id, "closure_required_at", ago(60)); }], ["undelivered-wake", (id: QitemId) => { set(id, "last_nudge_result", "failed:tmux session not found"); }]] as const)("puts %s rows in order no more than a page at a time", async (kind, stick) => {
+    const rows = await many(stick);
+    const sort = vi.spyOn(Array.prototype, "sort");
+    const result = await sweep(() => Promise.resolve());
+    const sizes = sort.mock.contexts.map((sorted) => (Array.isArray(sorted) ? sorted.length : 0));
+    sort.mockRestore();
+    expect(result.findings.filter((finding) => finding.kind === kind)).toHaveLength(rows.length);
+    // Every row went through a sort, and no sort had more than a page of them.
+    expect(sizes.filter((size) => size > 1).reduce((sum, size) => sum + size, 0)).toBeGreaterThanOrEqual(rows.length);
+    expect(Math.max(...sizes)).toBe(STUCK_SWEEP_PAGE_ROWS);
   });
   it("closes findings a page at a time too", async () => {
     const rows = await many((id) => { set(id, "ts_created", ago(120)); });

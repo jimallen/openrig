@@ -1,5 +1,6 @@
 import { findQueueRecovery, recoveryId, recoveryTag } from "./queue-recovery.js";
 import { classifyDestinationNodeViaDirectory, isPriorNodeDestination, type DestinationNodeStatus } from "./queue-destination-node.js";
+import { orderInTurns } from "./order-in-turns.js";
 import { queueWaitNotice } from "./queue-wait-backoff.js";
 import { BOOKKEEPING_ACTORS, actionableSince } from "./queue-waiting.js";
 import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
@@ -653,12 +654,13 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     };
 
     // Earliest deadline first. Only the ids and deadlines are kept here; each row is read in its own turn.
-    const overdue: { qitemId: QitemId; due: number }[] = [];
-    for await (const { qitemId, closureRequiredAt } of rowsOf((page: SweepPageRequest) => items.overdueSweepCandidates(page))) {
-      const due = overdueDeadlineMs(closureRequiredAt.text, now.getTime());
-      if (due !== null) overdue.push({ qitemId, due });
+    async function* overdue(): AsyncGenerator<{ qitemId: QitemId; due: number }, void, undefined> {
+      for await (const { qitemId, closureRequiredAt } of rowsOf((page: SweepPageRequest) => items.overdueSweepCandidates(page))) {
+        const due = overdueDeadlineMs(closureRequiredAt.text, now.getTime());
+        if (due !== null) yield { qitemId, due };
+      }
     }
-    for (const { qitemId } of overdue.sort((a, b) => a.due - b.due)) {
+    for (const { qitemId } of await orderInTurns(overdue(), (a, b) => a.due - b.due, STUCK_SWEEP_PAGE_ROWS, loopYield)) {
       await loopYield.yieldToLoop();
       if (!detect("overdue-claim", qitemId)) continue;
       try {
@@ -677,10 +679,13 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     }
 
     // Oldest first, a creation time that cannot be read last.
-    const undelivered: { qitemId: QitemId; created: number }[] = [];
-    for await (const { qitemId, createdAt } of rowsOf((page: SweepPageRequest) => items.undeliveredSweepCandidates(page))) undelivered.push({ qitemId, created: storedInstantMs(createdAt.text) ?? Number.POSITIVE_INFINITY });
-    undelivered.sort((a, b) => (a.created === b.created ? (a.qitemId < b.qitemId ? -1 : 1) : a.created - b.created));
-    await detectEach("undelivered-wake", undelivered.map(({ qitemId }) => qitemId));
+    async function* undelivered(): AsyncGenerator<{ qitemId: QitemId; created: number }, void, undefined> {
+      for await (const { qitemId, createdAt } of rowsOf((page: SweepPageRequest) => items.undeliveredSweepCandidates(page))) yield { qitemId, created: storedInstantMs(createdAt.text) ?? Number.POSITIVE_INFINITY };
+    }
+    for (const { qitemId } of await orderInTurns(undelivered(), (a, b) => (a.created === b.created ? (a.qitemId < b.qitemId ? -1 : 1) : a.created - b.created), STUCK_SWEEP_PAGE_ROWS, loopYield)) {
+      await loopYield.yieldToLoop();
+      detect("undelivered-wake", qitemId);
+    }
 
     await detectEach("unclaimed-obligation", rowsOf((page: SweepPageRequest) => items.unclaimedSweepCandidates(page)));
 
@@ -736,6 +741,11 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // Route: idempotent per (row, kind). An existing open finding refreshes its age; a
     // new one is created durable + waking (the create path's default nudge).
     const findings: StuckSweepFindingAction[] = [];
+    let routedCount = 0; // counted as they come: a pass over all findings at the end would be one more step that grows with them
+    const report = (finding: StuckSweepFindingAction): void => {
+      findings.push(finding);
+      if (finding.action === "created" || finding.action === "refreshed") routedCount++;
+    };
     const liveDedupTags: Set<string> = new Set();
     const stillStuck: Set<string> = new Set();
     for (const [qitemId, { row: foundRow, kinds }] of found) {
@@ -760,7 +770,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         for (const tag of sharedRow?.tags ?? []) if (tag.startsWith("stuck-sweep:")) liveDedupTags.add(tag);
         // OF-159: a shared recovery that cannot be read (readRow named it) was not refreshed: nothing about it was read or written.
         // It is reported as `unreadable`, still holding the original, rather than labelled with an action that did not happen.
-        if (["pending", "in-progress", "blocked"].includes(shared.state)) findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: shared.qitemId, action: sharedRow ? "refreshed" : "unreadable" });
+        if (["pending", "in-progress", "blocked"].includes(shared.state)) report({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: shared.qitemId, action: sharedRow ? "refreshed" : "unreadable" });
         continue;
       }
       liveDedupTags.add(dedupTag);
@@ -768,7 +778,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       const existingIsOpen = existing && ["pending", "in-progress", "blocked"].includes(existing.state);
       if (existing && existingIsOpen) {
         // Age is derived at read time; an unchanged scan is not a transition.
-        findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: existing.qitemId, action: "refreshed" });
+        report({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: existing.qitemId, action: "refreshed" });
       } else if (!existing || evidenceIsNewer(c.evidenceMs, existing.updatedAt.text)) {
         // Still stuck, but under another holder, claim, closure or wake: a new obligation, which the next pass finds for itself.
         if (!holdsSameObligation(foundRow, c.row)) continue;
@@ -789,7 +799,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
           ],
           ...(c.suppressWake ? { nudge: false } : {}),
         });
-        findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: created.qitemId, action: "created" });
+        report({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: created.qitemId, action: "created" });
       }
     }
 
@@ -829,7 +839,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
           transitionNote: `stuck-sweep resolved: ${kind ?? "finding"} on ${stuckId ?? "row"} no longer detected`,
         });
         if (kind && stuckId) {
-          findings.push({
+          report({
             kind: kind as StuckFindingKind,
             qitemId: mintQitemId(stuckId),
             findingQitemId: f.qitemId,
@@ -841,7 +851,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         log(`[stuck-sweep] ${f.qitemId} close failed (continuing tick): ${message}`);
         resolutionErrors.push(`${f.qitemId}: ${message}`);
         if (kind && stuckId) {
-          findings.push({
+          report({
             kind: kind as StuckFindingKind,
             qitemId: mintQitemId(stuckId),
             findingQitemId: f.qitemId,
@@ -851,7 +861,6 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       }
     }
 
-    const routedCount = findings.filter((f) => f.action === "created" || f.action === "refreshed").length;
     if (resolutionErrors.length > 0) {
       const error = `failed to close ${String(resolutionErrors.length)} resolved finding(s): ${resolutionErrors.join("; ")}`;
       status?.record("failed", { error, findings: routedCount });

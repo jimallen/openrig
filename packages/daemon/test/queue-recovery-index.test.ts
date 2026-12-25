@@ -3,7 +3,7 @@ import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { queueClock } from "./helpers/queue-clock.js";
 import { createDb } from "../src/db/connection.js";
-// Migration 099: the recovery and dedup lookups read idx_queue_items_recovery_tags instead of scanning
+// The recovery and dedup lookups search their link tables (migrations 150 and 159) instead of scanning
 // and parsing every queue row, and still choose exactly the row the unindexed queries chose.
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,13 +19,12 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
 
-const INDEX = "idx_queue_items_recovery_tags";
 // The pre-099 statement, kept here as the reference the new one must agree with.
 const UNINDEXED = `SELECT qitem_id, state, ts_updated FROM queue_items
   WHERE json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
   ORDER BY CASE WHEN state IN ('pending','in-progress','blocked') THEN 0 ELSE 1 END, ts_updated DESC, qitem_id DESC LIMIT 1`;
 
-describe("recovery and dedup lookups use the partial tag index (migration 099)", () => {
+describe("recovery and dedup lookups search by tag", () => {
   let db: Database.Database, repo: ComposedQueueRepository;
   const at = "2026-10-09T10:00:00.000Z";
   function row(id: string, state = "done", tags: string | null = "[]", updated = at) {
@@ -66,16 +65,16 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     for (const sql of seen) expect(plan(sql, recoveryTag(mintQitemId("source")))).toContain(LINK_SEARCH);
   });
 
-  it("the stuck sweep's dedup lookup reads the index", async () => {
+  it("the stuck sweep's dedup lookup searches its own link table (migration 159)", async () => {
     row("stuck", "pending");
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'stuck'").run(new Date(Date.now() - 3 * 3_600_000).toISOString());
     const prepare = db.prepare.bind(db); const seen: string[] = [];
-    vi.spyOn(db, "prepare").mockImplementation((sql: string) => { if (sql.includes("tags LIKE ?") && sql.includes("stuck-sweep:%")) seen.push(sql); return prepare(sql); });
+    vi.spyOn(db, "prepare").mockImplementation((sql: string) => { if (sql.includes("FROM queue_sweep_finding_links")) seen.push(sql); return prepare(sql); });
     await runStuckSweep({ clock: queueClock(() => new Date()),  hostRegistryPath: testHostRegistryPath, loopYield: nodeLoopYield, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(queueClock(() => new Date())), resolveOrchestrator: () => null,
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; } });
     vi.restoreAllMocks();
     expect(seen.length).toBeGreaterThan(0);
-    expect(plan(must(seen[0]), `%"stuck-sweep:unclaimed-obligation:stuck"%`)).toContain(INDEX);
+    expect(plan(must(seen[0]), { tag: "stuck-sweep:unclaimed-obligation:stuck" })).toContain("SEARCH queue_sweep_finding_links USING PRIMARY KEY (tag=?)");
   });
 
   it("finds a recovery tag the wake ladder appends to an existing row", () => {
