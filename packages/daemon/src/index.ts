@@ -207,9 +207,9 @@ export function startStuckSweepScheduler(deps: {
     running = true;
     // runStuckSweep never throws (failure is recorded loudly on the status surface);
     // the catch is the never-crash-the-daemon belt for the promise chain itself.
-    void runStuckSweep({ clock: systemClock, loopYield: nodeLoopYield, queueRepo, status, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => getDefaultOpenRigPath("hosts.yaml"), settings: openSettingsStore() }).catch((err: unknown) => {
+    void runStuckSweep({ clock: systemClock, loopYield: nodeLoopYield, queueRepo, status, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => getDefaultOpenRigPath("hosts.yaml"), settings: openSettingsStore() }).finally(() => { running = false; }).catch((err: unknown) => {
       console.error(`[stuck-sweep] scheduler error: ${err instanceof Error ? err.message : String(err)}`);
-    }).finally(() => { running = false; });
+    });
   };
   runOnce(); // boot sweep (fire-and-forget)
   return setInterval(runOnce, resolveStuckSweepIntervalSeconds(openSettingsStore()) * 1000);
