@@ -312,4 +312,3 @@ describe("what the stuck sweep reads in one turn of the daemon (workspaces-bh7w0
     expect(lines.filter((line) => line.includes(broken.qitemId))).toHaveLength(1);
   });
 });
-
