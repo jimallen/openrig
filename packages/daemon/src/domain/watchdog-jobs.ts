@@ -36,5 +36,6 @@ export interface WatchdogJobs {
   registeredAtOf(jobId: string): StoredTime | null;
   conditionReceiptOf(jobId: string): string | null;
   hasConditionReceipts(): boolean;
-  activePeriodicReminders(): { jobId: string; specYaml: string }[];
+  /** Active periodic reminders among the next `limit` jobs after a place in store order; `next` is null when there are no more jobs. */
+  activePeriodicReminders(page: { readonly after: number | null; readonly limit: number }): { readonly rows: readonly { jobId: string; specYaml: string }[]; readonly next: number | null };
 }

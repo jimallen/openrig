@@ -25,8 +25,8 @@ import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
 // legitimately wait and are never findings.
 
 import type { QueueTransitions } from "../queue-transition-log.js";
-import type { QueueItems } from "../queue-items.js";
-import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, type QueueItem, type QueueRepository } from "../queue-repository.js";
+import type { QueueItems, SweepPageRequest, SweepSelection } from "../queue-items.js";
+import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, overdueDeadlineMs, type QueueItem, type QueueRepository } from "../queue-repository.js";
 import { stalledPickupFinding } from "./queue-pickup.js";
 import { requireLoopYield, type LoopYield } from "../loop-yield.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
@@ -43,6 +43,8 @@ export const DEFAULT_STUCK_SWEEP_INTERVAL_SECONDS = 300;
 export const STUCK_SWEEP_UNCLAIMED_AGE_KEY = "queue.stuck_sweep_unclaimed_age_minutes";
 export const DEFAULT_STUCK_SWEEP_UNCLAIMED_AGE_MINUTES = 60;
 export const STUCK_SWEEP_CUSTODY_WINDOW_HOURS = 24;
+/** Rows one scan of the pass looks at in one turn of the daemon. */
+export const STUCK_SWEEP_PAGE_ROWS = 200;
 
 /** Stamp tag on every routed finding row: the sweep's self-exclusion mark. */
 export const STUCK_SWEEP_FINDING_TAG = "stuck-sweep-finding";
@@ -65,6 +67,9 @@ export type StuckFindingKind =
   | "undelivered-wake"
   | "unclaimed-obligation"
   | "dangling-closure";
+
+const STUCK_FINDING_KINDS: ReadonlySet<string> = new Set<StuckFindingKind>(["unconsumed-wait", "overdue-claim", "stalled-after-claim", "undelivered-wake", "unclaimed-obligation", "dangling-closure"]);
+const isStuckFindingKind = (kind: string | undefined): kind is StuckFindingKind => kind !== undefined && STUCK_FINDING_KINDS.has(kind);
 
 /** Idempotency key: one open finding row per (stuck row, finding kind). */
 export function findingDedupTag(kind: StuckFindingKind, qitemId: QitemId): string {
@@ -274,6 +279,8 @@ function lastTransitionLine(transitions: QueueTransitionReads, qitemId: QitemId)
   return row ? `${row.note ?? "(no note)"} at ${row.at.text}` : "(no transitions)";
 }
 
+type Judge = (qitemId: QitemId, at: Date) => Omit<Candidate, "kind"> | null;
+
 interface Candidate {
   kind: StuckFindingKind;
   row: QueueItem;
@@ -372,32 +379,35 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     const resolveOrch =
       deps.resolveOrchestrator ?? ((session: string) => deps.queueRepo.waitingRecoveryOwner.resolve(session));
     const isRegisteredHost = deps.isRegisteredHost ?? defaultIsRegisteredHost(log, deps.credentialFiles, deps.hostRegistryPath);
-    const candidates: Candidate[] = [];
+    const items = deps.queueRepo.itemReads;
+    const logged: Set<string> = new Set();
+    const logOnce = (line: string): void => {
+      if (logged.has(line)) return;
+      logged.add(line);
+      log(line);
+    };
 
-    // Half 1 — claimed-never-closed. The claimant holds the obligation; the finding
-    // routes to them.
     // OF-117: a row whose saved JSON columns are damaged is named and left out of THIS sweep (its tags, chain and questions
     // are what the routing and the finding rest on); it does not end the sweep for the rows beside it.
     // An unreadable row is also remembered: a row the sweep could not read is not a row that stopped being stuck, so its open
     // finding is left open below instead of being closed as "no longer detected".
     const unreadableIds: Set<string> = new Set();
-    const skipUnreadable = (row: { qitemId: QitemId; unreadable?: string[] }): boolean => {
-      if (!row.unreadable) return false;
-      unreadableIds.add(row.qitemId);
-      log(`[stuck-sweep] ${row.qitemId} skipped: its saved ${row.unreadable.join(", ")} is not readable JSON (repair or remove the row)`);
-      return true;
+    const nameUnreadable = (qitemId: QitemId, columns: readonly string[]): void => {
+      // A row is read again before a finding on it is filed or closed: it is named once in a pass.
+      if (unreadableIds.has(qitemId)) return;
+      unreadableIds.add(qitemId);
+      log(`[stuck-sweep] ${qitemId} skipped: its saved ${columns.join(", ")} is not readable JSON (repair or remove the row)`);
     };
     // Asked of the one destination resolver, so a real pane or a registered human of that name keeps its own class.
     const isLocalHumanInbox = (destination: string): boolean => deps.queueRepo.classifyDestinationOf(destination).class === "local-human-inbox";
     // The same for every loop below that reads a row by id (claimed, unclaimed, wait-notice, custody) and for the lookups that
     // read a related row: a damaged row is named and skipped (null), never a failed tick for every other row.
-    const readRow = (qitemId: QitemId) => {
+    const readRow = (qitemId: QitemId, at: Date) => {
       try {
-        return deps.queueRepo.getById(qitemId, now);
+        return deps.queueRepo.getById(qitemId, at);
       } catch (err) {
         if (!isUnreadableRowError(err)) throw err;
-        unreadableIds.add(qitemId);
-        log(`[stuck-sweep] ${qitemId} skipped: its saved ${err.columns.join(", ")} is not readable JSON (repair or remove the row)`);
+        nameUnreadable(qitemId, err.columns);
         return null;
       }
     };
@@ -406,148 +416,139 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         return deps.queueRepo.getById(qitemId) !== null;
       } catch (err) {
         if (!isUnreadableRowError(err)) throw err;
-        unreadableIds.add(qitemId);
-        log(`[stuck-sweep] ${qitemId} skipped: its saved ${err.columns.join(", ")} is not readable JSON (repair or remove the row)`);
+        nameUnreadable(qitemId, err.columns);
         return true;
       }
     };
-    for (const row of deps.queueRepo.findOverdue({ now: now.toISOString(), damage: "mark" })) {
-      await loopYield.yieldToLoop();
-      if (skipUnreadable(row)) continue;
-      if (isFindingRow(row)) continue;
-      candidates.push({
-        kind: "overdue-claim",
+
+    // Is this row stuck in this way at this moment? Each kind has one judge, and it reads everything the answer rests on: the row and its
+    // saved conditions, its history, its owner, its wake, its successors. The pass asks it when it finds the row, again in the same turn of the
+    // loop as the write that files a finding, and again before it closes one: other work runs between those moments (workspaces-bh7w0).
+    const stuckRow = (selection: SweepSelection, qitemId: QitemId, at: Date): QueueItem | null => {
+      if (!deps.queueRepo.itemReads.isSweepCandidate(selection, qitemId)) return null;
+      const row = readRow(qitemId, at);
+      return row === null || isFindingRow(row) ? null : row;
+    };
+
+    // Half 1 — claimed-never-closed. The claimant holds the obligation; the finding routes to them.
+    const judgeOverdue: Judge = (qitemId, at) => {
+      const row = stuckRow("overdue", qitemId, at);
+      if (row === null || overdueDeadlineMs(row.closureRequiredAt, at.getTime()) === null) return null;
+      return {
         row,
         route: row.destinationSession,
-        ageMinutes: minutesSince(row.closureRequiredAt ?? row.claimedAt, now),
+        ageMinutes: minutesSince(row.closureRequiredAt ?? row.claimedAt, at),
         evidenceMs: latestStoredMs(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at.text, row.closureRequiredAt, row.claimedAt),
         why: "claimed and past closure_required_at with no closure",
-      });
-      try {
-        deps.queueRepo.recordClosureOverdue(row.qitemId, { now: now.toISOString() });
-      } catch (err) {
-        log(`[stuck-sweep] failed to record closure-overdue for ${row.qitemId}: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
+      };
+    };
 
     // S04 seam — a claimed row with no later motion past the pickup threshold. The
-    // pickup module remains the ONE derivation rule; this loop only enumerates and routes.
-    const claimedRows = deps.queueRepo.itemReads.claimedSweepCandidates();
-    for (const qitem_id of claimedRows) {
-      await loopYield.yieldToLoop();
-      const row = readRow(qitem_id);
-      if (!row || isFindingRow(row)) continue;
-      const stalled = stalledPickupFinding(row);
-      if (!stalled) continue;
+    // pickup module remains the ONE derivation rule; this judge only asks it and routes.
+    const judgeStalled: Judge = (qitemId, at) => {
+      const row = stuckRow("claimed", qitemId, at);
+      const stalled = row && stalledPickupFinding(row);
+      if (!stalled) return null;
       // Keep this null arm for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row;
       // it is the first honest row-scoped writer, and wiring reopens only in that slice.
-      candidates.push({
-        kind: stalled.kind,
+      return {
         row,
         route: resolveOrch(stalled.target) ?? stalled.target,
-        ageMinutes: stalled.ageMinutes ?? minutesSince(row.claimedAt, now),
+        ageMinutes: stalled.ageMinutes ?? minutesSince(row.claimedAt, at),
         evidenceMs: stalled.anchorMs,
         why: stalled.evidence,
-      });
-    }
+      };
+    };
 
     // The timer delivered one transition-specific notice (or recorded a failed
     // attempt). This existing sweep owns its bounded recovery, not another full
     // packet or a parked-owner replay. A real owner response ends the occurrence.
-    const waitJobs = watchdogJobs.activePeriodicReminders();
-    for (const job of waitJobs) {
-      await loopYield.yieldToLoop();
-      const notice = queueWaitNotice(job.specYaml);
-      if (!notice || now.getTime() - Date.parse(notice.at) <= resolvePickupThresholdMinutes(settings) * 60_000) continue;
-      const binding = deps.queueRepo.wakeReads.newestArmedQitemForRef(job.jobId);
-      const row = binding ? readRow(binding) : null;
-      if (row?.state !== "blocked" || deps.queueRepo.getParkWakeStatus(row.qitemId)?.ref !== job.jobId) continue;
+    const judgeWait: Judge = (qitemId, at) => {
+      const row = readRow(qitemId, at);
+      const ref = row?.state === "blocked" ? deps.queueRepo.getParkWakeStatus(row.qitemId)?.ref : null;
+      if (!row || !ref || deps.queueRepo.wakeReads.newestArmedQitemForRef(ref) !== row.qitemId) return null;
+      const job = watchdogJobs.getById(ref);
+      const notice = job?.state === "active" && job.policy === "periodic-reminder" ? queueWaitNotice(job.specYaml) : null;
+      if (!notice || at.getTime() - Date.parse(notice.at) <= resolvePickupThresholdMinutes(settings) * 60_000) return null;
       const response = deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId);
       // workspaces-hxz2 S22: the response is a stored transition time, read through the mint. A response the mint cannot read is never
       // "after" the notice, so it does not consume it; the finding still surfaces.
       const responseMs = response ? storedInstantMs(response.at.text) : null;
-      if (responseMs !== null && responseMs > Date.parse(notice.at)) continue;
+      if (responseMs !== null && responseMs > Date.parse(notice.at)) return null;
       const ownerActivity = deps.queueRepo.ownerActivity(row.destinationSession);
-      if (ownerActivity?.activity === "working" && !ownerActivity.needsInput.count && notice.deliveryStatus === "ok") continue;
-      candidates.push({ kind: "unconsumed-wait", row, route: resolveOrch(row.destinationSession) ?? row.sourceSession,
-        ageMinutes: minutesSince(notice.at, now), evidenceMs: Number.isNaN(Date.parse(notice.at)) ? null : Date.parse(notice.at),
-        why: `wait notice delivery=${notice.deliveryStatus}; no later owner response; activity=${ownerActivity?.activity ?? "unknown"}; ${row.blockedOn === null ? "no exact blocker is recorded" : `inspect exact blocker ${row.blockedOn}`}` });
-    }
+      if (ownerActivity?.activity === "working" && !ownerActivity.needsInput.count && notice.deliveryStatus === "ok") return null;
+      return { row, route: resolveOrch(row.destinationSession) ?? row.sourceSession,
+        ageMinutes: minutesSince(notice.at, at), evidenceMs: Number.isNaN(Date.parse(notice.at)) ? null : Date.parse(notice.at),
+        why: `wait notice delivery=${notice.deliveryStatus}; no later owner response; activity=${ownerActivity?.activity ?? "unknown"}; ${row.blockedOn === null ? "no exact blocker is recorded" : `inspect exact blocker ${row.blockedOn}`}` };
+    };
 
     // Half 2 — sender-believed-delivered-never-woken. Nobody holds it (the wake failed),
     // so it routes to the destination's orchestrator when one is derivable. Rows with a
     // live S01 ladder are S01's territory; an exhausted ladder is the handback and lands
     // here exactly once (the dedup tag keeps it to one finding).
-    for (const row of deps.queueRepo.findUndelivered({ damage: "mark" })) {
-      await loopYield.yieldToLoop();
-      if (skipUnreadable(row)) continue;
-      if (isFindingRow(row)) continue;
-      if (hasLiveLadder(deps.queueRepo.transitionLog, row.qitemId)) continue;
+    const judgeUndelivered: Judge = (qitemId, at) => {
+      const row = stuckRow("undelivered", qitemId, at);
+      if (row === null || !deps.queueRepo.isUndelivered(row)) return null;
+      if (hasLiveLadder(deps.queueRepo.transitionLog, row.qitemId)) return null;
       // Jim's inbox is a held destination: an older row still carrying the pre-inbox "unroutable:" literal
       // is not undelivered, and a recovery item routed back to the same inbox is only noise.
-      if (isLocalHumanInbox(row.destinationSession)) continue;
-      candidates.push({
-        kind: "undelivered-wake",
+      if (isLocalHumanInbox(row.destinationSession)) return null;
+      return {
         row,
         route: resolveOrch(row.destinationSession) ?? row.destinationSession,
-        ageMinutes: minutesSince(row.tsCreated, now),
+        ageMinutes: minutesSince(row.tsCreated, at),
         evidenceMs: latestStoredMs(row.tsUpdated, row.lastNudgeAttempt),
         why: `wake failed (${row.lastNudgeResult ?? "failed"}) and nothing retried it`,
-      });
-    }
+      };
+    };
 
     // The A1 net — created-with-destination rows carrying real obligations, unclaimed past
     // the config-keyed age. Parks (state=blocked) legitimately wait and never appear here;
     // failed-nudge rows already surfaced in half 2; laddered rows are S01's.
-    const cutoff = new Date(now.getTime() - ageMinutes * 60_000).toISOString();
     // The SQL selects by state only and makes no time decision: the grace is the domain's, read from the Instants below. A time filter
     // in SQL would read the stored text by SQLite's rules, which accept spellings the mint rejects, so a row whose grace start mints to
     // null could be dropped before the null branch surfaces it (workspaces-j4r2: DDD Q001, then verify-qa F001).
-    const unclaimedRows = deps.queueRepo.itemReads.unclaimedSweepCandidates();
-    for (const qitem_id of unclaimedRows) {
-      await loopYield.yieldToLoop();
-      const row = readRow(qitem_id);
-      if (!row || isFindingRow(row)) continue;
+    const judgeUnclaimed: Judge = (qitemId, at) => {
+      const row = stuckRow("unclaimed", qitemId, at);
+      if (row === null) return null;
+      const cutoff = new Date(at.getTime() - ageMinutes * 60_000).toISOString();
       // A creation inside its grace is never a finding, whatever its grace start says (the clock may have moved back between creation
       // and a hand-back). Only a creation the mint reads goes this way; one it cannot read goes on to the decision below
       // (workspaces-j4r2: verify-qa F002, CoS ruling).
       const createdAt = storedTimeOf(row.tsCreated).at;
-      if (createdAt !== null && Date.parse(createdAt) > Date.parse(cutoff)) continue;
+      if (createdAt !== null && Date.parse(createdAt) > Date.parse(cutoff)) return null;
       // The grace decision reads the Instant of the stored time (workspaces-j4r2), never its text.
       const graceStart = actionableSince(deps.queueRepo.transitionLog, row.qitemId, storedTimeOf(row.tsCreated));
       const actionableAt = graceStart.at;
-      if (actionableAt !== null && Date.parse(actionableAt) > Date.parse(cutoff)) continue;
-      if (hasLiveLadder(deps.queueRepo.transitionLog, row.qitemId)) continue;
+      if (actionableAt !== null && Date.parse(actionableAt) > Date.parse(cutoff)) return null;
+      if (hasLiveLadder(deps.queueRepo.transitionLog, row.qitemId)) return null;
       // #514 — an ask already posted to its registered human in the current delivery episode waits on
       // that human; it is not stuck, and a finding would post the human again. Unposted, failed,
       // legacy and non-human rows keep this net.
-      if (deps.queueRepo.humanNotificationPostedThisEpisode(row.qitemId)) continue;
+      if (deps.queueRepo.humanNotificationPostedThisEpisode(row.qitemId)) return null;
       // Jim's inbox: an item waiting on the operator is not stuck; `rig health` flags it after 24 h (rsi/human-inbox-waiting-health.ts).
-      if (isLocalHumanInbox(row.destinationSession)) continue;
+      if (isLocalHumanInbox(row.destinationSession)) return null;
       if (actionableAt === null) {
         // A grace start no reading can parse (CoS ruling, workspaces-j4r2): the sweep cannot judge the grace, and failing closed
         // means telling someone, so the row is surfaced with a reason that names the stored text. Its age is from its creation
         // when that reads; the watermark is its last update, so a closed finding reopens only after the row changes.
         const created = storedTimeOf(row.tsCreated).at;
-        candidates.push({
-          kind: "unclaimed-obligation",
+        return {
           row,
           route: resolveOrch(row.destinationSession) ?? row.destinationSession,
-          ageMinutes: minutesSince(created, now),
+          ageMinutes: minutesSince(created, at),
           evidenceMs: latestStoredMs(row.tsUpdated),
           why: `actionable with a destination and unclaimed; its grace start ${JSON.stringify(graceStart.text)} is unparseable, so the sweep cannot judge its grace (threshold ${String(ageMinutes)} min); repair the stored time`,
-        });
-        continue;
+        };
       }
-      candidates.push({
-        kind: "unclaimed-obligation",
+      return {
         row,
         route: resolveOrch(row.destinationSession) ?? row.destinationSession,
-        ageMinutes: minutesSince(actionableAt, now),
+        ageMinutes: minutesSince(actionableAt, at),
         evidenceMs: storedInstantMs(actionableAt),
-        why: `actionable with a destination and unclaimed for ${String(minutesSince(actionableAt, now))} min (threshold ${String(ageMinutes)})`,
-      });
-    }
+        why: `actionable with a destination and unclaimed for ${String(minutesSince(actionableAt, at))} min (threshold ${String(ageMinutes)})`,
+      };
+    };
 
     // The custody class — a terminal row whose closure names one or more successor
     // qitems or seat-address targets (closure_reason = 'handed_off_to'). A local miss is
@@ -571,39 +572,12 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // owner, so skip only recorded handoffs whose current target still matches (#341).
     // Closures outside the recent 24-hour window without open findings are skipped so upgrading
     // a real queue history does not raise a flood of historical findings.
-    const custodyHours = deps.custodyWindowHours ?? STUCK_SWEEP_CUSTODY_WINDOW_HOURS;
-    const custodyCutoffMs = now.getTime() - custodyHours * 3_600_000;
-    // workspaces-8vpk S14: the SQL bound is the cutoff's UTC date, a prefix that sorts at or before both stored forms of every time on
-    // or after that day (SQLite's "YYYY-MM-DD HH:MM:SS" sorts before ISO's "YYYY-MM-DDT..."), so the index still bounds the scan;
-    // the window itself is decided below on the Instant. A time the mint cannot read is not inside the window.
-    const custodyBoundDay = new Date(custodyCutoffMs).toISOString().slice(0, 10);
-    const openDanglingIds: QitemId[] = [];
-    const danglingPrefix = "stuck-sweep:dangling-closure:";
-    for (const tags of deps.queueRepo.itemReads.openDanglingSweepTagTexts(danglingPrefix)) {
-      try {
-        for (const tag of JSON.parse(tags) as string[]) {
-          if (tag.startsWith(danglingPrefix)) {
-            openDanglingIds.push(mintQitemId(tag.slice(danglingPrefix.length)));
-          }
-        }
-      } catch {
-        // Skip malformed tags
-      }
-    }
-    // Bound candidates before checking state; the adapter preserves the indexed day bound and retained-ID union.
-    const custodyRows = deps.queueRepo.itemReads.custodySweepCandidates(custodyBoundDay, openDanglingIds);
-    const custodyIds: Set<QitemId> = new Set();
-    for (const c of custodyRows) {
-      const updated = storedInstantMs(c.updatedAt.text);
-      if (c.dangling || (updated !== null && updated >= custodyCutoffMs)) custodyIds.add(c.qitemId);
-    }
-    for (const qitem_id of custodyIds) {
-      await loopYield.yieldToLoop();
-      const row = readRow(qitem_id);
-      if (!row || isFindingRow(row)) continue;
+    const judgeCustody: Judge = (qitemId, at) => {
+      const row = stuckRow("custody", qitemId, at);
+      if (row === null) return null;
       // Local recorded targets were filtered in SQL; remote keys use the same
       // derivation as the cross-host close, without reading successor history.
-      if (row.state === "handed-off" && matchesRecordedHandoffTarget(row.qitemId, row.handedOffTo, row.closureTarget)) continue;
+      if (row.state === "handed-off" && matchesRecordedHandoffTarget(row.qitemId, row.handedOffTo, row.closureTarget)) return null;
       const targets = (row.closureTarget ?? row.handedOffTo ?? "")
         .split(",")
         .map((target) => target.trim())
@@ -633,25 +607,111 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         for (const id of unreadableSeatTargetSuccessors(deps.queueRepo.itemReads, row.qitemId, target)) unreadableSuccessors.add(id);
         return true;
       });
-      if (verificationTargets.length === 0) continue;
+      if (verificationTargets.length === 0) return null;
       const unreadableNote = unreadableSuccessors.size > 0
         ? ` (candidate successor row${unreadableSuccessors.size === 1 ? "" : "s"} ${namedRows([...unreadableSuccessors])} could not be read: saved chain_of_record is not JSON)`
         : "";
-      if (unreadableNote) log(`[stuck-sweep] ${row.qitemId}: successor check inconclusive${unreadableNote}; repair or remove the row`);
-      candidates.push({
-        kind: "dangling-closure",
+      if (unreadableNote) logOnce(`[stuck-sweep] ${row.qitemId}: successor check inconclusive${unreadableNote}; repair or remove the row`);
+      return {
         row,
         route: row.destinationSession,
-        ageMinutes: minutesSince(row.tsUpdated, now),
+        ageMinutes: minutesSince(row.tsUpdated, at),
         evidenceMs: latestStoredMs(row.tsUpdated),
         why: `closed (${row.closureReason ?? "?"}) with successor custody that this local store cannot fully verify${unreadableNote}`,
         verificationTargets,
-      });
+      };
+    };
+
+    const judges: Record<StuckFindingKind, Judge> = {
+      "overdue-claim": judgeOverdue, "stalled-after-claim": judgeStalled, "unconsumed-wait": judgeWait,
+      "undelivered-wake": judgeUndelivered, "unclaimed-obligation": judgeUnclaimed, "dangling-closure": judgeCustody,
+    };
+
+    // What the pass found, a row once: the ways it is stuck, in the order the halves below look for them.
+    const found: Map<QitemId, { row: QueueItem; kinds: StuckFindingKind[] }> = new Map();
+    const detect = (kind: StuckFindingKind, qitemId: QitemId): boolean => {
+      const candidate = judges[kind](qitemId, now);
+      if (candidate === null) return false;
+      found.set(qitemId, { row: candidate.row, kinds: [...(found.get(qitemId)?.kinds ?? []), kind] });
+      return true;
+    };
+    /** Every row of a scan, a bounded page at a time. The daemon gets its turn before each page. */
+    async function* rowsOf<T, C>(read: (page: { after: C | null; limit: number }) => { readonly rows: readonly T[]; readonly next: C | null }): AsyncGenerator<T, void, undefined> {
+      let after: C | null = null;
+      do {
+        await loopYield.yieldToLoop();
+        const page: { readonly rows: readonly T[]; readonly next: C | null } = read({ after, limit: STUCK_SWEEP_PAGE_ROWS });
+        yield* page.rows;
+        after = page.next;
+      } while (after !== null);
+    }
+    const detectEach = async (kind: StuckFindingKind, ids: Iterable<QitemId> | AsyncIterable<QitemId>): Promise<void> => {
+      for await (const qitemId of ids) {
+        await loopYield.yieldToLoop();
+        detect(kind, qitemId);
+      }
+    };
+
+    // Earliest deadline first. Only the ids and deadlines are kept here; each row is read in its own turn.
+    const overdue: { qitemId: QitemId; due: number }[] = [];
+    for await (const { qitemId, closureRequiredAt } of rowsOf((page: SweepPageRequest) => items.overdueSweepCandidates(page))) {
+      const due = overdueDeadlineMs(closureRequiredAt.text, now.getTime());
+      if (due !== null) overdue.push({ qitemId, due });
+    }
+    for (const { qitemId } of overdue.sort((a, b) => a.due - b.due)) {
+      await loopYield.yieldToLoop();
+      if (!detect("overdue-claim", qitemId)) continue;
+      try {
+        deps.queueRepo.recordClosureOverdue(qitemId, { now: now.toISOString() });
+      } catch (err) {
+        log(`[stuck-sweep] failed to record closure-overdue for ${qitemId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
 
-    const destTargets = deps.queueRepo.destinationTargetsByIds(candidates.map((c) => c.row.qitemId));
+    await detectEach("stalled-after-claim", rowsOf((page: SweepPageRequest) => items.claimedSweepCandidates(page)));
+
+    for await (const job of rowsOf((page: { after: number | null; limit: number }) => watchdogJobs.activePeriodicReminders(page))) {
+      await loopYield.yieldToLoop();
+      const waiting = queueWaitNotice(job.specYaml) ? deps.queueRepo.wakeReads.newestArmedQitemForRef(job.jobId) : null;
+      if (waiting) detect("unconsumed-wait", waiting);
+    }
+
+    // Oldest first, a creation time that cannot be read last.
+    const undelivered: { qitemId: QitemId; created: number }[] = [];
+    for await (const { qitemId, createdAt } of rowsOf((page: SweepPageRequest) => items.undeliveredSweepCandidates(page))) undelivered.push({ qitemId, created: storedInstantMs(createdAt.text) ?? Number.POSITIVE_INFINITY });
+    undelivered.sort((a, b) => (a.created === b.created ? (a.qitemId < b.qitemId ? -1 : 1) : a.created - b.created));
+    await detectEach("undelivered-wake", undelivered.map(({ qitemId }) => qitemId));
+
+    await detectEach("unclaimed-obligation", rowsOf((page: SweepPageRequest) => items.unclaimedSweepCandidates(page)));
+
+    const custodyHours = deps.custodyWindowHours ?? STUCK_SWEEP_CUSTODY_WINDOW_HOURS;
+    const custodyCutoffMs = now.getTime() - custodyHours * 3_600_000;
+    // workspaces-8vpk S14: the SQL bound is the cutoff's UTC date, a prefix that sorts at or before both stored forms of every time on
+    // or after that day (SQLite's "YYYY-MM-DD HH:MM:SS" sorts before ISO's "YYYY-MM-DDT..."), so the index still bounds the scan;
+    // the window itself is decided below on the Instant. A time the mint cannot read is not inside the window.
+    const custodyBoundDay = new Date(custodyCutoffMs).toISOString().slice(0, 10);
+    const custodyIds: Set<QitemId> = new Set();
+    for await (const c of rowsOf((page: SweepPageRequest) => items.custodySweepCandidates(custodyBoundDay, page))) {
+      const updated = storedInstantMs(c.updatedAt.text);
+      if (updated !== null && updated >= custodyCutoffMs) custodyIds.add(c.qitemId);
+    }
+    // A row with an open finding stays in scope whatever its age.
+    const danglingPrefix = "stuck-sweep:dangling-closure:";
+    for await (const tags of rowsOf((page: SweepPageRequest) => items.openDanglingSweepTagTexts(danglingPrefix, page))) {
+      try {
+        for (const tag of JSON.parse(tags) as string[]) {
+          if (tag.startsWith(danglingPrefix)) {
+            custodyIds.add(mintQitemId(tag.slice(danglingPrefix.length)));
+          }
+        }
+      } catch {
+        // Skip malformed tags
+      }
+    }
+    await detectEach("dangling-closure", custodyIds);
+
     const rowDestStatus = (row: QueueItem): DestinationNodeStatus => {
-      const target = destTargets.get(row.qitemId) ?? deps.queueRepo.destinationTargetOf(row.qitemId);
+      const target = deps.queueRepo.destinationTargetOf(row.qitemId);
       return deps.seatDirectory
         ? classifyDestinationNodeViaDirectory(deps.seatDirectory, row.destinationSession, target)
         : deps.queueRepo.classifyDestinationTarget(row.destinationSession, target);
@@ -677,13 +737,26 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // new one is created durable + waking (the create path's default nudge).
     const findings: StuckSweepFindingAction[] = [];
     const liveDedupTags: Set<string> = new Set();
-    for (const rawCandidate of [...new Map(candidates.map(c => [c.row.qitemId, c])).values()]) {
+    const stillStuck: Set<string> = new Set();
+    for (const [qitemId, { row: foundRow, kinds }] of found) {
       await loopYield.yieldToLoop();
-      const c = applyPriorSeatRouting(rawCandidate);
+      // Other work ran since the pass found this row. Its last kind that still holds now is the one to file, and from here to the write of
+      // the finding nothing awaits: create commits before its first await, so no transition can come between the judgement and the write.
+      const at = new Date(deps.clock.now());
+      let current: Candidate | null = null;
+      for (const kind of [...kinds].reverse()) {
+        const judged = judges[kind](qitemId, at);
+        if (judged === null) continue;
+        current = { kind, ...judged };
+        break;
+      }
+      if (current === null) continue;
+      stillStuck.add(qitemId);
+      const c = applyPriorSeatRouting(current);
       const dedupTag = findingDedupTag(c.kind, c.row.qitemId);
       const shared = findQueueRecovery(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, c.row.qitemId);
       if (shared) {
-        const sharedRow = readRow(shared.qitemId);
+        const sharedRow = readRow(shared.qitemId, at);
         for (const tag of sharedRow?.tags ?? []) if (tag.startsWith("stuck-sweep:")) liveDedupTags.add(tag);
         // OF-159: a shared recovery that cannot be read (readRow named it) was not refreshed: nothing about it was read or written.
         // It is reported as `unreadable`, still holding the original, rather than labelled with an action that did not happen.
@@ -697,9 +770,8 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         // Age is derived at read time; an unchanged scan is not a transition.
         findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: existing.qitemId, action: "refreshed" });
       } else if (!existing || evidenceIsNewer(c.evidenceMs, existing.updatedAt.text)) {
-        // Other work ran since the pass read this row: a row that moved is the next pass's to judge.
-        const current = readRow(c.row.qitemId);
-        if (current === null || !holdsSameObligation(c.row, current)) continue;
+        // Still stuck, but under another holder, claim, closure or wake: a new obligation, which the next pass finds for itself.
+        if (!holdsSameObligation(foundRow, c.row)) continue;
         const created = await deps.queueRepo.create({
           qitemId: recoveryId(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, c.row.qitemId),
           // The detector is machinery, not a seat: the obligation's own creator is the
@@ -725,10 +797,10 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // with its reason — the sweep cleans up after itself, no human unwind. Each close is
     // isolated so one failing finding never aborts remaining closures; failures are still
     // reported loudly on the tick outcome and status surface (workspaces-ldf4.5 F3).
-    const openFindings = deps.queueRepo.itemReads.openSweepFindings(STUCK_SWEEP_FINDING_TAG);
     const resolutionErrors: string[] = [];
-    for (const f of openFindings) {
+    for await (const f of rowsOf((page: SweepPageRequest) => items.openSweepFindings(STUCK_SWEEP_FINDING_TAG, page))) {
       await loopYield.yieldToLoop();
+      if (!items.isSweepCandidate("open", f.qitemId)) continue; // its owner closed it since this scan read it
       let tags: string[] = [];
       try {
         tags = JSON.parse(f.tags) as string[];
@@ -743,6 +815,9 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       const dedupTag = tags.find((t) => typeof t === "string" && t.startsWith("stuck-sweep:"));
       if (!dedupTag || liveDedupTags.has(dedupTag)) continue;
       const [, kind, stuckId] = (/^stuck-sweep:([a-z-]+):(.+)$/.exec(dedupTag)) ?? [];
+      // Not found by this pass is not the same as not stuck: the row may have become stuck, or may have been changing, after the scan passed it.
+      // So it is judged now. A row filed above under another kind keeps only that finding.
+      if (isStuckFindingKind(kind) && stuckId && !stillStuck.has(stuckId) && judges[kind](mintQitemId(stuckId), new Date(deps.clock.now())) !== null) continue;
       if (stuckId && unreadableIds.has(stuckId)) continue; // not detected because unreadable: the finding stays open
       try {
         deps.queueRepo.update({

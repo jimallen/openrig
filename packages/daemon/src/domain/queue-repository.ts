@@ -552,7 +552,7 @@ function legacyClaimSinceInstant(text: string): Instant | null {
 }
 
 /** A stored closure deadline at or before `cutoffMs`, as its moment in ms; null when it is later or unreadable, so it is never judged overdue (workspaces-8vpk S1, S2). */
-function overdueDeadlineMs(closureRequiredAt: string | null | undefined, cutoffMs: number): number | null {
+export function overdueDeadlineMs(closureRequiredAt: string | null | undefined, cutoffMs: number): number | null {
   const due = storedInstantMs(closureRequiredAt);
   return due !== null && due <= cutoffMs ? due : null;
 }
@@ -798,7 +798,7 @@ export class QueueRepository {
   /** Narrow queue item reads for route compositions; backed by this repository's guarded connection. */
   /** Narrow wake-aggregate writes on this repository's guarded connection. */
   readonly itemWrites: Pick<QueueItems, "replaceWakeAggregateTags">;
-  readonly itemReads: Pick<QueueItems, "historicalStuckExceptionOf" | "workflowExceptionObligationCandidates" | "workflowStuckExceptionCandidates" | "workflowFailureExceptionIds" | "activeIdsForDestinations" | "hasSweepSeatSuccessor" | "unreadableSweepSeatSuccessors" | "sweepFindingByDedupTag" | "openSweepFindings" | "claimedSweepCandidates" | "unclaimedSweepCandidates" | "openDanglingSweepTagTexts" | "custodySweepCandidates" | "damagedTaggedItems" | "currentInProgressForSessions" | "assertStoreQueryable" | "openDependentsOf" | "activeIdsNewestFirst" | "parkedOwnerWakeFailureCandidates" | "pendingHandedOffWakeCandidates" | "wakeBackstopItemOf" | "recoveryDispositionOf" | "isRetiredPromptRecovery" | "promptRefusalCandidates" | "hasClosedPromptDisposition" | "openPromptAggregateIds" | "usageLimitBlockerId" | "openWakeEscalationAggregates" | "openWakeEscalationCount" | "openWakeEscalationId" | "recoveryCandidatesOf" | "failedWakeAttemptOf">;
+  readonly itemReads: Pick<QueueItems, "historicalStuckExceptionOf" | "workflowExceptionObligationCandidates" | "workflowStuckExceptionCandidates" | "workflowFailureExceptionIds" | "activeIdsForDestinations" | "hasSweepSeatSuccessor" | "unreadableSweepSeatSuccessors" | "sweepFindingByDedupTag" | "openSweepFindings" | "overdueSweepCandidates" | "claimedSweepCandidates" | "undeliveredSweepCandidates" | "unclaimedSweepCandidates" | "isSweepCandidate" | "openDanglingSweepTagTexts" | "custodySweepCandidates" | "damagedTaggedItems" | "currentInProgressForSessions" | "assertStoreQueryable" | "openDependentsOf" | "activeIdsNewestFirst" | "parkedOwnerWakeFailureCandidates" | "pendingHandedOffWakeCandidates" | "wakeBackstopItemOf" | "recoveryDispositionOf" | "isRetiredPromptRecovery" | "promptRefusalCandidates" | "hasClosedPromptDisposition" | "openPromptAggregateIds" | "usageLimitBlockerId" | "openWakeEscalationAggregates" | "openWakeEscalationCount" | "openWakeEscalationId" | "recoveryCandidatesOf" | "failedWakeAttemptOf">;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
   private readonly loadHumanRegistryFn: () => LoadResult;
   private readonly settings: SettingsReader;
@@ -3944,47 +3944,49 @@ export class QueueRepository {
     const reads = this.listingReads();
     for (const r of rows) {
       const item = this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse", reads);
-      const ledger = this.deliveryOutcomeFor(item.qitemId);
-      if (ledger?.outcome === "posted") continue; // the receipt wins, always
-      if (ledger?.outcome === "transport-failed") {
-        out.push({
-          ...item,
-          deliveryOutcome: "transport-failed",
-          deliveryFailureClass: "transport-failed",
-          deliveryFailureDetail: ledger.detail,
-        });
-      } else if (ledger?.outcome === "never-posted") {
-        out.push({
-          ...item,
-          deliveryOutcome: "never-posted",
-          deliveryFailureClass: "never-posted",
-          deliveryFailureDetail: ledger.detail,
-        });
-      } else {
-        // No ledger verdict: only the legacy pending failed/unroutable class is
-        // undelivered. An active non-human row can still have an old OWNER
-        // transition; that historical episode is not a current obligation.
-        const lastNudge = item.lastNudgeResult ?? "";
-        if (item.state === "pending" && (lastNudge.startsWith("failed:") || lastNudge.startsWith("unroutable:"))) {
-          // The operator's local inbox is a held destination (z7): a row written before the inbox existed still carries
-          // the old "unroutable:" literal, but the queue row is its delivery. Held whatever the legacy result text says
-          // (failed: or unroutable:), the same as the stuck sweep. Asked of the one resolver, so a real pane or a
-          // registered human of that name keeps its own class and its failure stays listed.
-          const destination = item.destinationSession;
-          let held = inboxByDestination.get(destination);
-          if (held === undefined) {
-            held = this.classifyDestinationOf(destination).class === "local-human-inbox";
-            inboxByDestination.set(destination, held);
-          }
-          // workspaces-tb12y: a pane-bound strand carries the class stored when its failure was written; the public item
-          // shape is otherwise unchanged (a row with no stored class gains no field).
-          if (!held) out.push(r.lastNudgeFailureClass === null ? item : { ...item, deliveryFailureClass: r.lastNudgeFailureClass });
+      const failure = this.undeliveredFailure(item, r.lastNudgeFailureClass, (destination) => {
+        let held = inboxByDestination.get(destination);
+        if (held === undefined) {
+          held = this.isLocalHumanInbox(destination);
+          inboxByDestination.set(destination, held);
         }
-      }
+        return held;
+      });
+      if (failure !== null) out.push({ ...item, ...failure });
       if (opts?.limit !== undefined && out.length >= opts.limit) break;
     }
     return opts?.compact ? out.map(compactRow) : out;
   }
+
+  /** What findUndelivered adds to a row it lists; null when the row is delivered, or not known to be undelivered. */
+  private undeliveredFailure(item: QueueItem, storedClass: string | null | undefined, isHeld: (destination: string) => boolean): Partial<QueueItem> | null {
+    const ledger = this.deliveryOutcomeFor(item.qitemId);
+    if (ledger?.outcome === "posted") return null; // the receipt wins, always
+    if (ledger) return { deliveryOutcome: ledger.outcome, deliveryFailureClass: ledger.outcome, deliveryFailureDetail: ledger.detail };
+    // No ledger verdict: only the legacy pending failed/unroutable class is
+    // undelivered. An active non-human row can still have an old OWNER
+    // transition; that historical episode is not a current obligation.
+    const lastNudge = item.lastNudgeResult ?? "";
+    if (item.state !== "pending" || !(lastNudge.startsWith("failed:") || lastNudge.startsWith("unroutable:"))) return null;
+    // The operator's local inbox is a held destination (z7): a row written before the inbox existed still carries
+    // the old "unroutable:" literal, but the queue row is its delivery. Held whatever the legacy result text says
+    // (failed: or unroutable:), the same as the stuck sweep. Asked of the one resolver, so a real pane or a
+    // registered human of that name keeps its own class and its failure stays listed.
+    if (isHeld(item.destinationSession)) return null;
+    // workspaces-tb12y: a pane-bound strand carries the class stored when its failure was written; the public item
+    // shape is otherwise unchanged (a row with no stored class gains no field).
+    return storedClass === null || storedClass === undefined ? {} : { deliveryFailureClass: storedClass };
+  }
+
+  /** Whether findUndelivered would list this row, once its saved conditions hold (isSweepCandidate "undelivered"). */
+  isUndelivered(item: QueueItem): boolean {
+    return this.undeliveredFailure(item, null, (destination) => this.isLocalHumanInbox(destination)) !== null;
+  }
+
+  private isLocalHumanInbox(destination: string): boolean {
+    return this.classifyDestinationOf(destination).class === "local-human-inbox";
+  }
+
 
   /** OPR.0.5.6.14 — the one destination-classification seam, as the wake path consults it.
    *  Public for the single-row read route; getById itself stays free of topology reads. */

@@ -7,7 +7,7 @@ import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import { classifyDestinationNode, isPriorNodeDestination } from "../domain/queue/queue-destination-node.js";
 import type { SeatDirectory } from "../domain/seat-messaging/pump-ports.js";
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
-import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenObligation, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, OverdueSweepCandidate, UndeliveredSweepCandidate, SweepPage, SweepPageRequest, SweepSelection, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenObligation, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, timeTextOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { createSqlitePriorNodeFilter, decodeQueueDestinationTarget } from "./sqlite-queue-destination-node.js";
@@ -109,6 +109,19 @@ function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): Que
 type LifecyclePacketRow = Record<string, unknown> & Partial<Record<
   "destination_session" | "state" | "blocked_on" | "summary" | "evidence_ref", unknown
 >>;
+
+/** The columns the scans of the stuck sweep read, as their conditions leave them; each scan names the ones it needs. */
+interface SweepScanRow { qitem_id: string; source_session: string; tags: string; closure_required_at: string; ts_created: string }
+
+// The saved conditions of the scans of the stuck sweep, without their states. A scan asks them of each row it looks at; isSweepCandidate asks them of one row.
+const IN_PROGRESS = ["in-progress"] as const;
+const PENDING = ["pending"] as const;
+const OPEN_SWEEP_STATES = ["pending", "in-progress", "blocked"] as const;
+const OVERDUE_CONDITION = "closure_required_at IS NOT NULL";
+const CLAIMED_CONDITION = "claimed_at IS NOT NULL";
+const UNCLAIMED_CONDITION = "claimed_at IS NULL AND destination_session IS NOT NULL AND destination_session != '' AND (last_nudge_result IS NULL OR last_nudge_result NOT LIKE 'failed:%')";
+const CUSTODY_CONDITION = "(state IN ('done', 'canceled') OR (state = 'handed-off' AND (handed_off_to IS NULL OR closure_target IS NOT handed_off_to))) AND (closure_target LIKE 'qitem-%' OR closure_reason = 'handed_off_to')";
+
 
 export class SqliteQueueItems implements QueueItems {
   private readonly db: Database.Database;
@@ -248,13 +261,19 @@ export class SqliteQueueItems implements QueueItems {
     return rows.map(row => queueListRecord(row, projection));
   }
 
-  undeliveredCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[] {
+  /** An active row that failed its wake, or that has a delivery history. */
+  private undeliveredCondition(): string {
     const ownerEpisode = this.ownerNotificationEpisodes
       ? `EXISTS (SELECT 1 FROM queue_transitions owner_episode WHERE owner_episode.qitem_id = queue_items.qitem_id AND owner_episode.owner_notification_level IS NOT NULL)`
       : "0";
-    const conditions = ["state IN ('pending', 'in-progress', 'blocked')", `((state = 'pending' AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'unroutable:%' OR last_nudge_result LIKE 'gateway-owned%'))
+    return `((state = 'pending' AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'unroutable:%' OR last_nudge_result LIKE 'gateway-owned%'))
       OR ${ownerEpisode} OR EXISTS (SELECT 1 FROM queue_transitions receipt WHERE receipt.qitem_id = queue_items.qitem_id
-        AND (receipt.transition_note LIKE 'slack-owner-notification-posted %' OR receipt.transition_note LIKE 'slack-owner-notification-transport-failed %')))`];
+        AND (receipt.transition_note LIKE 'slack-owner-notification-posted %' OR receipt.transition_note LIKE 'slack-owner-notification-transport-failed %')))`;
+  }
+
+
+  undeliveredCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[] {
+    const conditions = ["state IN ('pending', 'in-progress', 'blocked')", this.undeliveredCondition()];
     const params: string[] = [];
     if (rig) {
       const escaped = rig.replace(/%/g, "\\%").replace(/_/g, "\\_");
@@ -1048,50 +1067,68 @@ export class SqliteQueueItems implements QueueItems {
     return row ? { qitemId: mintQitemId(row.qitem_id), state: row.state, updatedAt: storedTimeOf(row.ts_updated) } : null;
   }
 
-  openSweepFindings(findingTag: string): OpenSweepFinding[] {
-    const rows = this.db.prepare(`SELECT qitem_id, source_session, tags FROM queue_items
-          WHERE state IN ('pending', 'in-progress', 'blocked') AND tags LIKE ?`)
-      .all(`%"${findingTag}"%`) as { qitem_id: string; source_session: string; tags: string }[];
-    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, tags: row.tags }));
+  /** One page of a sweep scan over rows by state: up to limit rows of one state in store order, each saying whether it meets the condition. */
+  private sweepPage<C extends keyof SweepScanRow, T>(states: readonly string[], columns: readonly C[], condition: string, params: readonly string[], page: SweepPageRequest, read: (row: Pick<SweepScanRow, C>) => T): SweepPage<T> {
+    const at = page.after ?? { state: 0, position: 0 };
+    const rows = this.db.prepare(`SELECT rowid AS position, ${columns.join(", ")}, (${condition}) AS selected FROM queue_items WHERE state = ? AND rowid > ? ORDER BY rowid LIMIT ?`)
+      .all(...params, states[at.state], at.position, page.limit) as (Pick<SweepScanRow, C> & { position: number; selected: number | null })[];
+    const last = rows.at(-1);
+    const next = last !== undefined && rows.length === page.limit ? { state: at.state, position: last.position }
+      : at.state + 1 < states.length ? { state: at.state + 1, position: 0 } : null;
+    return { rows: rows.filter((row) => row.selected === 1).map(read), next };
   }
 
-  claimedSweepCandidates(): QitemId[] {
-    const rows = this.db.prepare("SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_at IS NOT NULL")
-      .all() as { qitem_id: string }[];
-    return rows.map(row => mintQitemId(row.qitem_id));
+  openSweepFindings(findingTag: string, page: SweepPageRequest): SweepPage<OpenSweepFinding> {
+    return this.sweepPage(OPEN_SWEEP_STATES, ["qitem_id", "source_session", "tags"], "tags LIKE ?", [`%"${findingTag}"%`], page,
+      (row) => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, tags: row.tags }));
   }
 
-  unclaimedSweepCandidates(): QitemId[] {
-    const rows = this.db.prepare(`SELECT qitem_id FROM queue_items
-          WHERE state = 'pending'
-            AND claimed_at IS NULL
-            AND destination_session IS NOT NULL AND destination_session != ''
-            AND (last_nudge_result IS NULL OR last_nudge_result NOT LIKE 'failed:%')`)
-      .all() as { qitem_id: string }[];
-    return rows.map(row => mintQitemId(row.qitem_id));
+  overdueSweepCandidates(page: SweepPageRequest): SweepPage<OverdueSweepCandidate> {
+    return this.sweepPage(IN_PROGRESS, ["qitem_id", "closure_required_at"], OVERDUE_CONDITION, [], page,
+      (row) => ({ qitemId: mintQitemId(row.qitem_id), closureRequiredAt: storedTimeOf(row.closure_required_at) }));
   }
 
-  openDanglingSweepTagTexts(prefix: string): string[] {
-    const rows = this.db.prepare(`SELECT tags FROM queue_items WHERE state IN ('pending', 'in-progress', 'blocked') AND tags LIKE ?`)
-      .all(`%"${prefix}%`) as { tags: string }[];
-    return rows.map(row => row.tags);
+  claimedSweepCandidates(page: SweepPageRequest): SweepPage<QitemId> {
+    return this.sweepPage(IN_PROGRESS, ["qitem_id"], CLAIMED_CONDITION, [], page, (row) => mintQitemId(row.qitem_id));
   }
 
-  custodySweepCandidates(boundDay: string, openIds: readonly QitemId[]): CustodySweepCandidate[] {
-    const rows = this.db.prepare(`WITH custody_candidates AS MATERIALIZED (
-           SELECT qitem_id, state, handed_off_to, closure_target, closure_reason, ts_updated, 0 AS dangling
-             FROM queue_items WHERE ts_updated >= ?
-           UNION
-           SELECT qitem_id, state, handed_off_to, closure_target, closure_reason, ts_updated, 1 AS dangling
-             FROM queue_items WHERE qitem_id IN (SELECT value FROM json_each(?))
-         )
-         SELECT q.qitem_id, q.ts_updated, q.dangling FROM custody_candidates q
-          WHERE (q.state IN ('done', 'canceled') OR (q.state = 'handed-off'
-            AND (q.handed_off_to IS NULL OR q.closure_target IS NOT q.handed_off_to)))
-            AND (q.closure_target LIKE 'qitem-%' OR q.closure_reason = 'handed_off_to')`)
-      .all(boundDay, JSON.stringify(openIds)) as { qitem_id: string; ts_updated: string; dangling: number }[];
-    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), updatedAt: storedTimeOf(row.ts_updated), dangling: row.dangling === 1 }));
+
+  undeliveredSweepCandidates(page: SweepPageRequest): SweepPage<UndeliveredSweepCandidate> {
+    return this.sweepPage(OPEN_SWEEP_STATES, ["qitem_id", "ts_created"], this.undeliveredCondition(), [], page,
+      (row) => ({ qitemId: mintQitemId(row.qitem_id), createdAt: storedTimeOf(row.ts_created) }));
   }
+
+  unclaimedSweepCandidates(page: SweepPageRequest): SweepPage<QitemId> {
+    return this.sweepPage(PENDING, ["qitem_id"], UNCLAIMED_CONDITION, [], page, (row) => mintQitemId(row.qitem_id));
+  }
+
+  openDanglingSweepTagTexts(prefix: string, page: SweepPageRequest): SweepPage<string> {
+    return this.sweepPage(OPEN_SWEEP_STATES, ["tags"], "tags LIKE ?", [`%"${prefix}%`], page, (row) => row.tags);
+  }
+
+  custodySweepCandidates(boundDay: string, page: SweepPageRequest): SweepPage<CustodySweepCandidate> {
+    // A row changed while the scan runs moves to the end of this order, so it may be seen twice but is not passed over.
+    const rows = this.db.prepare(`SELECT rowid AS position, qitem_id, ts_updated, (${CUSTODY_CONDITION}) AS selected FROM queue_items
+          WHERE (ts_updated, rowid) > (?, ?) ORDER BY ts_updated, rowid LIMIT ?`)
+      .all(page.after?.at?.text ?? boundDay, page.after?.position ?? -1, page.limit) as { position: number; qitem_id: string; ts_updated: string; selected: number | null }[];
+    const last = rows.at(-1);
+    return {
+      rows: rows.filter((row) => row.selected === 1).map((row) => ({ qitemId: mintQitemId(row.qitem_id), updatedAt: storedTimeOf(row.ts_updated) })),
+      next: last !== undefined && rows.length === page.limit ? { state: 0, position: last.position, at: storedTimeOf(last.ts_updated) } : null,
+    };
+  }
+
+  isSweepCandidate(selection: SweepSelection, qitemId: QitemId): boolean {
+    const conditions: Record<SweepSelection, readonly [readonly string[] | null, string]> = {
+      overdue: [IN_PROGRESS, OVERDUE_CONDITION], claimed: [IN_PROGRESS, CLAIMED_CONDITION],
+      undelivered: [OPEN_SWEEP_STATES, this.undeliveredCondition()], unclaimed: [PENDING, UNCLAIMED_CONDITION],
+      custody: [null, CUSTODY_CONDITION], open: [OPEN_SWEEP_STATES, "1"],
+    };
+    const [states, condition] = conditions[selection];
+    const row = this.db.prepare(`SELECT state, (${condition}) AS selected FROM queue_items WHERE qitem_id = ?`).get(qitemId) as { state: string; selected: number | null } | undefined;
+    return row?.selected === 1 && (states === null || states.includes(row.state));
+  }
+
 
   recoveryCandidatesOf(tag: string, readable: boolean): QueueRecoveryCandidate[] {
     // Readable tags: migration 150's link table holds exactly the rows whose decoded tags contain a `recovery-for:` tag,

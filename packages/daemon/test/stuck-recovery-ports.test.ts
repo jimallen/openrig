@@ -49,11 +49,11 @@ describe("stuck-sweep successor and recovery Queue ports", () => {
     add.run("bad", "d", null, null, "owner@r", "blocked", '["stuck-sweep-finding",', "x", "x");
     add.run("closed", "d", null, null, "owner@r", "done", '["stuck-sweep-finding"]', "x", "x");
     add.run("unmatched", "d", null, null, "owner@r", "pending", '["other"]', "x", "x");
-    expect(items.openSweepFindings("stuck-sweep-finding")).toEqual([{ qitemId: "bad", sourceSession: "owner@r", tags: '["stuck-sweep-finding",' }]);
+    expect([0, 1, 2].flatMap((state) => items.openSweepFindings("stuck-sweep-finding", { after: { state, position: 0 }, limit: 50 }).rows)).toEqual([{ qitemId: "bad", sourceSession: "owner@r", tags: '["stuck-sweep-finding",' }]);
   });
   it("propagates missing and malformed store errors from each port", () => {
     const { db, items } = fixture();
-    const reads = [() => items.hasSweepSeatSuccessor(SOURCE, "seat"), () => items.unreadableSweepSeatSuccessors(SOURCE, "seat"), () => items.sweepFindingByDedupTag("x"), () => items.openSweepFindings("x")];
+    const reads = [() => items.hasSweepSeatSuccessor(SOURCE, "seat"), () => items.unreadableSweepSeatSuccessors(SOURCE, "seat"), () => items.sweepFindingByDedupTag("x"), () => items.openSweepFindings("x", { after: null, limit: 50 })];
     db.exec("DROP TABLE queue_items"); for (const read of reads) expect(read).toThrow();
     db.exec("CREATE TABLE queue_items (broken TEXT)"); for (const read of reads) expect(read).toThrow();
   });

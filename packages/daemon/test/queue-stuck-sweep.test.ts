@@ -163,7 +163,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
         if (kind === "overdue") makeOverdue(row.qitemId);
       }
       const { most, total, yields } = await readsBetweenYields();
-      expect(yields).toBe(loops * 30);
+      // And a turn before each page of a scan: 14 in a pass, one for each state each scan looks through.
+      expect(yields).toBe(loops * 30 + 14);
       expect(total).toBeGreaterThanOrEqual(30);
       // One row costs a handful of reads (itself, and what creating a finding on it reads), never one for each other row.
       expect(most).toBeLessThan(15);
@@ -194,16 +195,16 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
 
     it("the scheduler starts no second pass while one still runs, and starts the next one after it", async () => {
       await closedElsewhere(5);
-      const passes = vi.spyOn(repo, "findOverdue");
+      const passes = vi.spyOn(repo.itemReads, "overdueSweepCandidates"); // a pass looks for these once, first
       vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
       const timer = startStuckSweepScheduler({ queueRepo: repo });
       try {
         vi.advanceTimersByTime(3 * 300_000);
+        for (let turn = 0; turn < 300; turn++) await new Promise((resolve) => { setImmediate(resolve); });
         expect(passes).toHaveBeenCalledTimes(1);
-        for (let turn = 0; turn < 300; turn++) await new Promise((resolve) => { setImmediate(resolve); });
         vi.advanceTimersByTime(300_000);
-        expect(passes).toHaveBeenCalledTimes(2);
         for (let turn = 0; turn < 300; turn++) await new Promise((resolve) => { setImmediate(resolve); });
+        expect(passes).toHaveBeenCalledTimes(2);
       } finally {
         if (timer) clearInterval(timer);
         vi.useRealTimers();
@@ -426,7 +427,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const row = await mkRow(); ageCreated(row.qitemId, 120); await runSweep();
     const finding = must((await findingsFor(row.qitemId))[0]);
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(new Date().toISOString(), row.qitemId);
-    vi.spyOn(repo.itemReads, "openSweepFindings").mockReturnValue([]);
+    vi.spyOn(repo.itemReads, "openSweepFindings").mockReturnValue({ rows: [], next: null });
     await runSweep(); expect(repo.getById(finding.qitemId)?.state).toBe("pending");
   });
 
@@ -451,20 +452,20 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   it("uses injected claimed candidates for the stalled-claim scan", async () => {
     const row = await mkRow(); repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" }); ageClaim(row.qitemId, 60);
     expect(must(repo.getById(row.qitemId)).pickup?.state).toBe("stalled-after-claim");
-    vi.spyOn(repo.itemReads, "claimedSweepCandidates").mockReturnValue([]);
+    vi.spyOn(repo.itemReads, "claimedSweepCandidates").mockReturnValue({ rows: [], next: null });
     await runSweep(); expect(await findingsFor(row.qitemId)).toHaveLength(0);
   });
 
   it("uses injected unclaimed candidates for the unclaimed scan", async () => {
     const row = await mkRow(); ageCreated(row.qitemId, 120);
-    vi.spyOn(repo.itemReads, "unclaimedSweepCandidates").mockReturnValue([]);
+    vi.spyOn(repo.itemReads, "unclaimedSweepCandidates").mockReturnValue({ rows: [], next: null });
     await runSweep(); expect(await findingsFor(row.qitemId)).toHaveLength(0);
   });
 
   it("uses injected custody candidates to decide which closed rows to inspect", async () => {
     const row = await mkRow();
     repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to", closureTarget: "qitem-missing" });
-    vi.spyOn(repo.itemReads, "custodySweepCandidates").mockReturnValue([]);
+    vi.spyOn(repo.itemReads, "custodySweepCandidates").mockReturnValue({ rows: [], next: null });
     await runSweep(); expect(await findingsFor(row.qitemId)).toHaveLength(0);
   });
 
@@ -472,7 +473,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const row = await mkRow(); const old = "2020-01-01T00:00:00Z";
     repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to", closureTarget: "qitem-missing" });
     db.prepare("UPDATE queue_items SET ts_updated = ? WHERE qitem_id = ?").run(old, row.qitemId);
-    vi.spyOn(repo.itemReads, "openDanglingSweepTagTexts").mockReturnValue([JSON.stringify([`stuck-sweep:dangling-closure:${row.qitemId}`])]);
+    vi.spyOn(repo.itemReads, "openDanglingSweepTagTexts").mockReturnValue({ rows: [JSON.stringify([`stuck-sweep:dangling-closure:${row.qitemId}`])], next: null });
     await runSweep(); expect(await findingsFor(row.qitemId)).toHaveLength(1);
   });
 
@@ -1623,15 +1624,20 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
   });
 
   it("bounds custody candidates with the existing time and row-id indexes", async () => {
+    const row = await mkRow();
+    db.prepare("UPDATE queue_items SET state = 'done', closure_reason = 'handed_off_to', closure_target = 'qitem-missing' WHERE qitem_id = ?").run(row.qitemId);
     const prepare = vi.spyOn(db, "prepare");
     try {
       await runSweep();
-      const sql = prepare.mock.calls.find(([query]) => query.includes("WITH custody_candidates"))?.[0];
+      const sql = prepare.mock.calls.find(([query]) => query.includes("ORDER BY ts_updated, rowid"))?.[0];
       expect(sql).toBeDefined();
       if (sql === undefined) throw new Error("custody candidate query missing");
-      const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(new Date().toISOString(), "[]") as { detail: string }[];
+      const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(new Date().toISOString(), -1, 200) as { detail: string }[];
       expect(plan.some(row => row.detail.includes("idx_queue_items_ts_updated (ts_updated>?)"))).toBe(true);
-      expect(plan.some(row => row.detail.includes("(qitem_id=?)"))).toBe(true);
+      const one = prepare.mock.calls.find(([query]) => query.includes("AS selected FROM queue_items WHERE qitem_id = ?"))?.[0];
+      if (one === undefined) throw new Error("one-row candidate query missing");
+      const onePlan = db.prepare(`EXPLAIN QUERY PLAN ${one}`).all("qitem-x") as { detail: string }[];
+      expect(onePlan.some(row => row.detail.includes("(qitem_id=?)"))).toBe(true);
       expect(plan.some(row => row.detail.startsWith("SCAN queue_items"))).toBe(false);
     } finally { prepare.mockRestore(); }
   });

@@ -27,7 +27,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: with a long history, the daemon could stop answering `healthz` and `rig send` for seconds at a time, most of all in the first minutes after a start.
 - The clean-up of old usage samples read the whole table before each batch of 500: more than 5 s for each batch at a million samples. It now looks only at samples past their age, a bounded number in one batch. The newest sample of each seat ever seen is kept for good, so there can be many of those to pass over.
 - The provider usage windows read half of the same table on every look. They now read a few index entries for each seat.
-- The stuck sweep and the context monitor give the daemon its turn after each queue item and each seat. The stuck sweep files a finding only when the item has not changed since it read it, and it never runs twice at once.
+- The stuck sweep and the context monitor give the daemon its turn after each queue item and each seat. The stuck sweep looks through the queue in steps of at most 200 items, where it used to read every overdue or undelivered item before its first pause (0.7 s and 1.1 s at 3,000 items). It judges an item again in the same step in which it files a finding, and again before it closes one, so a progress note, an answer or a wake that arrives while it runs counts. It never runs twice at once.
 - Not changed: which samples are kept, and what the stuck sweep reports. On a busy machine the daemon can still stall for other reasons: this removes the work found so far, not every stall.
 
 ### `rig worktree gc` and `sweep --apply` keep a worktree that a hidden process may stand in (workspaces-hsx5w)

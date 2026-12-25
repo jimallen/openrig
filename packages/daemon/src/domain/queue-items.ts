@@ -185,8 +185,18 @@ export interface PromptRefusalCandidate { qitemId: QitemId; destinationSession: 
 export interface DamagedTaggedItem { qitemId: QitemId; state: string; tsCreated: StoredTime }
 export interface DamagedTagQuery { tags: readonly string[]; without?: string; states?: readonly string[] }
 
-/** A custody scan row: the stored update time and whether an open finding explicitly retained it. */
-export interface CustodySweepCandidate { qitemId: QitemId; updatedAt: StoredTime; dangling: boolean }
+/** Where a scan of the stuck sweep goes on: the state it is in (an index of its list), and the last row it looked at. Only the adapter reads it. */
+export interface SweepCursor { readonly state: number; readonly position: number; readonly at?: StoredTime }
+/** One call of a sweep scan looks at `limit` rows at most, whether they match or not, so the caller can give the daemon its turn between calls. */
+export interface SweepPageRequest { readonly after: SweepCursor | null; readonly limit: number }
+/** What one call found. `next` is null when the scan is done; a page without rows may still have a next one. */
+export interface SweepPage<T> { readonly rows: readonly T[]; readonly next: SweepCursor | null }
+/** The saved conditions a row meets to be looked at by a half of the stuck sweep, or to be open at all. */
+export type SweepSelection = "overdue" | "claimed" | "undelivered" | "unclaimed" | "custody" | "open";
+export interface OverdueSweepCandidate { qitemId: QitemId; closureRequiredAt: StoredTime }
+export interface UndeliveredSweepCandidate { qitemId: QitemId; createdAt: StoredTime }
+/** A custody scan row and its stored update time. */
+export interface CustodySweepCandidate { qitemId: QitemId; updatedAt: StoredTime }
 
 /** Finding facts required for stuck-sweep deduplication and resolution. */
 export interface SweepFinding { qitemId: QitemId; state: string; updatedAt: StoredTime }
@@ -466,15 +476,21 @@ export interface QueueItems {
   /** The best existing finding for a dedup tag, or null. */
   sweepFindingByDedupTag(dedupTag: string): SweepFinding | null;
   /** Open finding rows, including raw tags for the sweep to inspect. */
-  openSweepFindings(findingTag: string): OpenSweepFinding[];
+  openSweepFindings(findingTag: string, page: SweepPageRequest): SweepPage<OpenSweepFinding>;
+  /** In-progress items with a closure deadline, before the domain decides whether it has passed. */
+  overdueSweepCandidates(page: SweepPageRequest): SweepPage<OverdueSweepCandidate>;
   /** In-progress items carrying a non-null claim, in store order. */
-  claimedSweepCandidates(): QitemId[];
+  claimedSweepCandidates(page: SweepPageRequest): SweepPage<QitemId>;
+  /** Active items with a failed wake or a delivery history, before the domain decides whether they were delivered. */
+  undeliveredSweepCandidates(page: SweepPageRequest): SweepPage<UndeliveredSweepCandidate>;
   /** Pending, unclaimed destination items without a failed wake, in store order. */
-  unclaimedSweepCandidates(): QitemId[];
+  unclaimedSweepCandidates(page: SweepPageRequest): SweepPage<QitemId>;
   /** Open dangling-finding raw tag text; malformed text remains visible to the caller. */
-  openDanglingSweepTagTexts(prefix: string): string[];
-  /** Recently changed or explicitly retained closure candidates, before the domain time-window decision. */
-  custodySweepCandidates(boundDay: string, openIds: readonly QitemId[]): CustodySweepCandidate[];
+  openDanglingSweepTagTexts(prefix: string, page: SweepPageRequest): SweepPage<string>;
+  /** Closed items changed on or after a day whose custody may be open, before the domain time-window decision. */
+  custodySweepCandidates(boundDay: string, page: SweepPageRequest): SweepPage<CustodySweepCandidate>;
+  /** Whether one item meets the saved conditions of a selection now: the same conditions as the scan of that name. */
+  isSweepCandidate(selection: SweepSelection, qitemId: QitemId): boolean;
   /** Damaged tag lists matching all quoted tags, optionally excluding a tag and limiting states. */
   damagedTaggedItems(query: DamagedTagQuery): DamagedTaggedItem[];
   /** Replace the saved tags of a wake aggregate on the Queue connection. */

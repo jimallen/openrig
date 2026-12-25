@@ -147,11 +147,15 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
       .get(jobId) as { c: string | null } | undefined)?.c ?? null;
   }
 
-  activePeriodicReminders(): { jobId: string; specYaml: string }[] {
-    const rows = this.db.prepare("SELECT job_id, spec_yaml FROM watchdog_jobs WHERE state = 'active' AND policy = 'periodic-reminder'")
-      .all() as { job_id: string; spec_yaml: string }[];
-    return rows.map((row) => ({ jobId: row.job_id, specYaml: row.spec_yaml }));
+  activePeriodicReminders(page: Parameters<WatchdogJobs["activePeriodicReminders"]>[0]): ReturnType<WatchdogJobs["activePeriodicReminders"]> {
+    const rows = this.db.prepare("SELECT rowid AS position, job_id, CASE WHEN state = 'active' AND policy = 'periodic-reminder' THEN spec_yaml END AS spec_yaml FROM watchdog_jobs WHERE rowid > ? ORDER BY rowid LIMIT ?")
+      .all(page.after ?? 0, page.limit) as { position: number; job_id: string; spec_yaml: string | null }[];
+    return {
+      rows: rows.flatMap((row) => (row.spec_yaml === null ? [] : [{ jobId: row.job_id, specYaml: row.spec_yaml }])),
+      next: rows.length === page.limit ? rows.at(-1)?.position ?? null : null,
+    };
   }
+
 
   register(input: RegisterWatchdogJobInput): WatchdogJob {
     assertKnownWatchdogPolicy(input);

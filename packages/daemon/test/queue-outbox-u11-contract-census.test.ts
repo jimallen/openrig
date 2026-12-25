@@ -403,11 +403,14 @@ function makeInMemoryQueueRig() {
     hasSweepSeatSuccessor: () => false,
     unreadableSweepSeatSuccessors: () => [],
     sweepFindingByDedupTag: () => null,
-    openSweepFindings: () => [],
-    claimedSweepCandidates: () => [],
-    unclaimedSweepCandidates: () => [],
-    openDanglingSweepTagTexts: () => [],
-    custodySweepCandidates: () => [],
+    openSweepFindings: () => ({ rows: [], next: null }),
+    overdueSweepCandidates: () => ({ rows: [], next: null }),
+    claimedSweepCandidates: () => ({ rows: [], next: null }),
+    undeliveredSweepCandidates: () => ({ rows: [], next: null }),
+    unclaimedSweepCandidates: () => ({ rows: [], next: null }),
+    openDanglingSweepTagTexts: () => ({ rows: [], next: null }),
+    custodySweepCandidates: () => ({ rows: [], next: null }),
+    isSweepCandidate: () => false,
     damagedTaggedItems: () => [],
     replaceWakeAggregateTags: () => undefined,
     promptRefusalCandidates: () => [],
@@ -537,7 +540,7 @@ function makeInMemoryQueueRig() {
     registeredAtOf: () => null,
     conditionReceiptOf: () => null,
     hasConditionReceipts: () => false,
-    activePeriodicReminders: () => [],
+    activePeriodicReminders: () => ({ rows: [], next: null }),
   };
 
   const sessionNames: SessionNameLookup = {
