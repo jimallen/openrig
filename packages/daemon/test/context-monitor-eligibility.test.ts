@@ -1,5 +1,6 @@
 // workspaces-43k2.88 (F211): pure domain unit tests for ContextMonitor eligibility
 // (zero SQLite) plus boundary pin that SqliteSeatStartupFacts holds no eligibility SQL.
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { ContextMonitor, selectEligibleContextSessions } from "../src/domain/context-monitor.js";
@@ -113,12 +114,29 @@ describe("selectEligibleContextSessions (pure domain, F211)", () => {
       stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
       { latestSeatSessions: () => [eligibleClaude, skippedArchivedCodex, skippedOtherAttach], latestSessionNamed: () => undefined },
       { now: () => instantOf(new Date("2026-01-01T00:00:00.000Z")) },
+      nodeLoopYield,
     );
 
     await monitor.pollOnce();
     expect(readAndNormalize).toHaveBeenCalledTimes(1);
     expect(readAndNormalize).toHaveBeenCalledWith(sessionName("ok@r"));
     expect(readCodexAndNormalize).not.toHaveBeenCalled();
+  });
+
+  it("gives the loop its turn after each seat, so a poll never reads two seats in one task (workspaces-bh7w0)", async () => {
+    const steps: string[] = [];
+    const seats = ["a@r", "b@r", "c@r"].map((name) => makeSnapshot({ nodeId: nodeId(`n-${name}`), sessionName: sessionName(name), runtime: "claude-code", status: "running" }));
+    const monitor = new ContextMonitor(
+      { runImmediateTransaction: (fn) => { fn(); } },
+      stubOf<ContextUsageStore>({ readAndNormalize: (name) => { steps.push(name); throw new Error("no sidecar"); } }),
+      stubOf<SeatWriter>({}),
+      stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
+      { latestSeatSessions: () => seats, latestSessionNamed: () => undefined },
+      { now: () => instantOf(new Date("2026-01-01T00:00:00.000Z")) },
+      { yieldToLoop: () => { steps.push("yield"); return Promise.resolve(); } },
+    );
+    await monitor.pollOnce();
+    expect(steps).toEqual(["a@r", "yield", "b@r", "yield", "c@r", "yield"]);
   });
 
   it("keeps context-monitoring eligibility policy out of SqliteSeatStartupFacts SQL (F211 boundary)", () => {

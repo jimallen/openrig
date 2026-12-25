@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { clockFromDate } from "./helpers/clock-from-date.js";
 import { systemClock } from "../src/adapters/system-clock.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
@@ -149,7 +150,7 @@ it('cancel between compact paste and Enter prevents execution and later replay',
 });
 it('existing context poll reconciles expiry even with no fresh usage',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);f.advance(AUTO_PREP_WAIT_MS_DEFAULT+1);
- const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },stubOf<ContextUsageStore>({}), new InMemorySeats(), new SqliteRigEventLog(createDb()), { latestSeatSessions: () => [], latestSessionNamed: () => undefined }, c5WallClock,undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
+ const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },stubOf<ContextUsageStore>({}), new InMemorySeats(), new SqliteRigEventLog(createDb()), { latestSeatSessions: () => [], latestSessionNamed: () => undefined }, c5WallClock,nodeLoopYield,undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
 });
 
 for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attempt and deadline (map before rise: ${String(mapBeforeRise)})`,async()=>{
@@ -379,7 +380,7 @@ it('registered cwd: automatic monitor forwards the launch workspace and isolates
  const usage={availability:'known' as const,fresh:true,usedPercentage:90};
  const store=stubOf<ContextUsageStore>({readAndNormalize:()=>stubOf<ReturnType<ContextUsageStore['readAndNormalize']>>(usage),persist:()=>{ return; }});
  const candidate: LatestSeatSessionSnapshot={nodeId:mintNodeId('node-one'),rigId:mintRigId('rig-one'),rigArchived:false,logicalId:mintLogicalId('seat-one'),sessionId:'session-one',sessionName:mintSessionName(seat),runtime:'claude-code',resumeToken:null,cwd,startupStatus:'ready',status:'running',startupCompletedAt:null,bindingId:null,bindingAttachmentType:'tmux',bindingSession:null,bindingPane:null,bindingWindow:null,bindingUpdatedAt:null,generationUuid:null,startupEventSeq:null};
- const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },store, new InMemorySeats(), new SqliteRigEventLog(createDb()), { latestSeatSessions: () => [candidate], latestSessionNamed: () => undefined }, c5WallClock,undefined,f.e);
+ const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },store, new InMemorySeats(), new SqliteRigEventLog(createDb()), { latestSeatSessions: () => [candidate], latestSessionNamed: () => undefined }, c5WallClock,nodeLoopYield,undefined,f.e);
  await monitor.pollOnce();
  const a=must(f.e.getPreparationState(seat));
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));

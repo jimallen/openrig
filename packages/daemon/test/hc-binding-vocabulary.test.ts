@@ -247,7 +247,7 @@ describe("ContextMonitor polls hc seats", () => {
   let sessionRegistry: SessionRegistry;
   let store: ContextUsageStore;
   let monitor: ContextMonitor;
-  let checkReady: Mock<NonNullable<NonNullable<ConstructorParameters<typeof ContextMonitor>[6]>["checkReady"]>>;
+  let checkReady: Mock<NonNullable<NonNullable<ConstructorParameters<typeof ContextMonitor>[7]>["checkReady"]>>;
   let dir: string;
 
   beforeEach(() => {

@@ -127,35 +127,41 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       return rows;
     }
     /** Runs one pass and says how many rows it read between two turns of the loop, at most. */
-    async function readsBetweenYields(): Promise<{ most: number; total: number }> {
+    async function readsBetweenYields(): Promise<{ most: number; total: number; yields: number }> {
       const reads = vi.spyOn(repo, "getById");
       let since = 0;
       let most = 0;
+      let yields = 0;
       const count = (): void => { most = Math.max(most, reads.mock.calls.length - since); since = reads.mock.calls.length; };
       try {
-        const { result } = await runSweep({ loopYield: { yieldToLoop: () => { count(); return Promise.resolve(); } }, custodyWindowHours: 24 });
+        const { result } = await runSweep({ loopYield: { yieldToLoop: () => { yields++; count(); return Promise.resolve(); } }, custodyWindowHours: 24 });
         expect(result.outcome).not.toBe("failed");
         count();
-        return { most, total: reads.mock.calls.length };
+        return { most, total: reads.mock.calls.length, yields };
       } finally { reads.mockRestore(); }
     }
 
-    it.each(["claimed", "unclaimed", "overdue", "closed elsewhere"])("reads %s rows a few at a time, whatever their number", async (kind) => {
+    // The loops each kind of row goes through: its own, the claimed one for a claimed row, and for a row with a finding the filing and the closing one.
+    it.each([["claimed", 1], ["unclaimed", 1], ["overdue", 4], ["closed elsewhere", 3], ["failed wake", 3]] as const)("reads %s rows a few at a time, whatever their number", async (kind, loops) => {
       if (kind === "closed elsewhere") await closedElsewhere(30);
       else for (let i = 0; i < 30; i++) {
         const row = await mkRow();
-        if (kind !== "unclaimed") repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+        if (kind === "failed wake") failNudge(row.qitemId);
+        else if (kind !== "unclaimed") repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
         if (kind === "overdue") makeOverdue(row.qitemId);
       }
-      const { most, total } = await readsBetweenYields();
+      const { most, total, yields } = await readsBetweenYields();
+      expect(yields).toBe(loops * 30);
       expect(total).toBeGreaterThanOrEqual(30);
       // One row costs a handful of reads (itself, and what creating a finding on it reads), never one for each other row.
       expect(most).toBeLessThan(15);
     });
 
     it.each([
-      ["closed", (id: string) => { db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(id); }],
-      ["claimed", (id: string) => { db.prepare("UPDATE queue_items SET state = 'in-progress', claimed_at = ? WHERE qitem_id = ?").run(new Date().toISOString(), id); }],
+      ["parked", (id: string) => { db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = ?").run(id); }],
+      ["claimed", (id: string) => { db.prepare("UPDATE queue_items SET claimed_at = ? WHERE qitem_id = ?").run(new Date().toISOString(), id); }],
+      ["given a closure target", (id: string) => { db.prepare("UPDATE queue_items SET closure_target = 'next@r' WHERE qitem_id = ?").run(id); }],
+      ["woken", (id: string) => { setNudgeResult(id, "verified", new Date()); }],
       ["given to another seat", (id: string) => { db.prepare("UPDATE queue_items SET destination_session = 'other@r' WHERE qitem_id = ?").run(id); }],
       ["removed", (id: string) => { db.prepare("DELETE FROM queue_transitions WHERE qitem_id = ?").run(id); db.prepare("DELETE FROM queue_items WHERE qitem_id = ?").run(id); }],
     ])("creates no finding on a row that was %s after the pass read it, and still creates its neighbour's", async (_change, change) => {

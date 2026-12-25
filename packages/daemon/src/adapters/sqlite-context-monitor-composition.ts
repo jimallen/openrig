@@ -8,6 +8,7 @@ import type { SeatStartupFacts } from "../domain/seat-startup-facts.js";
 import type { SeatWriter } from "../domain/seat/seat-writer.js";
 import type { ProviderWindowSampleInput, UsageSamples } from "../domain/usage-samples.js";
 import { sqliteConnectionForEventLog } from "./sqlite-rig-event-log.js";
+import { nodeLoopYield } from "./node-loop-yield.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import type { Clock } from "../domain/time-values.js";
 
@@ -37,6 +38,7 @@ export function composeContextMonitor(
     events,
     startupFacts,
     clock,
+    nodeLoopYield,
     claudeContextProvisioner,
     compactionEnforcer,
     readinessCheckers,

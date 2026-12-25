@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { systemClock as c1SystemClock } from "../src/adapters/system-clock.js";
 import { c5WallClock } from "./helpers/c5-real-clocks.js";
 // workspaces-pocg.10.10 (Hex T3 F019-C3): global ownership census sealing SeatWriter as the
@@ -348,7 +349,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
       stubOf<ContextUsageStore>({ readAndNormalize: () => emptyUsage }),
       stubOf<SeatWriter>({ markStartup }),
       stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
-      { latestSeatSessions: () => [candidate], latestSessionNamed: () => undefined }, { now: () => instantOf(new Date("2001-02-03T04:05:06.000Z")) },
+      { latestSeatSessions: () => [candidate], latestSessionNamed: () => undefined }, { now: () => instantOf(new Date("2001-02-03T04:05:06.000Z")) }, nodeLoopYield,
       { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: true }) },
     );
     await monitorReady.pollOnce();
@@ -364,7 +365,7 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
       stubOf<ContextUsageStore>({ readAndNormalize: () => emptyUsage }),
       stubOf<SeatWriter>({ markStartup }),
       stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
-      { latestSeatSessions: () => [candidate], latestSessionNamed: () => undefined }, c5WallClock,
+      { latestSeatSessions: () => [candidate], latestSessionNamed: () => undefined }, c5WallClock, nodeLoopYield,
       { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: false, code: "trust_gate", detail: "prompt" }) },
     );
     await monitorAttn.pollOnce();

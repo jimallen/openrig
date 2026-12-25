@@ -14,6 +14,7 @@ import { seatId } from "./seat/ports.js";
 import type { EligibleSession, LatestSeatSessionSnapshot, SeatStartupFacts } from "./seat-startup-facts.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import { requireLoopYield, type LoopYield } from "./loop-yield.js";
 import { runTimerTask } from "./timer-edge.js";
 import { timeTextOf, type Clock } from "./time-values.js";
 
@@ -97,6 +98,7 @@ export interface ContextMonitorTransaction {
 export class ContextMonitor {
   private readonly startupFacts: SeatStartupFacts;
   private readonly clock: Clock;
+  private readonly loopYield: LoopYield;
   private tx: ContextMonitorTransaction;
   private seatWriter: SeatWriter;
   /** The event log the startup-pending check asks (workspaces-4h0f E1); the composition root builds it over this monitor's own connection. */
@@ -117,6 +119,7 @@ export class ContextMonitor {
     events: RigEventLog,
     startupFacts: SeatStartupFacts,
     clock: Clock,
+    loopYield: LoopYield,
     claudeContextProvisioner?: ClaudeContextProvisioner,
     compactionEnforcer?: ClaudeCompactionEnforcer,
     readinessCheckers?: Record<string, RuntimeReadinessChecker | undefined>,
@@ -125,6 +128,7 @@ export class ContextMonitor {
   ) {
     this.startupFacts = startupFacts;
     this.clock = clock;
+    this.loopYield = requireLoopYield(loopYield, "ContextMonitor");
     this.tx = tx;
     this.seatWriter = seatWriter;
     this.events = events;
@@ -194,6 +198,8 @@ export class ContextMonitor {
 
       await this.normalizeStartupStatus(session);
       await this.maybeAutoCompact(session, observed);
+      // Each seat's sources are read from disk in one go: the loop has its turn before the next seat's (workspaces-bh7w0).
+      await this.loopYield.yieldToLoop();
     }
     this.drainProviderWindowSamples();
   }

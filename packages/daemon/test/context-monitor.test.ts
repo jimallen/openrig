@@ -35,7 +35,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { must } from "./helpers/must.js";
 /** The provisioner ContextMonitor takes as its third parameter: the slots the spies below fill. */
-type ContextProvisioner = NonNullable<ConstructorParameters<typeof ContextMonitor>[6]>;
+type ContextProvisioner = NonNullable<ConstructorParameters<typeof ContextMonitor>[7]>;
 
 
 describe("ContextMonitor", () => {

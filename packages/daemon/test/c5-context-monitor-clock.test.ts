@@ -1,3 +1,4 @@
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { expect, it, vi } from "vitest";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { logicalId } from "../src/domain/logical-id.js";
@@ -36,6 +37,7 @@ it("marks startup completion with the injected wall clock", async () => {
     stubOf<RigEventLog>({ nodeEventsNewestFirst: () => [] }),
     { latestSeatSessions: () => [candidate], latestSessionNamed: () => undefined },
     { now: () => instantOf(new Date("2001-02-03T04:05:06.000Z")) },
+    nodeLoopYield,
     { ensureContextCollector: () => { return; }, checkReady: () => Promise.resolve({ ready: true }) },
   );
 
