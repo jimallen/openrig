@@ -13,6 +13,9 @@ import { Worker } from "node:worker_threads";
 import type { BlockCost, BlockReport, BlockRule, CaughtBlock, LoopBlockWitness, NotRecorded, OUTSIDE } from "../domain/event-loop-block.js";
 
 const WATCH_EVERY_MS = 100;
+/** While a look is open the worker wakes this often by itself. Node 26 can lose the wake-up that an answer of the main thread sends (measured, workspaces-snpsk): the worker then sleeps on
+ *  with the answer waiting, and a thread that stands still for a look would stand until the next wake-up. */
+const LOOK_WAKES_EVERY_MS = 20;
 /** The marker of the domain; its type keeps the two the same. */
 const outside: typeof OUTSIDE = "(outside the daemon)";
 
@@ -29,10 +32,12 @@ const WORKER_SOURCE = String.raw`
   let seenAt = null;
   let lastHour = [];
 
+  const hasFile = (url) => url.startsWith("file:") || path.isAbsolute(url);
+
   // A function in the code of the daemon, or the fixed marker: no other name or path leaves this thread.
   function callOf(name, url, line) {
     const isUrl = url.startsWith("file:");
-    if (!isUrl && !path.isAbsolute(url)) return workerData.outside;
+    if (!hasFile(url)) return workerData.outside;
     const file = path.relative(workerData.codeRoot, isUrl ? fileURLToPath(url) : url).split(path.sep);
     if (file[0] === "" || file[0] === ".." || file.includes("node_modules")) return workerData.outside;
     return { name, file: file.join("/"), line: line + 1 };
@@ -47,7 +52,10 @@ const WORKER_SOURCE = String.raw`
     const looks = [];
     let waitedMs = null;
     let look = null;
-    session.on("Debugger.scriptParsed", ({ params }) => { urls.set(params.scriptId, params.url); });
+    let wentOn = null;
+    // Only a script with a file can be named. The others have no end: the SQLite driver compiles one for each statement that reads rows.
+    session.on("Debugger.scriptParsed", ({ params }) => { if (hasFile(params.url)) urls.set(params.scriptId, params.url); });
+    session.on("Debugger.resumed", () => { wentOn?.(); });
     session.on("Debugger.paused", ({ params }) => {
       // FIRST, and with nothing awaited: the main thread stands still until this is sent.
       session.post("Debugger.resume");
@@ -65,17 +73,33 @@ const WORKER_SOURCE = String.raw`
     });
     // Open only while a block is looked at: Node waits at exit for a session that is open, and the debugger is not left on.
     session.connectToMainThread();
-    try {
+    async function looksThrough() {
       await ask("Debugger.enable");
       for (let i = 0; i < rule.looks; i += 1) {
         const during = new Promise((resolve, reject) => { look = { resolve, reject }; });
+        const resumed = new Promise((resolve) => { wentOn = resolve; });
         await ask("Debugger.pause");
         if (!await during) break;
+        // V8 answers a pause asked for while the thread still stands, and no look comes of it.
+        await resumed;
         await sleep(rule.lookEveryMs);
       }
       await ask("Debugger.disable");
+    }
+    let wakes = null;
+    // Counted in wake-ups, not on the clock: what waits for a worker that was itself held up is read between two of them.
+    const overdue = new Promise((_, reject) => {
+      let left = Math.ceil(rule.lookEndsWithinMs / workerData.lookWakesEveryMs);
+      wakes = setInterval(() => {
+        if (Atomics.load(beat, 0) !== moved) left -= 1;
+        if (left <= 0) reject(new Error("the look has not ended"));
+      }, workerData.lookWakesEveryMs);
+    });
+    try {
+      await Promise.race([looksThrough(), overdue]);
       parentPort.postMessage({ moved, stuckMs, waitedMs, looks });
     } finally {
+      clearInterval(wakes);
       session.disconnect();
     }
   }
@@ -113,7 +137,8 @@ export interface NodeLoopBlockWitnessOptions {
   readonly workerSource?: string;
 }
 
-/** Enough for the list of the scripts of the daemon; a worker past it ends, and the main thread goes on. */
+/** Enough for the list of the files of the daemon. Not a safe end for a list without one: Node ends the worker when small objects reach the limit, and the whole process when one large
+ *  allocation does (a Map that doubles at 2^20 entries, workspaces-snpsk). So nothing here may grow with what the daemon does. */
 const WORKER_MEMORY_MB = 64;
 
 /** The clock and the processor time used so far, read on the main thread. */
@@ -171,7 +196,7 @@ export class NodeLoopBlockWitness implements LoopBlockWitness {
     try {
       const worker = new Worker(this.program, {
         eval: true, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: WORKER_MEMORY_MB },
-        workerData: { beat: this.moved.buffer, rule, codeRoot: this.codeRoot, outside, watchEveryMs: WATCH_EVERY_MS },
+        workerData: { beat: this.moved.buffer, rule, codeRoot: this.codeRoot, outside, watchEveryMs: WATCH_EVERY_MS, lookWakesEveryMs: LOOK_WAKES_EVERY_MS },
       });
       this.worker = worker;
       worker.on("error", () => { failed("worker-error"); });

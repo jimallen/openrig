@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### `daemon.record_blocks` no longer goes silent and can no longer end the daemon (workspaces-snpsk)
+
+- Symptom: with the setting on, the recording could stop after a few lines without a word, and about an hour and a half later the daemon aborted with `JavaScript heap out of memory`.
+- Cause: a look at the blocked thread could wait for ever for an answer that Node never sends. The debugger then stayed on, and the recording thread kept one entry for each database query until its memory ran out. Node ends the whole process when that happens in one large step.
+- Now each look waits until the thread has gone on before it asks for the next one, only scripts that have a file are remembered, and a look that has not ended 5 seconds after the daemon moves again stops the recording with one line in `daemon.log` (`look-failed`). The daemon goes on.
+
 ### `rig worktree gc` and `sweep --apply` keep a worktree that a hidden process may stand in (workspaces-hsx5w)
 
 - Symptom: on Linux a running Codex does not show its working directory. Both commands only counted such a process, so they could remove a merged, clean worktree while the process stood in it.

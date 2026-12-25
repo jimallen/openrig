@@ -7,6 +7,7 @@
 //     them in an hour, however many there are.
 //   - WHAT: function names and places in the daemon own code, nothing else. All other code (a dependency, Node itself) is one fixed marker, without its name.
 //   - WHOSE: what ran after the block is not blamed. When the thread could not be looked at during it, the line says that it ended first, or was not in JavaScript.
+//   - a look ENDS: once the thread moves again it has lookEndsWithinMs for it. One that does not would leave the debugger on for good and the later blocks unseen, so the witness stops.
 //   - a block that cannot be recorded, or a witness that fails, is told of once and by a fixed reason: the text of an error may quote anything.
 import type { SlowOperationInstrumentation } from "./slow-op-recorder.js";
 import { instantOf, type Clock } from "./time-values.js";
@@ -41,8 +42,8 @@ export interface CaughtBlock {
   readonly cost: BlockCost | null;
 }
 
-export interface BlockRule { readonly noticeMs: number; readonly alwaysMs: number; readonly spacingMs: number; readonly perHour: number; readonly looks: number; readonly lookEveryMs: number }
-export const BLOCK_RULE: BlockRule = { noticeMs: 1_000, alwaysMs: 3_000, spacingMs: 60_000, perHour: 60, looks: 5, lookEveryMs: 40 };
+export interface BlockRule { readonly noticeMs: number; readonly alwaysMs: number; readonly spacingMs: number; readonly perHour: number; readonly looks: number; readonly lookEveryMs: number; readonly lookEndsWithinMs: number }
+export const BLOCK_RULE: BlockRule = { noticeMs: 1_000, alwaysMs: 3_000, spacingMs: 60_000, perHour: 60, looks: 5, lookEveryMs: 40, lookEndsWithinMs: 5_000 };
 
 export interface BlockReport {
   /** Told of each block looked at, once the thread is free again. */

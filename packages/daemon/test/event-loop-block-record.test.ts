@@ -6,6 +6,7 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
+import Database from "better-sqlite3";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NodeLoopBlockWitness } from "../src/adapters/node-loop-block-witness.js";
@@ -324,8 +325,57 @@ describe("how often the main thread is looked at", () => {
   }, 15_000);
 
   it("is five times in a block that lasts at least a second, sixty blocks an hour", () => {
-    expect(BLOCK_RULE).toEqual({ noticeMs: 1_000, alwaysMs: 3_000, spacingMs: 60_000, perHour: 60, looks: 5, lookEveryMs: 40 });
+    expect(BLOCK_RULE).toEqual({ noticeMs: 1_000, alwaysMs: 3_000, spacingMs: 60_000, perHour: 60, looks: 5, lookEveryMs: 40, lookEndsWithinMs: 5_000 });
   });
+});
+
+describe("a look always ends", () => {
+  const program = new NodeLoopBlockWitness().program;
+  const ASKS = "await ask(\"Debugger.pause\");";
+
+  // A pause asked for while the thread still stands from the look before is answered, and no look comes of it: the witness waited for ever, with the debugger on.
+  it("although the thread goes on later than the next look is due", async () => {
+    const late = program.replace("session.post(\"Debugger.resume\");", "setTimeout(() => { session.post(\"Debugger.resume\"); }, 80);");
+    const { caught, failed, witness } = await quick({ spacingMs: 0 }, { codeRoot: HERE, workerSource: late });
+    for (let i = 0; i < 3; i += 1) { readsEveryQueueRow(1_500, SECRET); await delay(300); }
+    await witness.stop();
+    expect(failed).toEqual([]);
+    expect(caught.map((one) => one.looks.length).filter((looks) => looks === BLOCK_RULE.looks)).toHaveLength(3);
+  }, 15_000);
+
+  it("or the witness stops and says so, once the thread has moved on for long enough", async () => {
+    const { caught, failed } = await quick({ lookEndsWithinMs: 400 }, { codeRoot: HERE, workerSource: program.replace(ASKS, "await new Promise(() => undefined);") });
+    readsEveryQueueRow(700, SECRET);
+    await delay(1_500);
+    expect([caught, failed]).toEqual([[], ["look-failed"]]);
+  }, 15_000);
+
+  it("and is waited for as long as the thread stands", async () => {
+    const { caught, failed, witness } = await quick({ lookEndsWithinMs: 400 }, { codeRoot: HERE });
+    spawnSync(process.execPath, ["-e", "setTimeout(() => undefined, 2500)"]);
+    await delay(300);
+    await witness.stop();
+    expect(failed).toEqual([]);
+    expect(must(caught.at(-1)).waitedMs).toBeGreaterThan(1_000);
+  }, 15_000);
+
+  // The SQLite driver compiles one script without a file for each statement that reads rows.
+  it("and keeps nothing of a script that has no file", async () => {
+    const { sent, witness } = await quick({}, { codeRoot: HERE, workerSource: program.replace("parentPort.postMessage({ moved,", "parentPort.postMessage({ kept: urls.size, moved,") });
+    const kept = (): number => (sent().at(-1) as { kept: number }).kept;
+    readsEveryQueueRow(1_000, SECRET);
+    await delay(300);
+    const before = kept();
+    const db = new Database(":memory:");
+    const statements = Array.from({ length: 3_000 }, () => { const statement = db.prepare("SELECT 1 AS a, 2 AS b"); statement.all(); return statement; });
+    readsEveryQueueRow(1_000, SECRET);
+    await delay(300);
+    await witness.stop();
+    db.close();
+    expect(statements).toHaveLength(3_000);
+    expect(before).toBeGreaterThan(0);
+    expect(kept() - before).toBeLessThan(300);
+  }, 20_000);
 });
 
 describe("the main thread is never left standing", () => {
@@ -343,16 +393,16 @@ describe("the main thread is never left standing", () => {
     ["throws", "setImmediate(() => { throw new Error(\"died in a look\"); }); return;", "worker-error"],
     ["exits", "process.exit(3);", "worker-ended"],
     ["runs out of memory", "const kept = []; for (;;) kept.push(new Array(100_000).fill(1.5));", "worker-error"],
-    ["loses its session", "session.disconnect(); return;", null],
+    ["loses its session", "session.disconnect(); return;", "look-failed"],
   ])("when the worker %s with the thread standing still", async (_name, dies, reason) => {
-    const { caught, failed, witness } = await quick({}, { codeRoot: HERE, workerSource: program.replace(LET_GO, dies) });
+    const { caught, failed, witness } = await quick({ lookEndsWithinMs: 400 }, { codeRoot: HERE, workerSource: program.replace(LET_GO, dies) });
     const started = performance.now();
     readsEveryQueueRow(1_000, SECRET);
     // The thread stood still at some point in that second, and went on.
     expect(performance.now() - started).toBeLessThan(2_500);
-    await delay(300);
+    await delay(1_000);
     expect(caught).toEqual([]);
-    expect(failed).toEqual(reason === null ? [] : [reason]);
+    expect(failed).toEqual([reason]);
     await witness.stop();
   }, 15_000);
 
