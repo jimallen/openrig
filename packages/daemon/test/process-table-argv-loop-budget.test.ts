@@ -1,6 +1,8 @@
 // workspaces-bh7w0: on stu, 2026-12-24, the daemon stopped answering for about a minute while Swift builds ran. A compiler names every source file of its
 // module on its command line, and each seat check read every character of every command line on the host, all seats in one turn of the event loop. Here
 // /healthz is asked over HTTP, without a pause, while each reader of the process table works on such a host.
+// The budget is held against the processor time of the longest turn of the event loop, not the round trip of /healthz (workspaces-tcihf): on a host with other work the round
+// trip also counts the time the scheduler gave to others. Beside four busy processes on two cores it read 560 ms, while no turn used more than 171 ms.
 import type { AddressInfo } from "node:net";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
@@ -56,43 +58,88 @@ const paneOf = (target: string) => Promise.resolve(shellPid(Number(target.slice(
 let db: Database.Database;
 let server: ServerType;
 let url: string;
+let idleWorstMs = 0;
 beforeAll(async () => {
   db = createFullTestDb();
   const { app } = createTestApp(db);
   url = await new Promise((resolve) => {
     server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (address: AddressInfo) => { resolve(`http://127.0.0.1:${String(address.port)}/healthz`); });
   });
-  for (let i = 0; i < 5; i += 1) await (await fetch(url)).text();
+  for (let i = 0; i < 5; i += 1) idleWorstMs = Math.max(idleWorstMs, await healthzMs());
 });
 afterAll(async () => {
   await new Promise((resolve) => { server.close(resolve); });
   db.close();
 });
 
-/** Runs `work` while /healthz is asked again and again; the slowest answer, in ms, and what the work returned. */
-async function slowestHealthz<T>(work: () => Promise<T> | T): Promise<{ slowestMs: number; answers: number; result: T }> {
+/** Asks /healthz once; the round trip, in ms. */
+async function healthzMs(): Promise<number> {
+  const asked = performance.now();
+  const answer = await fetch(url);
+  await answer.text();
+  expect(answer.status).toBe(200);
+  return performance.now() - asked;
+}
+
+/** Follows the event loop of this thread; `stop` tells the most processor time, in ms, that one turn of it used. */
+function followTurns(): { stop: () => number } {
+  let last = process.threadCpuUsage();
+  let longestMs = 0;
+  const turn = () => {
+    const { user, system } = process.threadCpuUsage(last);
+    last = process.threadCpuUsage();
+    longestMs = Math.max(longestMs, (user + system) / 1000);
+  };
+  const timer = setInterval(turn, 1);
+  return { stop: () => { clearInterval(timer); turn(); return longestMs; } };
+}
+
+/** Runs `work` while /healthz is asked again and again; the processor time of the longest turn, in ms, and what the work returned. */
+async function longestTurn<T>(work: () => Promise<T> | T): Promise<{ turnCpuMs: number; answers: number; result: T }> {
   const probe = { done: false, slowestMs: 0, answers: 0 };
   const asking = (async () => {
     while (!probe.done) {
-      const asked = performance.now();
-      const answer = await fetch(url);
-      await answer.text();
-      expect(answer.status).toBe(200);
-      probe.slowestMs = Math.max(probe.slowestMs, performance.now() - asked);
+      probe.slowestMs = Math.max(probe.slowestMs, await healthzMs());
       probe.answers += 1;
     }
   })();
   await delay(20);
+  const turns = followTurns();
+  let turnCpuMs: number;
   let result: T;
   try {
     result = await work();
     await delay(0);
   } finally {
+    turnCpuMs = turns.stop();
     probe.done = true;
     await asking;
   }
-  return { slowestMs: probe.slowestMs, answers: probe.answers, result };
+  // A turn that waits (a synchronous child, a lock) uses no processor time. Only the round trip shows it, and only well past what a busy host adds: the bound of ps-summary-stall-red.
+  expect(probe.slowestMs).toBeLessThan(Math.max(2_000, 10 * idleWorstMs));
+  return { turnCpuMs, answers: probe.answers, result };
 }
+
+/** Keeps this thread at work for `ms` of processor time. */
+function workFor(ms: number): void {
+  const before = process.threadCpuUsage();
+  for (;;) {
+    const { user, system } = process.threadCpuUsage(before);
+    if ((user + system) / 1000 >= ms) return;
+  }
+}
+
+describe("the longest turn of the event loop", () => {
+  it("is over the budget when one turn works past it, and not when turns add up to it", async () => {
+    const one = await longestTurn(() => { workFor(HEALTHZ_RESPONSIVENESS_BUDGET_MS); });
+    expect(one.turnCpuMs).toBeGreaterThanOrEqual(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    const several = await longestTurn(async () => {
+      for (let i = 0; i < 4; i += 1) { workFor(HEALTHZ_RESPONSIVENESS_BUDGET_MS / 4); await delay(5); }
+    });
+    expect(several.turnCpuMs).toBeGreaterThanOrEqual(HEALTHZ_RESPONSIVENESS_BUDGET_MS / 4);
+    expect(several.turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+  });
+});
 
 describe("the daemon answers /healthz while it reads the process table of a host that is compiling", () => {
   it("while the identity pass checks nine wrapped Claude seats", async () => {
@@ -111,17 +158,17 @@ describe("the daemon answers /healthz while it reads the process table of a host
       host: fixedHostEnvironment(), clock: systemClock,
       listProcesses: async () => { await delay(5); return busyHost(); },
     });
-    const { slowestMs, answers } = await slowestHealthz(() => reconciler.reconcileAll());
+    const { turnCpuMs, answers } = await longestTurn(() => reconciler.reconcileAll());
     expect(recorded).toHaveBeenCalledTimes(SEATS);
     expect(recorded.mock.calls.map(([, verdict]) => verdict.verdict)).toEqual(Array.from({ length: SEATS }, () => "verified"));
     expect(answers).toBeGreaterThan(0);
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it("while one seat's Claude is looked for, as the accept-setting watch does for each seat", async () => {
-    const { slowestMs, result } = await slowestHealthz(() => observeClaudePaneRuntime({ target: "%4", tmux: { getPanePid: paneOf }, listProcesses: () => busyHost() }));
+    const { turnCpuMs, result } = await longestTurn(() => observeClaudePaneRuntime({ target: "%4", tmux: { getPanePid: paneOf }, listProcesses: () => busyHost() }));
     expect(result?.process.pid).toBe(shellPid(4) + 1);
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it("while the table is listed", async () => {
@@ -129,23 +176,23 @@ describe("the daemon answers /healthz while it reads the process table of a host
       listLineage: () => Promise.resolve(busyHost().map((row) => ({ ...row, pgid: row.pgid ?? 0, tpgid: row.tpgid ?? 0, executableName: row.executableName ?? "", startedAt: must(parsePsLstart(STARTED)) }))),
       executablePathsOf: () => Promise.resolve(new Map()),
     });
-    const { slowestMs, result } = await slowestHealthz(() => listNativeProcesses(table));
+    const { turnCpuMs, result } = await longestTurn(() => listNativeProcesses(table));
     expect(result).toHaveLength(SEATS * 2 + COMPILERS);
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   // A seat that runs the build itself has the compilers beneath its own pane.
   it.each(["claude-code", "codex"] as const)("while a pane that runs the build is searched for %s", async (runtime) => {
     const rows = [...compilers(shellPid(0)), ...busyHost().slice(0, 1)];
-    const { slowestMs, result } = await slowestHealthz(() => nativePaneOccupancy(runtime, { target: "%0", tmux: { getPanePid: paneOf }, listProcesses: () => rows }));
+    const { turnCpuMs, result } = await longestTurn(() => nativePaneOccupancy(runtime, { target: "%0", tmux: { getPanePid: paneOf }, listProcesses: () => rows }));
     expect(result).toBe("absent");
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it("while a pane that runs the build is searched for a resumed conversation", async () => {
-    const { slowestMs, result } = await slowestHealthz(() => findExactNativeResumeProcess(busyHost(shellPid(0)), shellPid(0), "claude-code", "a-token-no-process-names"));
+    const { turnCpuMs, result } = await longestTurn(() => findExactNativeResumeProcess(busyHost(shellPid(0)), shellPid(0), "claude-code", "a-token-no-process-names"));
     expect(result).toBeNull();
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 });
 
@@ -163,9 +210,10 @@ describe.each([
   const shell: NativeProcessRow = { pid: 1000, ppid: 1, pgid: 1000, tpgid: 1001, executableName: "zsh", command: "-zsh", startedAt: STARTED };
   const agent = (command: string, executableName: string): NativeProcessRow => ({ pid: 1001, ppid: 1000, pgid: 1001, tpgid: 1001, executableName, command, startedAt: STARTED });
   const build = (program: string, count: number, length: number): NativeProcessRow[] => {
-    const files = (program === "node" ? "/opt/tools/compile.js " : "") + early + lineOf(length);
+    // One string for all of them: 300 of their own are 120 MB, and collecting those would count as time of the reader.
+    const command = `${program} ${program === "node" ? "/opt/tools/compile.js " : ""}${early}${lineOf(length)}`;
     return Array.from({ length: count }, (_, i) => (
-      { pid: 50_000 + i, ppid: 1001, pgid: 1001, tpgid: 1001, executableName: program, command: `${program} ${files}`, startedAt: STARTED }));
+      { pid: 50_000 + i, ppid: 1001, pgid: 1001, tpgid: 1001, executableName: program, command, startedAt: STARTED }));
   };
   const old = "an-older-conversation";
   const rotation = { token: old, process: { pid: 1001, startedAt: processStart(STARTED) } };
@@ -173,56 +221,56 @@ describe.each([
 
   it.each([["swift-frontend", 403_260], ["node", 501_552]] as const)("a resume check of a Claude that moved to another conversation, over 300 %s children", async (program, length) => {
     const rows = [shell, agent(claudeLine, "claude"), ...build(program, 300, length)];
-    const { slowestMs, result } = await slowestHealthz(() => findExactNativeResumeProcess(rows, 1000, "claude-code", token(0), rotation));
+    const { turnCpuMs, result } = await longestTurn(() => findExactNativeResumeProcess(rows, 1000, "claude-code", token(0), rotation));
     // Any argument of a Node child that is claude has always refused this proof.
     expect(result?.pid ?? null).toBe(program === "node" && names("claude") ? null : 1001);
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it("a resume check that finds no process of the conversation", async () => {
     const rows = [shell, agent(claudeLine, "claude"), ...build("swift-frontend", 300, 403_260)];
-    const { slowestMs, result } = await slowestHealthz(() => findExactNativeResumeProcess(rows, 1000, "claude-code", token(0)));
+    const { turnCpuMs, result } = await longestTurn(() => findExactNativeResumeProcess(rows, 1000, "claude-code", token(0)));
     expect(result).toBeNull();
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it("the search for the Codex processes of a pane, over 500 children", async () => {
     const rows = [shell, agent("node '/opt/bin/codex' resume", "node"), ...build("swift-frontend", 500, 403_260)];
-    const { slowestMs, result } = await slowestHealthz(() => findCodexDescendantPids(rows, 1000));
+    const { turnCpuMs, result } = await longestTurn(() => findCodexDescendantPids(rows, 1000));
     // Any word that is codex has always made a process one of these.
     expect(result).toHaveLength(names("codex") ? 501 : 1);
     expect(result).toContain(1001);
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it("the search for the conversation a pane's Claude was launched with", async () => {
     const rows = [shell, agent(`/opt/bin/claude --session-id ${token(1)}`, "claude"), ...build("swift-frontend", 300, 403_260)];
-    const { slowestMs, result } = await slowestHealthz(() => paneClaudeSessionIdArgument("s0", { getPanePid: () => Promise.resolve(1000), listProcesses: () => Promise.resolve(rows.map(({ pid, ppid, command }) => ({ pid, ppid, command }))) }));
+    const { turnCpuMs, result } = await longestTurn(() => paneClaudeSessionIdArgument("s0", { getPanePid: () => Promise.resolve(1000), listProcesses: () => Promise.resolve(rows.map(({ pid, ppid, command }) => ({ pid, ppid, command }))) }));
     expect(result).toEqual({ ok: true, id: token(1) });
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it.each(["swift-frontend", "node"])("the relaunch check of the agent's children, over 300 %s children", async (program) => {
-    const { slowestMs, result } = await slowestHealthz(() => judgeChildren([shell, agent(claudeLine, "claude"), ...build(program, 300, 403_260)], 1000, [], "claude-code"));
+    const { turnCpuMs, result } = await longestTurn(() => judgeChildren([shell, agent(claudeLine, "claude"), ...build(program, 300, 403_260)], 1000, [], "claude-code"));
     expect(result.verdict).toBe("held");
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it.each(["claude-code", "codex"] as const)("whether the pane holds a %s", async (runtime) => {
     const rows = [shell, ...build("swift-frontend", 300, 403_260).map((row) => ({ ...row, ppid: 1000 }))];
-    const { slowestMs, result } = await slowestHealthz(() => nativePaneOccupancy(runtime, { target: "%0", tmux: { getPanePid: paneOf }, listProcesses: () => rows }));
+    const { turnCpuMs, result } = await longestTurn(() => nativePaneOccupancy(runtime, { target: "%0", tmux: { getPanePid: paneOf }, listProcesses: () => rows }));
     // This loose test has always taken a second or third word that holds the name for the runtime.
     const name = runtime === "codex" ? "codex" : "claude";
     expect(result).toBe(names(name) || folder.includes(name) ? "present" : "absent");
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it("the programs of the pane's foreground group", async () => {
     const listing = build("swift-frontend", 300, 403_260).map((row) => `1001 1001 ${row.executableName ?? ""} ${row.command}`).join("\n");
-    const { slowestMs, result } = await slowestHealthz(() => parseForegroundGroup(listing, 1001));
+    const { turnCpuMs, result } = await longestTurn(() => parseForegroundGroup(listing, 1001));
     expect(result).toHaveLength(300);
     expect(result[0]).toEqual({ name: "swift-frontend", argv0: "swift-frontend" });
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 });
 
@@ -281,9 +329,9 @@ describe("a command line read only as far as it is needed is still split the sam
   it.each(["app", "claude"])("300 shells that run another program, with the word %s after it, are read to their head only", async (word) => {
     const rows = [...pane("claude --resume old"), ...Array.from({ length: 300 }, (_, i): NativeProcessRow => (
       { pid: 50_000 + i, ppid: 1001, pgid: 1001, tpgid: 1001, executableName: "bash", command: `bash -c run ${word} ${COMPILE}`, startedAt: STARTED }))];
-    const { slowestMs, result } = await slowestHealthz(() => findExactNativeResumeProcess(rows, 1000, "claude-code", token(0)));
+    const { turnCpuMs, result } = await longestTurn(() => findExactNativeResumeProcess(rows, 1000, "claude-code", token(0)));
     expect(result).toBeNull();
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it("the head of a line is its first whole words, and half of a path names nothing", () => {
@@ -308,9 +356,9 @@ describe("a command line read only as far as it is needed is still split the sam
   it("a word that opens like a settings object does not make a reader of the first words read on", async () => {
     const line = "cc \"{" + COMPILE;
     const rows = [{ pid: 1000, ppid: 1, command: "-zsh" }, ...Array.from({ length: 300 }, (_, i) => ({ pid: 50_000 + i, ppid: 1000, command: line }))];
-    const { slowestMs, result } = await slowestHealthz(() => nativePaneOccupancy("codex", { target: "%0", tmux: { getPanePid: paneOf }, listProcesses: () => rows }));
+    const { turnCpuMs, result } = await longestTurn(() => nativePaneOccupancy("codex", { target: "%0", tmux: { getPanePid: paneOf }, listProcesses: () => rows }));
     expect(result).toBe("absent");
-    expect(slowestMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
+    expect(turnCpuMs).toBeLessThan(HEALTHZ_RESPONSIVENESS_BUDGET_MS);
   });
 
   it.each([
