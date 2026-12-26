@@ -1,6 +1,6 @@
 // workspaces-8rdb9: the stuck sweep looks for the finding of one stuck row by key, not by reading every tagged row.
 // Migration 159 keeps queue_sweep_finding_links (decoded finding tag -> holder row) in step with queue_items through triggers.
-import type Database from "better-sqlite3";
+import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -19,7 +19,16 @@ const REFERENCE = `SELECT qitem_id, state, ts_updated FROM queue_items WHERE (ta
 // What the triggers must always equal: the links made afresh from queue_items, with their moments as the daemon itself reads them.
 const REBUILD = `SELECT DISTINCT j.value AS tag, q.qitem_id AS holder, q.state IN ('pending', 'in-progress', 'blocked') AS open, stored_instant_ms(q.ts_updated) AS updated, stored_instant_ms(q.ts_created) AS created
   FROM queue_items q, json_each(q.tags) j WHERE json_valid(q.tags) AND j.type = 'text' AND substr(j.value, 1, 12) = 'stuck-sweep:' ORDER BY 1, 2`;
+// The rank of a time the daemon cannot read: one past the last moment a Date holds, so it counts as the newest.
+const LAST = 8640000000000000; const UNREADABLE = LAST + 1;
+// Each spelling a stored time can have, at the edges of what the daemon reads, and near misses that it does not read.
+const READ = ["2026-10-02T00:00:00.000Z", "2026-10-02T00:00:00.123Z", "2026-10-02T00:00:00Z", "2026-10-02 00:00:00", "2024-02-29T23:59:59.999Z", "1900-02-28T00:00:00.000Z", "1969-12-31T23:59:59.999Z", "0000-01-01T00:00:00.000Z", "0000-02-29 00:00:00",
+  "0001-01-01T00:00:00.000Z", "9999-12-31T23:59:59.999Z", "+010000-01-01T00:00:00.000Z", "+010001-01-01T00:00:00.000Z", "+012000-02-29T12:00:00.007Z", "+275760-09-13T00:00:00.000Z", "-000001-12-31T23:59:59.999Z", "-000004-02-29T00:00:00.000Z", "-000400-02-29T00:00:00.001Z", "-271821-04-20T00:00:00.000Z"];
+const REFUSED = ["2026-02-30T00:00:00.000Z", "2026-02-29 00:00:00", "1900-02-29T00:00:00.000Z", "2026-13-01T00:00:00Z", "2026-10-02T24:00:00.000Z", "2026-10-02T23:59:60.000Z", "2026-10-02T00:00:00+02:00", "2026-10-02T00:00:00", "2026-10-02 00:00:00.000", "2026-10-02", " 2026-10-02 00:00:00", "2026-10-02T00:00:00.000Z\u0000",
+  "2026-10-02T00:00:00Z\u0000", "2026-10-02 00:00:00\u0000", "2026-1a-02T00:00:00.000Z", "2o26-10-02T00:00:00.000Z", "2026-10-02t00:00:00.000z", "+002026-10-02T00:00:00.000Z", "+009999-12-31T23:59:59.999Z", "-000000-01-01T00:00:00.000Z", "-2026-10-02T00:00:00.000Z", "+010000-01-01T00:00:00Z", "+010000-01-01 00:00:00", "+010001-02-29T00:00:00.000Z",
+  "+01000a-01-01T00:00:00.000Z", "+275760-09-13T00:00:00.001Z", "-271821-04-19T23:59:59.999Z", "+999999-01-01T00:00:00.000Z", "2459000.5", "now", "some day", ""];
 const at = "2026-10-09T10:00:00.000Z";
+
 const tagOf = (id: string): string => findingDedupTag("overdue-claim", mintQitemId(id));
 
 let db: Database.Database;
@@ -30,7 +39,7 @@ const row = (id: string, state: string, tags: string | null, updated = at, creat
 const find = (tag: string, from = db) => sqliteQueuePorts(from).items.sweepFindingByDedupTag(tag);
 const links = (from = db): unknown[] => from.prepare(`SELECT tag, holder_qitem_id AS holder FROM ${LINKS} ORDER BY 1, 2`).all();
 /** The links with everything their key holds; an unreadable time is null, as the daemon reads it. */
-const keys = (from = db): unknown[] => from.prepare(`SELECT tag, holder_qitem_id AS holder, closed = 0 AS open, stored_instant_ms(updated) AS updated, stored_instant_ms(created) AS created FROM ${LINKS} ORDER BY 1, 2`).all();
+const keys = (from = db): unknown[] => from.prepare(`SELECT tag, holder_qitem_id AS holder, closed = 0 AS open, nullif(updated, ${String(UNREADABLE)}) AS updated, nullif(created, ${String(UNREADABLE)}) AS created FROM ${LINKS} ORDER BY 1, 2`).all();
 const rebuilt = (from = db): unknown[] => from.prepare(REBUILD).all();
 /** The steps SQLite takes for each statement of one lookup. */
 const planOf = (tag: string): string[][] => {
@@ -76,13 +85,45 @@ describe("the finding of a stuck row, by key (migration 159)", () => {
     expect(find(tag)?.qitemId).toBe("r00000");
   });
 
-  it("reads a stored time as the daemon does, in every spelling", () => {
-    const spellings = ["2026-10-02T00:00:00.000Z", "2026-10-02T00:00:00.123Z", "2026-10-02T00:00:00Z", "2026-10-02 00:00:00", "2024-02-29T23:59:59.999Z", "0001-01-01T00:00:00.000Z", "9999-12-31T23:59:59.999Z",
-      "2026-02-30T00:00:00.000Z", "2026-02-29 00:00:00", "2026-13-01T00:00:00Z", "2026-10-02T24:00:00.000Z", "2026-10-02T23:59:60.000Z", "2026-10-02T00:00:00+02:00", "2026-10-02T00:00:00", "2026-10-02 00:00:00.000", "2026-10-02", " 2026-10-02 00:00:00",
-      "2026-1a-02T00:00:00.000Z", "2026-10-02t00:00:00.000z", "2459000.5", "now", "some day", ""];
-    for (const [i, time] of spellings.entries()) row(`t${String(i)}`, "done", JSON.stringify([tagOf(`t${String(i)}`)]), time, must(spellings[(i + 5) % spellings.length]));
+  it("ranks a stored time as the daemon reads it, in every spelling, and at 4000 moments over the whole range of a Date", () => {
+    let seed = 7; const rnd = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+    const moments = Array.from({ length: 4000 }, (_, i) => new Date(i % 2 === 0 ? (rnd(2000001) - 1000000) * 8640000000 + rnd(8640000) * (rnd(2) - 1) : Date.parse(at) + rnd(100000000) * 1009).toISOString());
+    const two = (n: number): string => String(n).padStart(2, "0");
+    const days = ["1900", "2024", "2026", "-000100", "+010000", "+010001"].flatMap((year) => Array.from({ length: 14 * 33 }, (_, i) => `${year}-${two(Math.floor(i / 33))}-${two(i % 33)}T00:00:00.000Z`));
+    const clocks = Array.from({ length: 62 }, (_, i) => [`2026-10-02T${two(i)}:00:00.000Z`, `2026-10-02T00:${two(i)}:00Z`, `2026-10-02 00:00:${two(i)}`]).flat();
+    const fractions = Array.from({ length: 1000 }, (_, i) => `2026-10-02T23:59:59.${String(i).padStart(3, "0")}Z`);
+    const times = [...READ, ...REFUSED, ...days, ...clocks, ...fractions, ...moments,
+ ...moments.filter((time) => time.length === 24).flatMap((time) => [`${time.slice(0, 19)}Z`, time.slice(0, 19).replace("T", " ")])];
+    db.transaction(() => { for (const [i, time] of times.entries()) row(`t${String(i)}`, "done", JSON.stringify([tagOf(`t${String(i)}`)]), time, must(times[(i + 5) % times.length])); })();
     expect(keys()).toEqual(rebuilt());
-    expect((rebuilt() as { updated: number | null }[]).filter(({ updated }) => updated !== null)).toHaveLength(7);
+    db.exec("UPDATE queue_items SET ts_updated = CAST(ts_updated AS BLOB) WHERE qitem_id = 't0'");
+    expect(keys()).toEqual(rebuilt());
+    // Positive control: the daemon itself reads the first list and refuses the second.
+    const read = db.prepare("SELECT stored_instant_ms(?) IS NOT NULL").pluck();
+    expect([READ, REFUSED].map((list) => new Set(list.map((time) => read.get(time))))).toEqual([new Set([1]), new Set([0])]);
+    expect(moments.filter((time) => time.startsWith("+")).length).toBeGreaterThan(500);
+    expect(moments.filter((time) => time.startsWith("-")).length).toBeGreaterThan(500);
+  });
+
+  it("chooses between two holders as the older statement did, for every pair of spellings", () => {
+    const times = [...READ, ...REFUSED]; const pairs = times.flatMap((first, i) => times.map((second, j) => ({ first, second, name: `${String(i)}x${String(j)}` })));
+    db.transaction(() => { for (const { first, second, name } of pairs) { row(`a-${name}`, "done", JSON.stringify([tagOf(name)]), first); row(`z-${name}`, "done", JSON.stringify([tagOf(name)]), second); } })();
+    const older = db.prepare(REFERENCE.replace("WHERE", "WHERE qitem_id IN (?, ?) AND")); const { items } = sqliteQueuePorts(db);
+    const wrong = pairs.filter(({ name }) => items.sweepFindingByDedupTag(tagOf(name))?.qitemId !== (older.get(`a-${name}`, `z-${name}`, `%"${tagOf(name)}"%`) as { qitem_id: string }).qitem_id);
+    expect(wrong).toEqual([]);
+    // Review 381: the later of two moments past the year 9999 wins, though its id comes first.
+    row("z-earlier", "done", JSON.stringify([tagOf("far")]), "+010000-01-01T00:00:00.000Z"); row("a-later", "done", JSON.stringify([tagOf("far")]), "+010001-01-01T00:00:00.000Z");
+    expect(items.sweepFindingByDedupTag(tagOf("far"))?.qitemId).toBe("a-later");
+  });
+
+
+  it("ranks a write from a connection that has none of the daemon's own functions", () => {
+    const plain = new Database(db.serialize());
+    expect(() => plain.prepare("SELECT stored_instant_ms('')")).toThrow(/no such function/);
+    row("plain", "done", JSON.stringify([tagOf("s")]), "+010000-01-01T00:00:00.000Z", at, plain);
+    plain.prepare("UPDATE queue_items SET state = 'pending', ts_updated = '+010001-01-01T00:00:00.000Z' WHERE qitem_id = 'plain'").run();
+    expect(keys(plain)).toEqual([{ tag: tagOf("s"), holder: "plain", open: 1, updated: Date.parse("+010001-01-01T00:00:00.000Z"), created: Date.parse(at) }]);
+    plain.close();
   });
 
   it("looks at the rows that hold the tag and at no other tagged row, however many there are", () => {
@@ -105,15 +146,15 @@ describe("the finding of a stuck row, by key (migration 159)", () => {
   it("chooses the row the older statement chose: open first, then newest, across states, times, edits and removals", () => {
     let seed = 11; const rnd = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
     const states = ["pending", "in-progress", "blocked", "done", "canceled", "handed-off"];
-    const times = ["2026-10-01T00:00:00.000Z", "2026-10-02 00:00:00", "2026-10-02T00:00:00.000Z", "2026-10-03T00:00:00Z", "some day", "2026-02-30T00:00:00.000Z", "2026-10-02T00:00:00.500Z"];
+    const times = ["2026-10-01T00:00:00.000Z", "2026-10-02 00:00:00", "2026-10-02T00:00:00.000Z", "2026-10-03T00:00:00Z", "some day", "2026-02-30T00:00:00.000Z", "2026-10-02T00:00:00.500Z", "+010000-01-01T00:00:00.000Z", "+010001-01-01T00:00:00.000Z", "-000001-01-01T00:00:00.000Z"];
     const tags = (): string | null => {
       const list = Array.from({ length: 1 + rnd(3) }, () => (rnd(4) > 0 ? tagOf(`s${String(rnd(30))}`) : "stuck-sweep-finding"));
       return [JSON.stringify(list), JSON.stringify(["note", ...list, 7]), `${JSON.stringify(list).slice(0, -1)},`, null][rnd(4)] ?? null;
     };
-    for (let i = 0; i < 500; i++) row(`r${String(i)}`, must(states[rnd(6)]), tags(), must(times[rnd(7)]), must(times[rnd(7)]));
+    for (let i = 0; i < 500; i++) row(`r${String(i)}`, must(states[rnd(6)]), tags(), must(times[rnd(times.length)]), must(times[rnd(times.length)]));
     for (let i = 0; i < 120; i++) retag(`r${String(rnd(500))}`, tags());
-    for (let i = 0; i < 200; i++) db.prepare("UPDATE queue_items SET state = ?, ts_updated = ? WHERE qitem_id = ?").run(must(states[rnd(6)]), must(times[rnd(7)]), `r${String(rnd(500))}`);
-    for (let i = 0; i < 40; i++) db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(must(times[rnd(7)]), `r${String(rnd(500))}`);
+    for (let i = 0; i < 200; i++) db.prepare("UPDATE queue_items SET state = ?, ts_updated = ? WHERE qitem_id = ?").run(must(states[rnd(6)]), must(times[rnd(times.length)]), `r${String(rnd(500))}`);
+    for (let i = 0; i < 40; i++) db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(must(times[rnd(times.length)]), `r${String(rnd(500))}`);
     for (let i = 0; i < 40; i++) db.prepare("DELETE FROM queue_items WHERE qitem_id = ?").run(`r${String(rnd(500))}`);
     const chosen = Array.from({ length: 32 }, (_, i) => {
       const tag = tagOf(`s${String(i)}`);
