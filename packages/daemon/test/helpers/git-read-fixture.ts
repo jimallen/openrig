@@ -97,7 +97,9 @@ export function dirRepositoryFiles(gitDir: string, reads: string[] = []): Reposi
       return bytes;
     },
     readGitRange(rel, offset, length) {
-      const bytes = readFileSync(resolve(rel));
+      const file = resolve(rel);
+      if (kind(file) !== "file") return null;
+      const bytes = readFileSync(file);
       if (offset + length > bytes.length) throw new GitReadError("git_read_failed", `${rel} is shorter than the read`);
       return bytes.subarray(offset, offset + length);
     },

@@ -24,7 +24,7 @@ describe("a linked worktree's files", () => {
 
   it.each([...SHARED.map((rel) => [rel, "shared", 1] as const), ...OWN.map((rel) => [rel, "own", 2] as const)])("%s is read from the %s directory", (rel, side, seconds) => {
     expect(files.readGitFile(rel, 10)?.toString()).toBe(`${side}:${rel}`);
-    expect(files.readGitRange(rel, 3, 4).toString()).toBe(`${side}:${rel}:3:4`);
+    expect(files.readGitRange(rel, 3, 4)?.toString()).toBe(`${side}:${rel}:3:4`);
     expect(files.gitFileSize(rel)).toBe(seconds);
     expect(files.gitFileMtime(rel)).toEqual({ sec: seconds, nsec: 0 });
     expect(files.listGitDir(rel, 5)).toEqual([`${side}:${rel}`]);

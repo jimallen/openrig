@@ -176,13 +176,11 @@ export class ConfinedRepositoryFiles implements RepositoryFiles {
     });
   }
 
-  readGitRange(rel: GitRelPath, offset: number, length: number): Buffer {
-    const bytes = this.withFile(rel, (fd, size) => {
+  readGitRange(rel: GitRelPath, offset: number, length: number): Buffer | null {
+    return this.withFile(rel, (fd, size) => {
       if (offset < 0 || length < 0 || offset + length > size) throw new GitReadError("git_read_failed", `repository file ${rel} is shorter than the read`);
       return readExactly(fd, offset, length, rel);
     });
-    if (!bytes) throw new GitReadError("git_read_failed", `repository file ${rel} disappeared`);
-    return bytes;
   }
 
   gitFileSize(rel: GitRelPath): number | null {

@@ -10,8 +10,8 @@ export type GitRelPath = string;
 export interface RepositoryFiles {
   /** The whole file, or null when it does not exist. Over `maxBytes`: GitReadError git_budget_exceeded. */
   readGitFile(rel: GitRelPath, maxBytes: number): Buffer | null;
-  /** `length` bytes from `offset`. A short file is GitReadError git_read_failed. */
-  readGitRange(rel: GitRelPath, offset: number, length: number): Buffer;
+  /** `length` bytes from `offset`, or null when the file does not exist (any more). A short file is GitReadError git_read_failed. */
+  readGitRange(rel: GitRelPath, offset: number, length: number): Buffer | null;
   /** The file's size, or null when it does not exist. */
   gitFileSize(rel: GitRelPath): number | null;
   /** The file's modification time, or null when it does not exist (9b: git's racy-entry check compares it with each index entry). */

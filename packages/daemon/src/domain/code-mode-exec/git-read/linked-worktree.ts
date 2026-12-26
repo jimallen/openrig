@@ -66,7 +66,7 @@ export class LinkedWorktreeFiles implements RepositoryFiles {
     return this.holding(rel).readGitFile(rel, maxBytes);
   }
 
-  readGitRange(rel: GitRelPath, offset: number, length: number): Buffer {
+  readGitRange(rel: GitRelPath, offset: number, length: number): Buffer | null {
     return this.holding(rel).readGitRange(rel, offset, length);
   }
 

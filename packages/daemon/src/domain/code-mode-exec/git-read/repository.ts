@@ -25,7 +25,7 @@ export class Repository {
     this.files = files;
     this.config = config;
     this.objects = new ObjectStore(files, config.format, budget, inflater);
-    this.refs = new RefStore(files, config.format);
+    this.refs = new RefStore(files, config.format, () => { this.objects.charge(0); });
     this.shallow = shallow;
     this.budget = budget;
   }

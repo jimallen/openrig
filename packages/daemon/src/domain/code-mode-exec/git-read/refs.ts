@@ -41,11 +41,14 @@ type RawRef = { readonly kind: "symbolic"; readonly target: string } | { readonl
 export class RefStore {
   private readonly files: RepositoryFiles;
   private readonly format: ObjectFormat;
-  private packed: Map<string, RefValue> | null = null;
+  private readonly checkTime: () => void;
+  private packed: { readonly bytes: Buffer; readonly refs: ReadonlyMap<string, RefValue> } | null = null;
 
-  constructor(files: RepositoryFiles, format: ObjectFormat) {
+  /** `checkTime` throws once the call is past its time budget. */
+  constructor(files: RepositoryFiles, format: ObjectFormat, checkTime: () => void) {
     this.files = files;
     this.format = format;
+    this.checkTime = checkTime;
   }
 
   private parseRefFile(text: string, name: string): RawRef {
@@ -60,29 +63,36 @@ export class RefStore {
     return { kind: "direct", id };
   }
 
-  private packedRefs(): Map<string, RefValue> {
-    if (this.packed) return this.packed;
+  /**
+   * The refs packed-refs holds now. git may pack the refs while a read runs: it writes packed-refs, then deletes the loose files. So
+   * whoever finds no loose file reads packed-refs after that, never a copy from earlier in the call, which may lack the ref or hold
+   * an older commit for it (workspaces-ov8jm). Text that did not change is not parsed again.
+   */
+  private packedRefs(): ReadonlyMap<string, RefValue> {
+    this.checkTime();
+    const bytes = this.files.readGitFile("packed-refs", MAX_PACKED_REFS_BYTES) ?? Buffer.alloc(0);
+    if (this.packed?.bytes.equals(bytes) !== true) this.packed = { bytes, refs: this.parsePackedRefs(bytes) };
+    return this.packed.refs;
+  }
+
+  private parsePackedRefs(bytes: Buffer): Map<string, RefValue> {
     const map: Map<string, RefValue> = new Map();
-    const bytes = this.files.readGitFile("packed-refs", MAX_PACKED_REFS_BYTES);
-    if (bytes) {
-      let previous: { name: string; id: ObjectId } | null = null;
-      for (const line of bytes.toString("utf8").split("\n")) {
-        if (line === "" || line.startsWith("#")) continue;
-        if (line.startsWith("^")) {
-          const peeled = ObjectId.parse(line.slice(1).trim(), this.format);
-          if (!peeled || !previous) throw new GitReadError("git_read_failed", "packed-refs has a stray peeled line");
-          map.set(previous.name, { name: previous.name, id: previous.id, peeled });
-          continue;
-        }
-        const space = line.indexOf(" ");
-        const id = ObjectId.parse(line.slice(0, space), this.format);
-        const name = line.slice(space + 1).trim();
-        if (!id || !isValidRefName(name)) throw new GitReadError("git_read_failed", "packed-refs has a malformed line");
-        map.set(name, { name, id, peeled: null });
-        previous = { name, id };
+    let previous: { name: string; id: ObjectId } | null = null;
+    for (const line of bytes.toString("utf8").split("\n")) {
+      if (line === "" || line.startsWith("#")) continue;
+      if (line.startsWith("^")) {
+        const peeled = ObjectId.parse(line.slice(1).trim(), this.format);
+        if (!peeled || !previous) throw new GitReadError("git_read_failed", "packed-refs has a stray peeled line");
+        map.set(previous.name, { name: previous.name, id: previous.id, peeled });
+        continue;
       }
+      const space = line.indexOf(" ");
+      const id = ObjectId.parse(line.slice(0, space), this.format);
+      const name = line.slice(space + 1).trim();
+      if (!id || !isValidRefName(name)) throw new GitReadError("git_read_failed", "packed-refs has a malformed line");
+      map.set(name, { name, id, peeled: null });
+      previous = { name, id };
     }
-    this.packed = map;
     return map;
   }
 
@@ -131,10 +141,12 @@ export class RefStore {
     return { kind: "symbolic", target: raw.target, id: this.resolve(raw.target) };
   }
 
-  /** Every ref under `prefix` (e.g. "refs/heads/"), loose refs overriding packed ones, sorted by name. Symbolic refs resolve. */
+  /**
+   * Every ref under `prefix` (e.g. "refs/heads/"), loose refs overriding packed ones, sorted by name. Symbolic refs resolve.
+   * packed-refs is read last, after the loose files (see packedRefs).
+   */
   list(prefix: string): RefValue[] {
     const out: Map<string, RefValue> = new Map();
-    for (const [name, value] of this.packedRefs()) if (name.startsWith(prefix)) out.set(name, value);
     const dir = prefix.replace(/\/$/, "");
     const stack = [dir];
     let seen = 0;
@@ -153,6 +165,7 @@ export class RefStore {
         if (id) out.set(full, { name: full, id, peeled: null });
       }
     }
+    for (const [name, value] of this.packedRefs()) if (name.startsWith(prefix) && !out.has(name)) out.set(name, value);
     return [...out.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }
 }

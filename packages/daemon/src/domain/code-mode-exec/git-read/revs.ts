@@ -24,10 +24,13 @@ export function resolveBase(repo: Repository, text: string): ObjectId {
   }
   if (name.length >= MIN_SHORT_HEX && /^[0-9a-fA-F]+$/.test(name)) {
     // C2: a short id expands only to a commit or a tag, so a prefix can never recover a blob's or a tree's full id.
-    const matches = repo.objects.idsWithPrefix(name.toLowerCase(), MAX_PREFIX_CANDIDATES);
-    const named = matches.filter((id) => NAMED_BY_ID.has(repo.objects.typeOf(id) ?? ""));
-    if (matches.length >= MAX_PREFIX_CANDIDATES || named.length > 1) throw new GitReadError("git_rev_invalid", `short object id ${text} is ambiguous`);
-    if (named.length === 1 && named[0]) return named[0];
+    const named = repo.objects.lookAgain(() => {
+      const matches = repo.objects.idsWithPrefix(name.toLowerCase(), MAX_PREFIX_CANDIDATES);
+      const [first, second] = matches.filter((id) => NAMED_BY_ID.has(repo.objects.typeOf(id) ?? ""));
+      if (matches.length >= MAX_PREFIX_CANDIDATES || second) throw new GitReadError("git_rev_invalid", `short object id ${text} is ambiguous`);
+      return first ?? null;
+    });
+    if (named) return named;
   }
   throw new GitReadError("git_rev_invalid", `unknown revision ${text}`);
 }

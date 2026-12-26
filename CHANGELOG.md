@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The confined git reader keeps up with git packing refs and deleting packs while it reads (workspaces-ov8jm)
+
+- Symptom: when git packed the branches during a read, a branch could come back as an unknown revision, `git branch` could print nothing, and a branch could resolve to an older commit without any error. When git deleted a pack during a read, the read failed with "disappeared", although the objects were in the new pack.
+- Cause: the reader kept its first copy of `packed-refs` for the whole call, and did not look for an object again when its pack was gone.
+- Fix: the reader reads `packed-refs` again whenever a branch has no file of its own. It calls an object missing only when it is in no pack and no file, and the packs did not change while it looked.
+
 ### The confined git reader finds an object that git repacks while it reads (workspaces-hswxw)
 
 - Symptom: a git read could fail with "object ... is not in the repository" or "names no commit or tag" for an object that git itself resolves.

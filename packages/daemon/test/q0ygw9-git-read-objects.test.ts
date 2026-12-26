@@ -245,7 +245,7 @@ function countingFiles(inner: RepositoryFiles): { files: RepositoryFiles; bytes:
     },
     readGitRange(rel, offset, length) {
       const out = inner.readGitRange(rel, offset, length);
-      add(rel, out.length);
+      add(rel, out?.length ?? 0);
       return out;
     },
     gitFileSize: (rel) => inner.gitFileSize(rel),
@@ -345,7 +345,7 @@ describe("q0ygw.9a A13: RefStore symref depth cap and loop refusal (L716)", () =
       },
     };
 
-    const refs = new RefStore(fakeFiles, "sha1");
+    const refs = new RefStore(fakeFiles, "sha1", () => undefined);
 
     // Positive control at exact cap (depth 5): both resolve and symbolicTarget succeed.
     expect(refs.resolve("refs/heads/d5")?.hex).toBe(targetHex);
