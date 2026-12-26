@@ -173,23 +173,31 @@ export class ObjectStore {
     return type;
   }
 
-  /** One look for an object's type: null when it is in neither place, or left the place it was in during the look. */
+  /** One look for an object's type: null when it is in neither place, or left the pack it was in during the look. */
   private typeNow(id: ObjectId, depth: number): GitObjectType | null {
-    const rel = this.loosePath(id);
-    const size = this.files.gitFileSize(rel);
-    if (size !== null) {
-      for (const window of LOOSE_HEADER_WINDOWS) {
-        const prefix = this.files.readGitRange(rel, 0, Math.min(window, size));
-        if (prefix === null) return null;
-        this.charge(prefix.length);
-        const type = looseObjectType(this.inflater, prefix);
-        if (type !== null) return type;
-        if (prefix.length === size) break;
-      }
-      return this.readAt(id, depth).type;
-    }
+    const loose = this.looseTypeNow(id, depth);
+    if (loose !== null) return loose;
     const packed = this.findPacked(id);
     return packed ? this.packedTypeAt(packed.pack, packed.offset, depth) : null;
+  }
+
+  /**
+   * The type a loose file has, or null when there is none, or it went during the look: git deletes the loose copy of an object that a
+   * pack holds, and that pack may be listed already, so the caller looks in the packs next (workspaces-ov8jm, review 384).
+   */
+  private looseTypeNow(id: ObjectId, depth: number): GitObjectType | null {
+    const rel = this.loosePath(id);
+    const size = this.files.gitFileSize(rel);
+    if (size === null) return null;
+    for (const window of LOOSE_HEADER_WINDOWS) {
+      const prefix = this.files.readGitRange(rel, 0, Math.min(window, size));
+      if (prefix === null) return null;
+      this.charge(prefix.length);
+      const type = looseObjectType(this.inflater, prefix);
+      if (type !== null) return type;
+      if (prefix.length === size) break;
+    }
+    return this.readAt(id, depth).type;
   }
 
   /** The type a pack entry has, or null when git has deleted the pack. */

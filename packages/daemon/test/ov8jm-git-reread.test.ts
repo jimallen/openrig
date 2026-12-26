@@ -2,7 +2,7 @@
 // looks at the current state on disk, whatever it listed earlier in the call. Each move happens at a fixed point of the read.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConfinedRepositoryFiles } from "../src/adapters/confined-repository-files.js";
@@ -299,6 +299,38 @@ describe("workspaces-ov8jm: git deletes a pack while a reader is open", () => {
     move.arm();
     expect(outcome(() => String(reader.objects.typeOf(tip)))).toBe("commit");
     expect(move.state()).toBe("done");
+  });
+
+  describe("while a pack the reader has listed holds a loose object too, as git leaves it until it deletes the loose copy", () => {
+    /** The reader has listed the pack; git deletes the loose copy at the first look for it, before or after that look is answered. */
+    function readerOfBoth(id: ObjectId, when: "before" | "after"): { readonly reader: Repository; readonly state: () => string } {
+      unpackAll(repo);
+      repo.git(["repack", "-q", "-a"]);
+      const loose = path.join(repo.gitDir, "objects", id.hex.slice(0, 2), id.hex.slice(2));
+      expect(existsSync(loose), "control: the loose copy is there").toBe(true);
+      const move = once(new RegExp(`^(size|read) objects/${id.hex.slice(0, 2)}/${id.hex.slice(2)}$`), () => {
+        repo.git(["prune-packed", "-q"]);
+        expect(existsSync(loose), "control: git has deleted the loose copy").toBe(false);
+      });
+      const reader = readerOfPacked(watchedFiles(repo, when === "before" ? { before: move.hook } : { after: move.hook }));
+      move.arm();
+      return { reader, state: move.state };
+    }
+    const asks: readonly (readonly [string, (reader: Repository, id: ObjectId) => string, string])[] = [
+      ["tells its type", (reader, id) => String(reader.objects.typeOf(id)), "commit"],
+      ["reads it", (reader, id) => reader.objects.read(id).type, "commit"],
+      ["knows that it exists", (reader, id) => String(reader.objects.has(id)), "true"],
+      ["resolves its full id", (reader, id) => String(resolveRev(reader, id.hex).hex === id.hex), "true"],
+      ["resolves its short id", (reader, id) => String(resolveRev(reader, id.hex.slice(0, 12)).hex === id.hex), "true"],
+    ];
+    for (const when of ["before", "after"] as const) {
+      it.each(asks)(`%s when the loose copy goes ${when} the first look for it`, (_name, ask, answer) => {
+        const id = idOf(repo, "HEAD");
+        const { reader, state } = readerOfBoth(id, when);
+        expect(outcome(() => ask(reader, id))).toBe(answer);
+        expect(state()).toBe("done");
+      });
+    }
   });
 
   it("finds the commit a short id names after a repack, when an object of another kind shares the short id", () => {
