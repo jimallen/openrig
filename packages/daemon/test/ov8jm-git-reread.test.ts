@@ -371,4 +371,3 @@ describe("workspaces-ov8jm: git deletes a pack while a reader is open", () => {
     expect(outcome(() => String(reader.objects.has(absent)))).toBe("git_budget_exceeded: the read ran past its time budget");
   });
 });
-
