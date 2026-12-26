@@ -38,7 +38,7 @@ function bestRecovery(rows: RecoveryCandidate[]): RecoveryCandidate | undefined 
 }
 export function findQueueRecovery(items: RecoveryItems, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, qitemId: QitemId): QueueRecoveryRef | null {
   const tag = recoveryTag(qitemId);
-  // Both lookups retain migration 099's index; candidate order is decided from stored Instants.
+  // The store may answer the readable lookup with the preferred row alone (migration 160 keys it in this order); the order is stated here.
   const row = bestRecovery(items.recoveryCandidatesOf(tag, true));
   // Only inspect damaged tags if no readable open recovery owns the continuation.
   const damaged = row && OPEN_STATES.includes(row.state) ? undefined : bestRecovery(items.recoveryCandidatesOf(tag, false));

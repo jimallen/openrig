@@ -18,10 +18,12 @@ const UNREADABLE = 8640000000000001;
  *
  *  SQL's date functions read only the years 0000 to 9999. The calendar repeats every 400 years (146,097 days), so the time is read in the year of
  *  2000 to 2399 that has the same calendar, and the whole periods between are added. strftime writes an impossible date (February 30) as another
- *  one, so the comparison refuses it; it keeps the hour 24 and stops at a NUL, so those two are refused by name. */
-const momentOf = (time: string): string => {
+ *  one, so the comparison refuses it; it keeps the hour 24 and stops at a NUL, so those two are refused by name.
+ *
+ *  Migration 160 ranks with this too, with its own rank for a time that cannot be read. The text it gives here is already in databases: do not change it. */
+export const momentOf = (time: string, unreadable: number = UNREADABLE): string => {
   const digits = (count: number): string => "[0-9]".repeat(count);
-  return `(SELECT CASE WHEN strftime('%Y-%m-%dT%H:%M:%fZ', near) = near AND substr(near, 12, 2) < '24' AND abs(moment) < ${String(UNREADABLE)} THEN moment ELSE ${String(UNREADABLE)} END
+  return `(SELECT CASE WHEN strftime('%Y-%m-%dT%H:%M:%fZ', near) = near AND substr(near, 12, 2) < '24' AND abs(moment) < ${String(UNREADABLE)} THEN moment ELSE ${String(unreadable)} END
         FROM (SELECT near, strftime('%s', near) * 1000 + substr(near, 21, 3) + (year - substr(near, 1, 4)) / 400 * 12622780800000 AS moment
           FROM (SELECT year, (2000 + (year % 400 + 400) % 400) || rest AS near
             FROM (SELECT CAST(substr(iso, 1, length(iso) - 20) AS INTEGER) AS year, substr(iso, -20) AS rest
@@ -32,7 +34,7 @@ const momentOf = (time: string): string => {
                 WHEN ${time} GLOB '+${digits(6)}-??-??T??:??:??.???Z' AND ${time} > '+01' THEN ${time}
                 WHEN ${time} GLOB '-${digits(6)}-??-??T??:??:??.???Z' AND ${time} > '-000001' THEN ${time} END AS iso)))))`;
 };
-const closedOf = (row: string): string => `CASE WHEN ${row}.state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END`;
+export const closedOf = (row: string): string => `CASE WHEN ${row}.state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END`;
 
 /** The links of one queue row. */
 const linksOf = (row: string, from = ""): string => `INSERT OR IGNORE INTO queue_sweep_finding_links(tag, closed, updated, created, holder_qitem_id)

@@ -71,8 +71,6 @@ export function isSqliteQitemPrimaryKeyConflict(err: unknown): boolean {
   return code === "" || code === "SQLITE_CONSTRAINT_PRIMARYKEY" || code === "SQLITE_CONSTRAINT_UNIQUE";
 }
 
-/** Connections known to carry a link table (migration 150's or 159's). Only a positive answer is kept: the tables are never
- *  dropped, and a database built from a partial migration list is asked again rather than pinned to the fallback. */
 interface SweepFindingRow { readonly qitem_id: string; readonly state: string; readonly ts_updated: string; readonly ts_created: string }
 /** Whether the sweep takes finding a before finding b: open first, then newest updated, then newest created (a time that cannot be read counts
  *  as the newest), then the last id. The order of migration 159's key. */
@@ -84,11 +82,13 @@ function preferredSweepFinding(a: SweepFindingRow, b: SweepFindingRow): boolean 
   if (at(a.ts_created) !== at(b.ts_created)) return at(a.ts_created) > at(b.ts_created);
   return a.qitem_id > b.qitem_id;
 }
+/** Connections known to carry a link table whose key goes on in the order of preference (migration 159's, and 160's of the recovery links).
+ *  Only a positive answer is kept: a database built from a partial migration list is asked again rather than pinned to the fallback. */
 type LinkTable = "queue_recovery_links" | "queue_sweep_finding_links";
 const connectionsWithLinks: Record<LinkTable, WeakSet<Database.Database>> = { queue_recovery_links: new WeakSet(), queue_sweep_finding_links: new WeakSet() };
 function hasLinks(db: Database.Database, table: LinkTable): boolean {
   if (connectionsWithLinks[table].has(db)) return true;
-  const found = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) !== undefined;
+  const found = db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = 'closed'").get(table) !== undefined;
   if (found) connectionsWithLinks[table].add(db);
   return found;
 }
@@ -1158,14 +1158,14 @@ export class SqliteQueueItems implements QueueItems {
 
 
   recoveryCandidatesOf(tag: string, readable: boolean): QueueRecoveryCandidate[] {
-    // Readable tags: migration 150's link table holds exactly the rows whose decoded tags contain a `recovery-for:` tag,
-    // so the read is a key search that no longer grows with every recovery row ever written. A database without the
-    // table (one built from a partial migration list) and any other tag keep the pre-150 read, which is the reference.
+    // Readable tags: migration 160 keys the links of a recovery tag in the order findQueueRecovery prefers their rows, so the
+    // first link is the only row read, however many hold the tag. A database without that key (one built from a partial
+    // migration list) and any other tag keep the pre-150 read of every holder, which is the reference.
     // Damaged tags: `NOT json_valid(tags)` is migration 150's partial index predicate, so only those rows are read.
     const sql = !readable
       ? `SELECT qitem_id, state, ts_updated FROM queue_items WHERE NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0`
       : tag.startsWith("recovery-for:") && hasLinks(this.db, "queue_recovery_links")
-        ? "SELECT q.qitem_id, q.state, q.ts_updated FROM queue_recovery_links l JOIN queue_items q ON q.qitem_id = l.holder_qitem_id WHERE l.tag = ?"
+        ? "SELECT q.qitem_id, q.state, q.ts_updated FROM queue_recovery_links l CROSS JOIN queue_items q ON q.qitem_id = l.holder_qitem_id WHERE l.tag = ? ORDER BY l.closed, l.updated DESC, l.holder_qitem_id DESC LIMIT 1"
         : "SELECT qitem_id, state, ts_updated FROM queue_items WHERE json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)";
     const rows = this.db.prepare(sql).all(tag) as { qitem_id: string; state: string; ts_updated: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), state: row.state, updatedAt: storedTimeOf(row.ts_updated) }));

@@ -517,6 +517,8 @@ export interface QueueItems {
   wakeBackstopItemOf(qitemId: QitemId): WakeBackstopItem | null;
   /** Pending, unclaimed handed-off items eligible for wake-ladder examination, in store order. */
   pendingHandedOffWakeCandidates(): QitemId[];
+  /** Rows whose tags hold the tag. Readable tags: the store may give only the row findQueueRecovery prefers among them (open first, then newest
+   *  updated, a time that cannot be read last, then the last id in the store's own order). Unreadable tags: every row whose text holds it. */
   recoveryCandidatesOf(tag: string, readable: boolean): QueueRecoveryCandidate[];
   failedWakeAttemptOf(qitemId: QitemId): StoredTime | null;
   /** Claimed in-progress items with failed parked-owner wake delivery, in store order. */

@@ -35,7 +35,7 @@ describe("recovery lookup work and fresh disposition", () => {
     const prepare = db.prepare.bind(db); const calls: unknown[] = [];
     vi.spyOn(db, "prepare").mockImplementation((sql) => {
       // The readable recovery lookup (since migration 150, workspaces-epw2, a search of queue_recovery_links).
-      if (sql.includes("FROM queue_recovery_links l JOIN queue_items q")) calls.push(sql);
+      if (sql.includes("FROM queue_recovery_links l CROSS JOIN queue_items q")) calls.push(sql);
       return prepare(sql);
     });
     expect(repo.getById(mintQitemId("source"))).toEqual(expected);
@@ -95,7 +95,7 @@ describe("recovery lookup work and fresh disposition", () => {
     expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))?.qitemId).toBe("disposition");
     const prepare = db.prepare.bind(db);
     vi.spyOn(db, "prepare").mockImplementation(sql => {
-      if (sql.includes("FROM queue_recovery_links l JOIN queue_items q")) throw new Error("fixture lookup unavailable");
+      if (sql.includes("FROM queue_recovery_links l CROSS JOIN queue_items q")) throw new Error("fixture lookup unavailable");
       return prepare(sql);
     });
     expect(() => repo.getById(mintQitemId("source"))).toThrow("fixture lookup unavailable");

@@ -76,7 +76,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
     expect(plan(must(seen[0]), recoveryTag(mintQitemId("source")))).toContain(UNREADABLE_INDEX);
   });
 
-  it("chooses the same candidates as the pre-150 statements across encodings, states, times, edits and deletes", () => {
+  it("answers as the pre-150 statements across encodings, states, times, edits and deletes", () => {
     let seed = 11; const rnd = (): number => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
     const ids = Array.from({ length: 60 }, (_, i) => (i % 9 === 0 ? `odd"${String(i)}\\'%_` : `qitem-${String(i)}`));
     const encodings = [
@@ -97,11 +97,15 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
     for (let i = 0; i < 150; i++) db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(tagsFor(1000 + i), `r-${String(Math.floor(rnd() * 600))}`);
     for (let i = 0; i < 40; i++) db.prepare("DELETE FROM queue_items WHERE qitem_id = ?").run(`r-${String(Math.floor(rnd() * 600))}`);
     const items = sqliteQueuePorts(db).items;
-    let compared = 0;
+    let compared = 0; let held = 0;
     for (const id of [...ids, "absent"]) {
       const tag = recoveryTag(mintQitemId(id));
       for (const [readable, reference] of [[true, READABLE_REFERENCE], [false, DAMAGED_REFERENCE]] as const) {
-        const expected = sorted(db.prepare(reference).all(tag) as { qitem_id: string; state: string; ts_updated: string }[])
+        const holders = sorted(db.prepare(reference).all(tag) as { qitem_id: string; state: string; ts_updated: string }[]);
+        held += readable ? holders.length : 0;
+        // Since migration 160 the readable lookup hands over the one row findQueueRecovery prefers among them; the damaged one still hands over all.
+        const open = (state: string): number => (states.indexOf(state) < 3 ? 1 : 0);
+        const expected = (readable ? holders.sort((a, b) => open(b.state) - open(a.state) || Date.parse(b.ts_updated) - Date.parse(a.ts_updated) || (a.qitem_id < b.qitem_id ? 1 : -1)).slice(0, 1) : holders)
           .map((r) => ({ qitemId: r.qitem_id, state: r.state, updatedText: r.ts_updated }));
         const actual = items.recoveryCandidatesOf(tag, readable).map((c) => ({ qitemId: String(c.qitemId), state: c.state, updatedText: c.updatedAt.text }))
           .sort((a, b) => (a.qitemId < b.qitemId ? -1 : a.qitemId > b.qitemId ? 1 : 0));
@@ -110,6 +114,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
       }
     }
     expect(compared).toBe((ids.length + 1) * 2);
+    expect(held).toBeGreaterThan(ids.length * 2); // most tags are held by several rows, so there was a choice to make
   });
 
   it("never drifts: after inserts, tag edits, closes and deletes the link table equals a fresh rebuild", async () => {
@@ -148,7 +153,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
   it("the triggers exist after every migration has run (a later table rebuild that dropped them fails here)", () => {
     const triggers = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'queue_items' AND name LIKE 'queue_recovery_links_%' ORDER BY name")
       .all() as { name: string }[]).map((r) => r.name);
-    expect(triggers).toEqual(["queue_recovery_links_ad", "queue_recovery_links_ai", "queue_recovery_links_au"]);
+    expect(triggers).toEqual(["queue_recovery_links_ad", "queue_recovery_links_ai", "queue_recovery_links_ap", "queue_recovery_links_au"]);
   });
 
   it("migrates up from the pre-150 schema: existing rows are backfilled exactly", () => {

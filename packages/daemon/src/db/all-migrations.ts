@@ -174,6 +174,7 @@ import { edgGraphsCodeModeSchema } from "./migrations/156_edg_graphs_code_mode.j
 import { edgGraphsFallbackCauseSchema } from "./migrations/157_edg_graphs_fallback_cause.js";
 import { codeModeExecInvocationsSchema } from "./migrations/158_code_mode_exec_invocations.js";
 import { queueSweepFindingLinksSchema } from "./migrations/159_queue_sweep_finding_links.js";
+import { queueRecoveryLinkOrderSchema } from "./migrations/160_queue_recovery_link_order.js";
 
 export const ALL_MIGRATIONS: Migration[] = [
   coreSchema,
@@ -332,4 +333,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   edgGraphsFallbackCauseSchema,
   codeModeExecInvocationsSchema,
   queueSweepFindingLinksSchema,
+  queueRecoveryLinkOrderSchema,
 ];

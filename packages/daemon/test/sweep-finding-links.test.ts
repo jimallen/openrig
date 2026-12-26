@@ -9,6 +9,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { findingDedupTag } from "../src/domain/queue/queue-stuck-sweep.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { must } from "./helpers/must.js";
+import { LAST_MOMENT, READ_SPELLINGS as READ, REFUSED_SPELLINGS as REFUSED } from "./helpers/stored-time-spellings.js";
 
 const LINKS = "queue_sweep_finding_links";
 const BEFORE = ALL_MIGRATIONS.filter((m) => m.name < "159_");
@@ -20,13 +21,7 @@ const REFERENCE = `SELECT qitem_id, state, ts_updated FROM queue_items WHERE (ta
 const REBUILD = `SELECT DISTINCT j.value AS tag, q.qitem_id AS holder, q.state IN ('pending', 'in-progress', 'blocked') AS open, stored_instant_ms(q.ts_updated) AS updated, stored_instant_ms(q.ts_created) AS created
   FROM queue_items q, json_each(q.tags) j WHERE json_valid(q.tags) AND j.type = 'text' AND substr(j.value, 1, 12) = 'stuck-sweep:' ORDER BY 1, 2`;
 // The rank of a time the daemon cannot read: one past the last moment a Date holds, so it counts as the newest.
-const LAST = 8640000000000000; const UNREADABLE = LAST + 1;
-// Each spelling a stored time can have, at the edges of what the daemon reads, and near misses that it does not read.
-const READ = ["2026-10-02T00:00:00.000Z", "2026-10-02T00:00:00.123Z", "2026-10-02T00:00:00Z", "2026-10-02 00:00:00", "2024-02-29T23:59:59.999Z", "1900-02-28T00:00:00.000Z", "1969-12-31T23:59:59.999Z", "0000-01-01T00:00:00.000Z", "0000-02-29 00:00:00",
-  "0001-01-01T00:00:00.000Z", "9999-12-31T23:59:59.999Z", "+010000-01-01T00:00:00.000Z", "+010001-01-01T00:00:00.000Z", "+012000-02-29T12:00:00.007Z", "+275760-09-13T00:00:00.000Z", "-000001-12-31T23:59:59.999Z", "-000004-02-29T00:00:00.000Z", "-000400-02-29T00:00:00.001Z", "-271821-04-20T00:00:00.000Z"];
-const REFUSED = ["2026-02-30T00:00:00.000Z", "2026-02-29 00:00:00", "1900-02-29T00:00:00.000Z", "2026-13-01T00:00:00Z", "2026-10-02T24:00:00.000Z", "2026-10-02T23:59:60.000Z", "2026-10-02T00:00:00+02:00", "2026-10-02T00:00:00", "2026-10-02 00:00:00.000", "2026-10-02", " 2026-10-02 00:00:00", "2026-10-02T00:00:00.000Z\u0000",
-  "2026-10-02T00:00:00Z\u0000", "2026-10-02 00:00:00\u0000", "2026-1a-02T00:00:00.000Z", "2o26-10-02T00:00:00.000Z", "2026-10-02t00:00:00.000z", "+002026-10-02T00:00:00.000Z", "+009999-12-31T23:59:59.999Z", "-000000-01-01T00:00:00.000Z", "-2026-10-02T00:00:00.000Z", "+010000-01-01T00:00:00Z", "+010000-01-01 00:00:00", "+010001-02-29T00:00:00.000Z",
-  "+01000a-01-01T00:00:00.000Z", "+275760-09-13T00:00:00.001Z", "-271821-04-19T23:59:59.999Z", "+999999-01-01T00:00:00.000Z", "2459000.5", "now", "some day", ""];
+const UNREADABLE = LAST_MOMENT + 1;
 const at = "2026-10-09T10:00:00.000Z";
 
 const tagOf = (id: string): string => findingDedupTag("overdue-claim", mintQitemId(id));
